@@ -7,7 +7,7 @@ export function DemoBanner() {
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p>
           <strong className="font-semibold">Demo mode — synthetic data only.</strong> Don&apos;t import real bank or card statements here. Your
-          changes are saved only in this browser. Private mode with secure sign-in arrives in Phase 3.
+          records are saved only on this device and browser — they do not sync to other devices.
         </p>
       </div>
     </div>

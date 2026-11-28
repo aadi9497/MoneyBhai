@@ -31,6 +31,8 @@ export interface AppModule {
   phase: Phase;
   /** False → the route renders an honest "planned" placeholder. */
   available: boolean;
+  /** Deferred to the post-hackathon v2.0 release: hidden from navigation, route kept. */
+  deferred?: boolean;
   capabilities: string[];
 }
 
@@ -58,7 +60,7 @@ export const MODULES: readonly AppModule[] = [
     phase: 3,
     available: false,
     description: "Recurring bills, due dates and the monthly payment checklist.",
-    capabilities: ["Suggest recurring bills from your history for confirmation", "1st–3rd of the month bill checklist reminders", "Google Calendar due-date events (with your permission)"],
+    capabilities: ["Recurring bills with due dates", "Monthly bill checklist with manual payment confirmation", "In-app indicators for unpaid bills"],
   },
   {
     id: "reports",
@@ -68,7 +70,7 @@ export const MODULES: readonly AppModule[] = [
     phase: 2,
     available: false,
     description: "Excel workbooks and PDF reports downloaded to your device.",
-    capabilities: ["MoneyBhai consolidated Excel workbook and CSV exports", "Monthly PDF BI report", "Scheduled monthly report email (Phase 3)"],
+    capabilities: ["MoneyBhai consolidated Excel workbook and CSV exports", "Monthly PDF BI report"],
   },
   {
     id: "ask",
@@ -77,7 +79,8 @@ export const MODULES: readonly AppModule[] = [
     icon: MessagesSquare,
     phase: 2,
     available: false,
-    description: "Ask questions about your approved finances.",
+    deferred: true,
+    description: "Ask questions about your approved finances. Deferred to v2.0 (after the hackathon).",
     capabilities: ["Structured answers calculated from your ledger — never invented", "Clear labelling of rules-based mode when no AI provider is connected"],
   },
   { id: "settings", title: "Settings", href: "/settings", icon: Settings, phase: 1, available: true, description: "Profile, accounts, categories, rules and demo data.", capabilities: [] },
@@ -102,6 +105,9 @@ export function getModule(id: string): AppModule {
   if (!found) throw new Error(`Unknown module "${id}"`);
   return found;
 }
+
+/** Modules shown in navigation (deferred v2.0 modules are hidden). */
+export const navModules = (): AppModule[] => MODULES.filter((m) => !m.deferred);
 
 export const mobileTabs = (): AppModule[] => MOBILE_TAB_IDS.map(getModule);
 

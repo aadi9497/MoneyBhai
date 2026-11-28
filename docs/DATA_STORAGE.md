@@ -2,7 +2,9 @@
 
 ## Where data lives
 
-| Data | Phase 1 (demo) | Phase 3 (private mode) |
+> v1.0 is local-only; the cloud column describes the deferred v2.0 design.
+
+| Data | v1.0 (this device) | v2.0 (cloud, deferred) |
 |---|---|---|
 | Original statements (CSV; later XLSX/PDF/images) | Read in the browser, **never uploaded or stored** by MoneyBhai | Same |
 | File fingerprint (SHA-256), file name, row references | Browser (IndexedDB) | Supabase (structured record) |

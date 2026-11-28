@@ -1,11 +1,11 @@
 # MONEYBHAI — MASTER PRODUCT SPECIFICATION AND DEVELOPMENT PROMPT
 
-> Saved verbatim from the product owner's brief (Version 2.0). This file is the
-> source of truth for requirements. Implementation status lives in
-> [BUILD_PLAN.md](BUILD_PLAN.md); do not edit requirements here without the
-> product owner's approval.
+> Master Prompt v4.0, saved verbatim. Authoritative for financial business
+> rules. **Implementation scope and priorities are set by
+> [RELEASE_SCOPE.md](RELEASE_SCOPE.md)**, which takes precedence over the
+> roadmap and phases below. Status: [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-**Version:** 2.0 — Final Web Application Architecture
+**Version:** Master Prompt v4.0 — Final Web Application Architecture
 
 **Product:** MoneyBhai — AI Personal Finance Manager
 

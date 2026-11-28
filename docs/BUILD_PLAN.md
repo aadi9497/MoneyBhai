@@ -1,6 +1,6 @@
 # Build plan
 
-Tracks spec §28. Status: ✅ done · 🟡 partial · ⬜ not started.
+Phase 1 record. Current scope: RELEASE_SCOPE.md. Status: ✅ done · 🟡 partial · ⬜ not started.
 
 ## Phase 1 — Web application and financial reconciliation ✅ (this PR)
 
@@ -30,28 +30,7 @@ Phase 1 limitations, carried forward:
 - There is no conversational review yet. The engine actions are designed to be shared with Ask Bhai.
 - Demo state lives in browser storage, which is not guaranteed permanent.
 
-## Phase 2 — Financial intelligence and reporting ⬜
+## Phases 2–4 (revised v1.0 scope)
 
-Dashboards (monthly, yearly, lifetime; Recharts), historical category matrix,
-drill-through, consolidated Excel workbook (ExcelJS, with formula-injection
-protection and reopen validation), PDF BI report, historical workbook import,
-local PDF/OCR (PDF.js, Tesseract.js, Web Workers), structured Ask Bhai,
-reimbursement match suggestions, then an early synthetic-data deployment.
-
-## Phase 3 — Private database and automation ⬜
-
-Supabase Free (Auth, Postgres, RLS, Cron), multiple private profiles,
-onboarding interview, sync with idempotent IDs, isolation tests, bills and
-checklists, the reminder scheduler, Gmail (send-only), Google Calendar,
-scheduled reports, data export and deletion.
-
-## Phase 4 — Redesign, test and publish ⬜
-
-Design pass, accessibility, security tests, Vercel Hobby deployment, public
-demo verification, and a demo script of five minutes or less.
-
-## Subsequent enhancements (kept on the roadmap)
-
-Installable PWA, Web Push, offline sync, local folder integration,
-password-encrypted backup and restore, budgets and goals, anomaly detection,
-and optional safe generative AI.
+Defined in [RELEASE_SCOPE.md](RELEASE_SCOPE.md), which supersedes the
+earlier roadmap. Progress is tracked in [PROJECT_STATUS.md](PROJECT_STATUS.md).

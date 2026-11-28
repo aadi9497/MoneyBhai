@@ -45,7 +45,6 @@ test("navigation works on this viewport", async ({ page, isMobile }) => {
       "Money Owed",
       /Bills/,
       /Reports/,
-      /Ask Bhai/,
       "Settings",
     ]);
   }

@@ -1,4 +1,4 @@
-# Database schema (proposal for Phase 3 — Supabase PostgreSQL)
+# Database schema (proposal — deferred to v2.0, Supabase PostgreSQL)
 
 Not yet implemented. The Phase 1 engine types (`src/lib/finance/types.ts`) map
 one-to-one onto these tables, so the engine runs unchanged against cloud data.

@@ -8,8 +8,8 @@ from transfers, refunds, reimbursements and shared expenses, tracks who owes
 whom, and will automate reports and reminders.
 
 > **Status: Phase 1 of 4 complete.** The demo runs in the browser with
-> synthetic data only. Do not import real statements yet; private mode with
-> secure sign-in is Phase 3. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+> synthetic data only. v1.0 is local-only: records stay on this device and
+> browser. Scope: [docs/RELEASE_SCOPE.md](docs/RELEASE_SCOPE.md) · status: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What works today (Phase 1)
 

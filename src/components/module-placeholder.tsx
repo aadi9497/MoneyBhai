@@ -12,7 +12,7 @@ export function ModulePlaceholder({ module }: { module: AppModule }) {
   const plan = milestone(module.phase);
   return (
     <>
-      <PageHeader eyebrow={<Badge>Planned · Phase {plan.phase} — {plan.name}</Badge>} title={module.title} description={module.description} />
+      <PageHeader eyebrow={<Badge>{module.deferred ? "Deferred to v2.0 — after the hackathon" : `Planned · Phase ${plan.phase} — ${plan.name}`}</Badge>} title={module.title} description={module.description} />
       <Card>
         <CardContent className="flex flex-col gap-6 pt-5 sm:flex-row sm:items-start">
           <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
@@ -23,7 +23,7 @@ export function ModulePlaceholder({ module }: { module: AppModule }) {
               <CircleDashed className="size-4 text-ink-faint" aria-hidden />
               Not available yet
             </p>
-            <p className="mt-1 text-sm text-ink-muted">This screen arrives in Phase {plan.phase}. Nothing on this page processes or stores data yet.</p>
+            <p className="mt-1 text-sm text-ink-muted">{module.deferred ? "This screen is planned for the v2.0 release." : `This screen arrives in Phase ${plan.phase}.`} Nothing on this page processes or stores data yet.</p>
             {module.capabilities.length > 0 && (
               <>
                 <h2 className="mt-5 text-sm font-semibold text-ink">What it will do</h2>

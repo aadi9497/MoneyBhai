@@ -191,10 +191,10 @@ export function SettingsScreen() {
           </CardHeader>
           <CardContent className="grid gap-2 text-sm text-ink-muted sm:grid-cols-2">
             <p>
-              <Badge>Phase 3</Badge> Sign-in, private profiles, cloud sync, Gmail and Google Calendar integrations, notification preferences, data export and deletion.
+              <Badge>Phase 3</Badge> Financial onboarding, more local profiles, bill checklist, backup and restore.
             </p>
             <p>
-              <Badge>Later</Badge> Installable app, push notifications, offline sync, password-encrypted backup and restore.
+              <Badge>v2.0</Badge> Sign-in, cloud sync across devices, Gmail and Calendar reminders, automated reports, OCR, Ask Bhai, installable app.
             </p>
           </CardContent>
         </Card>

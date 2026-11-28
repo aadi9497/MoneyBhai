@@ -12,9 +12,9 @@ export interface Milestone {
 /** Mirrors docs/BUILD_PLAN.md — keep both in sync. */
 export const MILESTONES: readonly Milestone[] = [
   { phase: 1, name: "Web app & reconciliation", summary: "CSV import, rules, review, approval, ledger", status: "done" },
-  { phase: 2, name: "Intelligence & reporting", summary: "Dashboards, Excel/PDF, Ask Bhai, PDF/OCR", status: "planned" },
-  { phase: 3, name: "Private database & automation", summary: "Supabase, auth, Gmail, Calendar, scheduler", status: "planned" },
-  { phase: 4, name: "Redesign, test & publish", summary: "Polish, security tests, Vercel deployment", status: "planned" },
+  { phase: 2, name: "Financial intelligence", summary: "Dashboards, master ledger, Excel import/export, PDF reports", status: "planned" },
+  { phase: 3, name: "Remaining local features", summary: "Onboarding, local profiles, bill checklist, backup/restore", status: "planned" },
+  { phase: 4, name: "Ship", summary: "UI refinement, regression tests, Vercel deployment, demo", status: "planned" },
 ];
 
 export function milestone(phase: Phase): Milestone {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { MODULES } from "@/lib/navigation";
+import { navModules } from "@/lib/navigation";
 
 export const metadata: Metadata = { title: "More" };
 
@@ -12,7 +12,7 @@ export default function MorePage() {
     <>
       <PageHeader title="More" description="Every MoneyBhai screen." />
       <Card className="divide-y divide-line overflow-hidden">
-        {MODULES.map((m) => {
+        {navModules().map((m) => {
           const Icon = m.icon;
           return (
             <Link key={m.id} href={m.href} className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-muted">

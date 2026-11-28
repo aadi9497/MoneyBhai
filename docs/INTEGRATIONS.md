@@ -1,6 +1,6 @@
 # Integrations
 
-**None are configured in Phase 1.** Nothing in the app contacts external
+**All external integrations are deferred to v2.0** (see RELEASE_SCOPE.md). Only Vercel hosting is in v1.0. Nothing in the app contacts external
 services. This page records the plan and the setup steps that will be needed,
 so nothing is configured by surprise.
 

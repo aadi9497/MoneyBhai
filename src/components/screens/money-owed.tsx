@@ -156,7 +156,7 @@ export function MoneyOwedScreen() {
                 </ul>
               </>
             )}
-            <p className="mt-3 text-xs text-ink-muted">Demo mode never sends emails. Real Gmail reminders arrive in Phase 3, and MoneyBhai never contacts the people who owe you.</p>
+            <p className="mt-3 text-xs text-ink-muted">MoneyBhai v1.0 shows in-app indicators only — it sends no emails. Email reminders are planned for v2.0, and MoneyBhai never contacts the people who owe you.</p>
           </CardContent>
         </Card>
       </div>

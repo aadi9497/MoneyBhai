@@ -1,8 +1,8 @@
 /**
  * Browser-local persistence for DEMO state only (IndexedDB, with an in-memory
  * fallback when storage is unavailable, e.g. private windows). Browser storage
- * is not guaranteed permanent — the UI says so. Private financial data never
- * uses this store; private mode (Phase 3) uses authenticated cloud storage.
+ * is not guaranteed permanent — the UI says so. Synthetic demo data and any user data are
+ * kept per profile; v2.0 adds an authenticated cloud store behind the same interface.
  */
 import type { AppState } from "@/lib/finance/types";
 

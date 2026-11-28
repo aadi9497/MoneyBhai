@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ClipboardCheck, HandCoins, MessagesSquare, Plus, Receipt, Upload } from "lucide-react";
+import { ArrowRight, ClipboardCheck, HandCoins, Plus, Receipt, Upload } from "lucide-react";
 import Link from "next/link";
 import { Amount, EmptyWorkspace, LoadingState, MonthStatusBadge, Stat, TypeBadge } from "@/components/finance/bits";
 import { PageHeader } from "@/components/page-header";
@@ -60,18 +60,16 @@ export function OverviewScreen() {
         <Stat label="Investments" value={<Amount minor={totals.investmentsMinor} currency={currency} />} sub="Tracked separately" testId="kpi-investments" />
       </section>
 
-      <section aria-label="Quick actions" className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
+      <section aria-label="Quick actions" className="mb-5 grid grid-cols-2 gap-2 sm:gap-3">
         {[
           { href: "/import", label: "Import Statements", icon: Upload },
           { href: "/transactions?add=1", label: "Add Transaction", icon: Plus },
-          { href: "/ask", label: "Ask Bhai", icon: MessagesSquare, note: "Phase 2" },
-        ].map(({ href, label, icon: Icon, note }) => (
+        ].map(({ href, label, icon: Icon }) => (
           <Link key={label} href={href} className="group flex flex-col items-start gap-2 rounded-[var(--radius-card)] border border-line bg-surface p-3 text-sm font-medium shadow-[var(--shadow-card)] hover:border-brand-200 sm:flex-row sm:items-center sm:p-4">
             <span className="flex size-9 items-center justify-center rounded-lg bg-brand-700 text-white">
               <Icon className="size-4" aria-hidden />
             </span>
             <span className="flex-1">{label}</span>
-            {note && <Badge>{note}</Badge>}
           </Link>
         ))}
       </section>
@@ -155,7 +153,7 @@ export function OverviewScreen() {
               <Badge>Phase 3</Badge>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-ink-muted">Bill tracking and the monthly payment checklist arrive in Phase 3.</p>
+              <p className="text-sm text-ink-muted">The monthly bill checklist with manual payment confirmation arrives in Phase 3.</p>
             </CardContent>
           </Card>
         </div>

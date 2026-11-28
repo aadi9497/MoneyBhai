@@ -1,7 +1,6 @@
 /**
  * Initial demonstration state. Demo mode only ever contains synthetic data
- * (fixtures/synthetic). Private mode with authenticated cloud storage is
- * Phase 3 and is kept completely separate.
+ * (fixtures/synthetic). Cloud storage (Supabase) is deferred to v2.0.
  */
 import { FOUNDATION_CATEGORIES } from "./categories";
 import type { Account, AppState, ColumnMapping, Profile, ProfileState } from "./types";

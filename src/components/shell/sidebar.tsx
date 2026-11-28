@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/logo";
-import { isActiveHref, MODULES } from "@/lib/navigation";
+import { isActiveHref, navModules } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
@@ -17,7 +17,7 @@ export function Sidebar() {
       </div>
       <nav className="flex-1 px-3 pb-6" aria-label="Main navigation">
         <ul className="space-y-0.5">
-          {MODULES.map((module) => {
+          {navModules().map((module) => {
             const active = isActiveHref(module.href, pathname);
             const Icon = module.icon;
             return (

@@ -77,7 +77,7 @@ export function ImportScreen() {
   async function onFile(f: File) {
     if (!accountId) return setError("Choose the account first.");
     if (f.size > MAX_CSV_BYTES) return setError("This file is larger than 5 MB.");
-    if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return setError("Phase 1 supports CSV files. Excel, PDF and screenshots arrive in Phase 2.");
+    if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return setError("CSV files only for now. Excel import arrives in Phase 2.");
     await load(f.name, await f.text(), accountId);
   }
 
@@ -136,8 +136,8 @@ export function ImportScreen() {
       <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
         <Laptop className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p>
-          Processed on your device. MoneyBhai keeps a fingerprint, row references and the structured transactions — not the file. Excel, PDF and
-          screenshot (OCR) imports arrive in Phase 2.
+          Processed on your device. MoneyBhai keeps a fingerprint, row references and the structured transactions — not the file. Excel (and simple text-based PDF)
+          imports arrive in Phase 2.
         </p>
       </div>
 
