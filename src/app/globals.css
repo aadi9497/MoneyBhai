@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/*
+ * MoneyBhai design tokens — original identity: emerald, charcoal, warm white.
+ * Light theme only in Build 0; dark theme is scheduled with the Build 7 redesign.
+ */
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-canvas: #faf8f4;        /* warm white page background */
+  --color-surface: #ffffff;       /* cards */
+  --color-surface-muted: #f3f1ec; /* subtle fills */
+  --color-line: #e6e2da;          /* hairlines */
+  --color-ink: #1c2024;           /* charcoal text */
+  --color-ink-muted: #565d66;     /* secondary text (≥ 4.5:1 on canvas) */
+  --color-ink-faint: #7a818a;     /* tertiary, large text only */
+
+  --color-charcoal-950: #121518;
+  --color-charcoal-900: #181c20;
+  --color-charcoal-800: #22272c;
+  --color-charcoal-700: #2e343a;
+  --color-charcoal-300: #b9c0c8;
+  --color-charcoal-200: #d5dae0;
+
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+  --color-brand-900: #064e3b;
+
+  --color-caution-50: #fffbeb;
+  --color-caution-200: #fde68a;
+  --color-caution-800: #92400e;
+  --color-negative-600: #c0362c;
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(28 32 36 / 0.04), 0 1px 1px rgb(28 32 36 / 0.03);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* Keep scrolled-to and focused controls clear of the sticky header and the mobile tab bar. */
+    scroll-padding-top: 7rem;
+    scroll-padding-bottom: 6rem;
+  }
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-bottom: 1rem;
+    }
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Financial figures always use tabular numerals so columns align. */
+@utility figure {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}

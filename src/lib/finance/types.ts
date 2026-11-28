@@ -1,0 +1,369 @@
+/**
+ * Core domain types for MoneyBhai's reconciliation engine.
+ *
+ * Conventions:
+ *  - Money is always integer minor units (see src/lib/money.ts).
+ *  - Source transaction amounts are SIGNED from the account holder's view:
+ *    negative = money left the account (purchase, payment out),
+ *    positive = money came in (salary, refund, card payment received).
+ *  - Dates are ISO "YYYY-MM-DD"; months are "YYYY-MM" (calendar months).
+ */
+
+export type IsoDate = string;
+export type MonthKey = string;
+
+// ---------------------------------------------------------------------------
+// Profile configuration
+// ---------------------------------------------------------------------------
+
+export type AccountKind =
+  | "bank"
+  | "credit_card"
+  | "debit_card"
+  | "forex_card"
+  | "wallet"
+  | "savings"
+  | "investment"
+  | "loan"
+  | "cash";
+
+export interface Account {
+  id: string;
+  alias: string;
+  kind: AccountKind;
+  currency: string;
+  /** Optional last four digits only — never full numbers. */
+  last4: string | null;
+  /** When false, monthly coverage is not required (e.g. a savings account whose movements are captured from the paying account). */
+  requiresStatements: boolean;
+  archived: boolean;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  /** Foundation categories (food, transport, …) cannot be deleted, only renamed. */
+  foundation: boolean;
+  archived: boolean;
+}
+
+export type IncomeKind = "salary" | "freelance" | "business" | "rental" | "other";
+
+export interface IncomeSource {
+  id: string;
+  name: string;
+  kind: IncomeKind;
+  /** Upper-case keywords; a credit whose description contains one is classified as this income. */
+  keywords: string[];
+}
+
+export type CashPolicy = "withdrawal_expense" | "cash_wallet";
+
+export interface Profile {
+  id: string;
+  name: string;
+  country: string;
+  baseCurrency: string;
+  timezone: string;
+  /** Shared housing: rent and utility payments need a confirmed personal share every month. */
+  sharedHousing: boolean;
+  cashPolicy: CashPolicy;
+  /** Food/Household purchases at or above this amount are suggested as possible shared expenses. */
+  sharedExpenseSuggestionMinor: number;
+  incomeSources: IncomeSource[];
+  isDemo: true;
+}
+
+// ---------------------------------------------------------------------------
+// Imports and source transactions
+// ---------------------------------------------------------------------------
+
+export interface ColumnMapping {
+  headerRow: number;
+  dateColumn: number;
+  dateFormat: import("@/lib/dates").StatementDateFormat;
+  postingDateColumn: number | null;
+  descriptionColumn: number;
+  amountMode: "signed" | "debit_credit";
+  /** signed mode */
+  amountColumn: number | null;
+  /** signed mode: what a positive number means for the account holder. */
+  positiveMeans: "money_in" | "money_out";
+  /** debit_credit mode */
+  debitColumn: number | null;
+  creditColumn: number | null;
+  referenceColumn: number | null;
+  balanceColumn: number | null;
+  currencyColumn: number | null;
+  decimalSeparator: "." | ",";
+}
+
+export interface ImportBatch {
+  id: string;
+  accountId: string;
+  fileName: string;
+  fileFingerprint: string;
+  importedAt: string;
+  rowsRead: number;
+  rowsImported: number;
+  rowsSkippedDuplicate: number;
+  rowsSkippedLockedMonth: number;
+  periodStart: IsoDate | null;
+  periodEnd: IsoDate | null;
+  balanceCheck: "passed" | "failed" | "not_available";
+}
+
+export interface SourceTransaction {
+  id: string;
+  accountId: string;
+  /** null for manual entries */
+  batchId: string | null;
+  origin: "csv" | "manual";
+  /** File fingerprint + 1-based data row, or null for manual entries. */
+  fileFingerprint: string | null;
+  fileName: string | null;
+  rowRef: number | null;
+  txnDate: IsoDate;
+  postingDate: IsoDate | null;
+  /** True when only a posting date was available. */
+  dateUncertain: boolean;
+  description: string;
+  merchant: string;
+  amountMinor: number;
+  currency: string;
+  reference: string | null;
+  importedAt: string;
+  note: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Classification
+// ---------------------------------------------------------------------------
+
+export type TransactionType =
+  | "personal_expense"
+  | "shared_expense"
+  | "merchant_refund"
+  | "income"
+  | "money_sent"
+  | "money_received"
+  | "reimbursement"
+  | "cashback_reward"
+  | "credit_card_repayment"
+  | "internal_transfer"
+  | "investment"
+  | "international_self_transfer"
+  | "loan_principal"
+  | "loan_interest_fees"
+  | "cash_withdrawal"
+  | "excluded"
+  | "informational"
+  | "pending";
+
+export type DecisionSource =
+  | "correction"
+  | "monthly_adjustment"
+  | "user_rule"
+  | "profile_policy"
+  | "merchant_rule"
+  | "ai_suggestion"
+  | "pending";
+
+export interface Classification {
+  type: TransactionType;
+  categoryId: string | null;
+  incomeSourceId: string | null;
+  source: DecisionSource;
+  ruleId: string | null;
+  reason: string;
+}
+
+export interface Correction {
+  type: TransactionType;
+  categoryId: string | null;
+  incomeSourceId: string | null;
+  note: string | null;
+}
+
+export interface MonthlyAdjustment {
+  id: string;
+  month: MonthKey;
+  merchant: string;
+  correction: Correction;
+}
+
+export interface RuleConditions {
+  /** Exact normalised merchant match. */
+  merchantEquals?: string;
+  /** Upper-case substring of the original description. */
+  descriptionContains?: string;
+  direction?: "money_in" | "money_out";
+  accountId?: string;
+}
+
+export interface FinancialRule {
+  id: string;
+  name: string;
+  conditions: RuleConditions;
+  action: Correction;
+  priority: number;
+  version: number;
+  effectiveFrom: MonthKey;
+  active: boolean;
+  reason: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Shared expenses and settlements
+// ---------------------------------------------------------------------------
+
+export type SplitMethod = "equal" | "exact" | "percentage" | "weights";
+
+export interface Participant {
+  name: string;
+  shareMinor: number;
+}
+
+export interface SharedExpense {
+  id: string;
+  /** Source transaction when the user paid; null for expenses someone else paid. */
+  txnId: string | null;
+  date: IsoDate;
+  description: string;
+  categoryId: string;
+  currency: string;
+  totalMinor: number;
+  /** "you" or a participant's name. */
+  paidBy: string;
+  splitMethod: SplitMethod;
+  userShareMinor: number;
+  participants: Participant[];
+  createdAt: string;
+}
+
+export interface Settlement {
+  id: string;
+  sharedExpenseId: string;
+  participant: string;
+  /** "collected" = money the participant paid the user; "paid" = user paid the participant; "waived" = written off. */
+  kind: "collected" | "paid" | "waived";
+  amountMinor: number;
+  date: IsoDate;
+  /** Linked bank transaction (e.g. a reimbursement received). */
+  txnId: string | null;
+  note: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Review, approval and audit
+// ---------------------------------------------------------------------------
+
+export type MonthQuestionId = "shared" | "missing" | "clarify" | "other";
+
+export interface MonthQuestionAnswer {
+  answer: "no" | "yes_handled";
+  note: string | null;
+}
+
+export interface Resolutions {
+  housingShares: Record<string, number>;
+  fxBaseAmounts: Record<string, { baseAmountMinor: number; note: string }>;
+  duplicates: Record<string, "keep" | "exclude">;
+  confirmedDates: Record<string, true>;
+  notShared: Record<string, true>;
+  /** key `${month}|${accountId}` */
+  coverage: Record<string, "no_activity">;
+  questions: Record<MonthKey, Partial<Record<MonthQuestionId, MonthQuestionAnswer>>>;
+}
+
+export interface LedgerEntry {
+  txnId: string;
+  date: IsoDate;
+  month: MonthKey;
+  accountId: string;
+  description: string;
+  merchant: string;
+  type: TransactionType;
+  categoryId: string | null;
+  originalAmountMinor: number;
+  originalCurrency: string;
+  baseAmountMinor: number;
+  expenseMinor: number;
+  incomeMinor: number;
+  investmentMinor: number;
+  otherReceivedMinor: number;
+  otherSentMinor: number;
+  rewardsMinor: number;
+  sharedExpenseId: string | null;
+  ruleId: string | null;
+  decisionSource: DecisionSource;
+  reason: string;
+  note: string | null;
+}
+
+export interface MonthTotals {
+  currency: string;
+  incomeMinor: number;
+  expensesMinor: number;
+  expensesByCategory: Record<string, number>;
+  netSavingsMinor: number;
+  /** null when income is zero or negative. */
+  savingsRatePercent: number | null;
+  investmentsMinor: number;
+  otherReceivedMinor: number;
+  otherSentMinor: number;
+  rewardsMinor: number;
+  transactionCount: number;
+}
+
+export interface ApprovalVersion {
+  version: number;
+  approvedAt: string;
+  totals: MonthTotals;
+  entries: LedgerEntry[];
+  note: string | null;
+}
+
+export interface MonthClosure {
+  month: MonthKey;
+  state: "approved" | "reopened";
+  versions: ApprovalVersion[];
+  reopenedAt: string | null;
+  reopenReason: string | null;
+}
+
+export interface AuditEvent {
+  id: string;
+  at: string;
+  action: string;
+  detail: string;
+}
+
+// ---------------------------------------------------------------------------
+// Whole profile state (persisted locally in demo mode)
+// ---------------------------------------------------------------------------
+
+export interface ProfileState {
+  profile: Profile;
+  accounts: Account[];
+  categories: Category[];
+  rules: FinancialRule[];
+  mappings: Record<string, ColumnMapping>;
+  batches: ImportBatch[];
+  transactions: SourceTransaction[];
+  corrections: Record<string, Correction>;
+  monthlyAdjustments: MonthlyAdjustment[];
+  resolutions: Resolutions;
+  sharedExpenses: SharedExpense[];
+  settlements: Settlement[];
+  closures: Record<MonthKey, MonthClosure>;
+  audit: AuditEvent[];
+}
+
+export interface AppState {
+  schemaVersion: 1;
+  activeProfileId: string;
+  profiles: Record<string, ProfileState>;
+}

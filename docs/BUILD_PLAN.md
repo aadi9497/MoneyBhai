@@ -1,0 +1,36 @@
+# Build plan
+
+Phase 1 record. Current scope: RELEASE_SCOPE.md. Status: ✅ done · 🟡 partial · ⬜ not started.
+
+## Phase 1 — Web application and financial reconciliation ✅ (this PR)
+
+| Item | Status | Notes |
+|---|---|---|
+| Responsive application shell | ✅ | Desktop sidebar (spec §23 menu), mobile tab bar plus More |
+| Synthetic demonstration mode | ✅ | Two demo profiles; IndexedDB persistence; Reset Demo; persistent warning banner |
+| Local CSV import | ✅ | Papa Parse in the browser, 5 MB / 20k-row limits |
+| Column mapping | ✅ | Header detection, debit/credit or signed amounts, sign convention, date-format selection with ambiguity detection, decimal comma, currency column, saved per-account mappings, preview with row errors, balance check |
+| Manual transaction entry | ✅ | Add or delete manual entries |
+| Account and category configuration | ✅ | Accounts (alias plus last 4), categories (rename, add, archive), income sources, policies |
+| Normalisation | ✅ | Merchant normalisation |
+| Financial accounting rules | ✅ | See FINANCIAL_RULES.md |
+| Duplicate detection | ✅ | File fingerprint, content IDs, possible-duplicate review |
+| Income/expense classification, refunds, transfers | ✅ | Precedence engine with reasons |
+| Shared-expense calculation | ✅ | Equal, exact, percentage; someone-else-paid; settlements; waivers |
+| Structured review queue | ✅ | 10 issue kinds, each with a reason and inline resolution |
+| Monthly approval | ✅ | Checklist, itemised preview, approve, lock, reopen, versions |
+| Approved financial ledger | ✅ | Snapshot-based master ledger view |
+| Financial acceptance tests | ✅ | Engine (`tests/acceptance.test.ts`) and UI (`e2e/acceptance-workflow.spec.ts`) |
+
+Phase 1 limitations, carried forward:
+
+- Reimbursement matching is manual: the user picks the receivable. Automatic match suggestions come in Phase 2.
+- Coverage is "any transaction in the month, or confirmed no activity"; there is no statement-period overlap analysis yet.
+- Learned classification is a merchant → category memory from approved months, not a statistical model.
+- There is no conversational review yet. The engine actions are designed to be shared with Ask Bhai.
+- Demo state lives in browser storage, which is not guaranteed permanent.
+
+## Phases 2–4 (revised v1.0 scope)
+
+Defined in [RELEASE_SCOPE.md](RELEASE_SCOPE.md), which supersedes the
+earlier roadmap. Progress is tracked in [PROJECT_STATUS.md](PROJECT_STATUS.md).
