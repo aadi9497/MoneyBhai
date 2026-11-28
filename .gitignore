@@ -155,3 +155,28 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# --- MoneyBhai additions ---
+/node_modules
+/.next/
+/coverage
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+*.pem
+.vercel
+
+# Playwright output
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# PRIVATE FINANCIAL DATA MUST NEVER BE COMMITTED.
+# Keep real statements, exports and backups outside the repository.
+# These patterns are a safety net, not a storage location.
+/private/
+/private-data/
+/real-statements/
+*.moneybhai-backup
+*.moneybhai-backup.json

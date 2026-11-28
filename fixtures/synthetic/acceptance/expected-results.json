@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "profileId": "acceptance",
+  "month": "2026-06",
+  "currency": "USD",
+  "userDecisions": [
+    {
+      "scenario": "acc-salary",
+      "decision": "confirm_income",
+      "incomeSource": "Salary"
+    },
+    {
+      "scenario": "acc-shared-restaurant",
+      "decision": "shared_expense",
+      "paidBy": "user",
+      "splitMethod": "exact",
+      "personalShareMinor": 6000,
+      "participants": [
+        {
+          "name": "Priya Shah",
+          "shareMinor": 6000
+        },
+        {
+          "name": "Jordan Lee",
+          "shareMinor": 6000
+        }
+      ]
+    },
+    {
+      "scenario": "acc-reimbursement",
+      "decision": "settlement",
+      "participant": "Priya Shah",
+      "amountMinor": 6000
+    },
+    {
+      "scenario": "acc-rent",
+      "decision": "housing_personal_share",
+      "personalShareMinor": 100000
+    },
+    {
+      "scenario": "acc-investment",
+      "decision": "confirm_investment"
+    },
+    {
+      "scenario": "acc-card-repayment",
+      "decision": "credit_card_repayment"
+    }
+  ],
+  "expected": {
+    "categoryExpensesMinor": {
+      "food": 6000,
+      "transport": 0,
+      "shopping": 0,
+      "household": 6000,
+      "rent": 100000,
+      "miscellaneous": 0
+    },
+    "totalExpensesMinor": 112000,
+    "totalIncomeMinor": 300000,
+    "netSavingsMinor": 188000,
+    "savingsRatePercent": 62.67,
+    "investmentContributionsMinor": 40000,
+    "outstandingReceivablesMinor": 6000,
+    "outstandingPayablesMinor": 0,
+    "creditCardRepaymentSpendingMinor": 0,
+    "reimbursementIncomeMinor": 0
+  },
+  "invariants": [
+    "Re-importing either statement file must not change any expected value.",
+    "The credit card repayment contributes zero additional spending.",
+    "The reimbursement contributes zero earned income.",
+    "The reimbursement does not reduce personal spending a second time.",
+    "Dashboards, database calculations, Excel workbooks and BI reports must all reconcile to these values."
+  ]
+}

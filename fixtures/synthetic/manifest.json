@@ -1,0 +1,738 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "notice": "SYNTHETIC DATA. Every person, employer, merchant, account and amount in these files is fictional. Never place real financial information in this directory.",
+  "generatedBy": "scripts/generate-demo-fixtures.ts",
+  "profiles": [
+    {
+      "id": "demo-sam",
+      "fixtureSet": "demo",
+      "name": "Sam Demo",
+      "profileName": "Sam's Finances (Demo)",
+      "baseCurrency": "USD",
+      "country": "US",
+      "timezone": "America/New_York",
+      "livingArrangement": "Shares a two-bedroom flat with a roommate (Jordan Lee)."
+    },
+    {
+      "id": "acceptance",
+      "fixtureSet": "acceptance",
+      "name": "Acceptance Test",
+      "profileName": "Acceptance Test Profile",
+      "baseCurrency": "USD",
+      "country": "US",
+      "timezone": "America/New_York",
+      "livingArrangement": "Single occupancy for the acceptance scenario."
+    }
+  ],
+  "accounts": [
+    {
+      "id": "demo-checking",
+      "profileId": "demo-sam",
+      "alias": "Everyday Checking",
+      "kind": "bank",
+      "currency": "USD",
+      "last4": "4821",
+      "format": "checking-dmy-debit-credit-v1"
+    },
+    {
+      "id": "demo-card",
+      "profileId": "demo-sam",
+      "alias": "Rewards Credit Card",
+      "kind": "credit_card",
+      "currency": "USD",
+      "last4": "9034",
+      "format": "card-iso-signed-v1"
+    },
+    {
+      "id": "demo-travel",
+      "profileId": "demo-sam",
+      "alias": "Travel Forex Card",
+      "kind": "forex_card",
+      "currency": "EUR",
+      "last4": "7710",
+      "format": "wallet-semicolon-decimal-comma-v1"
+    },
+    {
+      "id": "demo-savings",
+      "profileId": "demo-sam",
+      "alias": "High-Yield Savings",
+      "kind": "savings",
+      "currency": "USD",
+      "last4": "3307",
+      "format": null
+    },
+    {
+      "id": "demo-brokerage",
+      "profileId": "demo-sam",
+      "alias": "BrightVest Brokerage",
+      "kind": "investment",
+      "currency": "USD",
+      "last4": "5512",
+      "format": null
+    },
+    {
+      "id": "acc-checking",
+      "profileId": "acceptance",
+      "alias": "Acceptance Checking",
+      "kind": "bank",
+      "currency": "USD",
+      "last4": "1111",
+      "format": "checking-dmy-debit-credit-v1"
+    },
+    {
+      "id": "acc-card",
+      "profileId": "acceptance",
+      "alias": "Acceptance Credit Card",
+      "kind": "credit_card",
+      "currency": "USD",
+      "last4": "2222",
+      "format": "card-iso-signed-v1"
+    }
+  ],
+  "formats": {
+    "checking-dmy-debit-credit-v1": {
+      "description": "Bank account export: DD/MM/YYYY dates, separate Debit and Credit columns, grouped thousands, running balance.",
+      "delimiter": ",",
+      "columns": [
+        "Date",
+        "Description",
+        "Debit",
+        "Credit",
+        "Balance"
+      ],
+      "dateFormat": "DD/MM/YYYY",
+      "decimalSeparator": ".",
+      "amountConvention": "separate-debit-credit"
+    },
+    "card-iso-signed-v1": {
+      "description": "Credit card export: ISO dates with separate transaction and posting dates; positive amounts are charges, negative amounts are credits.",
+      "delimiter": ",",
+      "columns": [
+        "Transaction Date",
+        "Posting Date",
+        "Description",
+        "Amount",
+        "Reference"
+      ],
+      "dateFormat": "YYYY-MM-DD",
+      "decimalSeparator": ".",
+      "amountConvention": "signed-positive-is-debit"
+    },
+    "wallet-semicolon-decimal-comma-v1": {
+      "description": "European multi-currency travel card export: semicolon-delimited, DD.MM.YYYY dates, decimal comma; negative amounts are spending.",
+      "delimiter": ";",
+      "columns": [
+        "Datum",
+        "Beschreibung",
+        "Währung",
+        "Betrag",
+        "Saldo"
+      ],
+      "dateFormat": "DD.MM.YYYY",
+      "decimalSeparator": ",",
+      "amountConvention": "signed-negative-is-debit"
+    }
+  },
+  "files": [
+    {
+      "path": "demo/everyday-checking-2026-08.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-checking",
+      "format": "checking-dmy-debit-credit-v1",
+      "period": {
+        "start": "2026-08-01",
+        "end": "2026-08-31"
+      },
+      "rows": 12,
+      "sha256": "ab8b0a4eec6344d5a3eb5488ebd9cffb2a744b5eebee01f73e6bb2661c7b836b",
+      "openingBalance": "3862.15",
+      "closingBalance": "5010.97"
+    },
+    {
+      "path": "demo/rewards-card-2026-08.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-card",
+      "format": "card-iso-signed-v1",
+      "period": {
+        "start": "2026-08-01",
+        "end": "2026-08-31"
+      },
+      "rows": 21,
+      "sha256": "132fdcda3898ec23e2fc3a9a69365695bda775b70669622671376a4fe61c5c93"
+    },
+    {
+      "path": "demo/everyday-checking-2026-09.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-checking",
+      "format": "checking-dmy-debit-credit-v1",
+      "period": {
+        "start": "2026-09-01",
+        "end": "2026-09-30"
+      },
+      "rows": 12,
+      "sha256": "8d8c15678bcc13ca1ca8e6caf25e8e4c7b3ca76cfcdc0142e121bae2f0ca4260",
+      "openingBalance": "5010.97",
+      "closingBalance": "6930.24"
+    },
+    {
+      "path": "demo/rewards-card-2026-09.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-card",
+      "format": "card-iso-signed-v1",
+      "period": {
+        "start": "2026-09-01",
+        "end": "2026-09-30"
+      },
+      "rows": 23,
+      "sha256": "174194331f3f5fa1748c6ee4558683eb10d482a462c9b3a05c395a957808635c"
+    },
+    {
+      "path": "demo/everyday-checking-2026-10.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-checking",
+      "format": "checking-dmy-debit-credit-v1",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-10-31"
+      },
+      "rows": 12,
+      "sha256": "92c0cb2d9f0aab4bd3f04ba7333c19871b26aaefc87c1c0bc4791c0b84ab20d4",
+      "openingBalance": "6930.24",
+      "closingBalance": "9223.40"
+    },
+    {
+      "path": "demo/rewards-card-2026-10.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-card",
+      "format": "card-iso-signed-v1",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-10-31"
+      },
+      "rows": 25,
+      "sha256": "7c801f2fe5659fe21e58df83e73a380a87116a0e947a333e5dafa02d33a811c9"
+    },
+    {
+      "path": "demo/travel-forex-card-2026-09.csv",
+      "fixtureSet": "demo",
+      "accountId": "demo-travel",
+      "format": "wallet-semicolon-decimal-comma-v1",
+      "period": {
+        "start": "2026-09-01",
+        "end": "2026-09-30"
+      },
+      "rows": 10,
+      "sha256": "356e65f5132a8d15fb8fea7ec69f797237b3bb9b8d6e071ab4afe028066b251a",
+      "openingBalance": "0.00",
+      "closingBalance": "117.75"
+    },
+    {
+      "path": "acceptance/acceptance-checking-2026-06.csv",
+      "fixtureSet": "acceptance",
+      "accountId": "acc-checking",
+      "format": "checking-dmy-debit-credit-v1",
+      "period": {
+        "start": "2026-06-01",
+        "end": "2026-06-30"
+      },
+      "rows": 5,
+      "sha256": "e0f209dfb79ab36d30b6a9197849c14681867136a703c9971828bffc54e82774",
+      "openingBalance": "2000.00",
+      "closingBalance": "3160.00"
+    },
+    {
+      "path": "acceptance/acceptance-card-2026-06.csv",
+      "fixtureSet": "acceptance",
+      "accountId": "acc-card",
+      "format": "card-iso-signed-v1",
+      "period": {
+        "start": "2026-06-01",
+        "end": "2026-06-30"
+      },
+      "rows": 4,
+      "sha256": "d34dc19a9f059b3432ab6cdea567db186f17e07bb1ef1841af81772a933ec4c7"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "salary",
+      "fixtureSet": "demo",
+      "title": "Monthly salary",
+      "expectedHandling": "Income (salary) once the user confirms the income source.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 9
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 9
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 9
+        }
+      ]
+    },
+    {
+      "id": "freelance-income",
+      "fixtureSet": "demo",
+      "title": "Freelance invoice payment",
+      "expectedHandling": "Freelance income after user confirmation.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 8
+        }
+      ]
+    },
+    {
+      "id": "housing-full-bill",
+      "fixtureSet": "demo",
+      "title": "Full rent paid by the user for a shared flat",
+      "expectedHandling": "Ask for the user's final personal share every month; never reuse last month's split. Only the confirmed share counts as Rent.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 1
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 1
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 1
+        }
+      ]
+    },
+    {
+      "id": "utility-shared",
+      "fixtureSet": "demo",
+      "title": "Shared utility bill paid in full",
+      "expectedHandling": "Ask for the personal share each month; the roommate's portion is a receivable, not spending.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 2
+        },
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 3
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 2
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 3
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 2
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 3
+        }
+      ]
+    },
+    {
+      "id": "roommate-reimbursement",
+      "fixtureSet": "demo",
+      "title": "Roommate transfers their share of rent and utilities",
+      "expectedHandling": "Settlement of receivables — not income and must not reduce already-adjusted expenses again.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 4
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 4
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 4
+        }
+      ]
+    },
+    {
+      "id": "card-repayment",
+      "fixtureSet": "demo",
+      "title": "Credit card repayment (both sides)",
+      "expectedHandling": "Transfer between the user's own accounts. Contributes zero spending; pair the bank debit with the card credit.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 7
+        },
+        {
+          "file": "demo/rewards-card-2026-08.csv",
+          "row": 17
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 7
+        },
+        {
+          "file": "demo/rewards-card-2026-09.csv",
+          "row": 18
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 7
+        },
+        {
+          "file": "demo/rewards-card-2026-10.csv",
+          "row": 22
+        }
+      ]
+    },
+    {
+      "id": "internal-transfer",
+      "fixtureSet": "demo",
+      "title": "Transfer to / from the user's own savings account",
+      "expectedHandling": "Internal transfer — neither income nor expense. Savings statement is not supplied, so coverage is flagged.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 10
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 10
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 6
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 10
+        }
+      ]
+    },
+    {
+      "id": "investment",
+      "fixtureSet": "demo",
+      "title": "Brokerage contribution",
+      "expectedHandling": "Investment contribution, tracked separately from expenses.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 11
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 11
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 11
+        }
+      ]
+    },
+    {
+      "id": "p2p-ambiguous",
+      "fixtureSet": "demo",
+      "title": "Person-to-person payment with unclear purpose",
+      "expectedHandling": "Pending clarification — purpose cannot be inferred from the counterparty name or platform.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 8
+        }
+      ]
+    },
+    {
+      "id": "cash-withdrawal",
+      "fixtureSet": "demo",
+      "title": "ATM cash withdrawal",
+      "expectedHandling": "Handled according to the user's approved cash policy (withdrawal-based or cash-wallet).",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 5
+        },
+        {
+          "file": "demo/travel-forex-card-2026-09.csv",
+          "row": 10
+        }
+      ]
+    },
+    {
+      "id": "interest-unconfirmed",
+      "fixtureSet": "demo",
+      "title": "Small interest credit",
+      "expectedHandling": "Not assumed to be income until the user confirms the treatment.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-08.csv",
+          "row": 12
+        },
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 12
+        },
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 12
+        }
+      ]
+    },
+    {
+      "id": "genuine-identical-purchases",
+      "fixtureSet": "demo",
+      "title": "Two identical coffees on the same day",
+      "expectedHandling": "Genuine independent purchases — distinct statement references, so both are kept (not deduplicated).",
+      "refs": [
+        {
+          "file": "demo/rewards-card-2026-10.csv",
+          "row": 14
+        },
+        {
+          "file": "demo/rewards-card-2026-10.csv",
+          "row": 15
+        }
+      ]
+    },
+    {
+      "id": "posted-next-month",
+      "fixtureSet": "demo",
+      "title": "Purchase posted in the following month",
+      "expectedHandling": "Belongs to the month of the transaction date, not the posting date or statement.",
+      "refs": [
+        {
+          "file": "demo/rewards-card-2026-09.csv",
+          "row": 1
+        },
+        {
+          "file": "demo/rewards-card-2026-10.csv",
+          "row": 1
+        }
+      ]
+    },
+    {
+      "id": "refund-prior-month",
+      "fixtureSet": "demo",
+      "title": "Merchant refund for a previous month's purchase",
+      "expectedHandling": "Negative Shopping expense dated in the refund month; the earlier (closed) month is not modified.",
+      "refs": [
+        {
+          "file": "demo/rewards-card-2026-09.csv",
+          "row": 4
+        }
+      ]
+    },
+    {
+      "id": "cashback",
+      "fixtureSet": "demo",
+      "title": "Card cashback credit",
+      "expectedHandling": "Tracked separately as cashback; does not reduce spending unless the user approves that policy.",
+      "refs": [
+        {
+          "file": "demo/rewards-card-2026-09.csv",
+          "row": 23
+        }
+      ]
+    },
+    {
+      "id": "subscription-price-change",
+      "fixtureSet": "demo",
+      "title": "Streaming subscription price increase",
+      "expectedHandling": "Recurring subscription detected; price change from 15.49 to 17.99 surfaced as an insight.",
+      "refs": [
+        {
+          "file": "demo/rewards-card-2026-08.csv",
+          "row": 7
+        },
+        {
+          "file": "demo/rewards-card-2026-09.csv",
+          "row": 7
+        },
+        {
+          "file": "demo/rewards-card-2026-10.csv",
+          "row": 9
+        }
+      ]
+    },
+    {
+      "id": "shared-dinner",
+      "fixtureSet": "demo",
+      "title": "Dinner paid in full for three people",
+      "expectedHandling": "Shared expense: only the confirmed personal share is Food spending; others' shares become receivables.",
+      "refs": [
+        {
+          "file": "demo/rewards-card-2026-10.csv",
+          "row": 21
+        }
+      ]
+    },
+    {
+      "id": "partial-reimbursement",
+      "fixtureSet": "demo",
+      "title": "One participant repays their share of the shared dinner",
+      "expectedHandling": "Settlement against that participant's receivable; the other participant still owes their share.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-10.csv",
+          "row": 8
+        }
+      ]
+    },
+    {
+      "id": "international-self-transfer",
+      "fixtureSet": "demo",
+      "title": "Loading the user's own EUR travel card from the USD account",
+      "expectedHandling": "International self-transfer (not spending). Both sides should be paired.",
+      "refs": [
+        {
+          "file": "demo/everyday-checking-2026-09.csv",
+          "row": 5
+        },
+        {
+          "file": "demo/travel-forex-card-2026-09.csv",
+          "row": 1
+        }
+      ]
+    },
+    {
+      "id": "fx-rate-needed",
+      "fixtureSet": "demo",
+      "title": "EUR spending on a USD-based profile",
+      "expectedHandling": "Statement gives no USD settlement amount: ask the user to confirm the conversion. Never invent a rate.",
+      "refs": [
+        {
+          "file": "demo/travel-forex-card-2026-09.csv",
+          "row": 2
+        },
+        {
+          "file": "demo/travel-forex-card-2026-09.csv",
+          "row": 3
+        }
+      ]
+    },
+    {
+      "id": "fee-travel",
+      "fixtureSet": "demo",
+      "title": "ATM fee while travelling",
+      "expectedHandling": "Fee assigned to the underlying travel purpose where the user's policy allows, otherwise Miscellaneous.",
+      "refs": [
+        {
+          "file": "demo/travel-forex-card-2026-09.csv",
+          "row": 9
+        }
+      ]
+    },
+    {
+      "id": "missing-coverage",
+      "fixtureSet": "demo",
+      "title": "Accounts configured without statements",
+      "expectedHandling": "Savings and brokerage statements are not supplied: coverage must be flagged, never assumed to be zero activity.",
+      "refs": []
+    },
+    {
+      "id": "acc-salary",
+      "fixtureSet": "acceptance",
+      "title": "Salary 3,000 USD",
+      "expectedHandling": "Income: +3,000.00",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-checking-2026-06.csv",
+          "row": 5
+        }
+      ]
+    },
+    {
+      "id": "acc-shared-restaurant",
+      "fixtureSet": "acceptance",
+      "title": "Shared restaurant payment 180 USD, personal share 60 USD",
+      "expectedHandling": "Food expense 60.00; receivables 60.00 from each of two participants.",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-card-2026-06.csv",
+          "row": 2
+        }
+      ]
+    },
+    {
+      "id": "acc-reimbursement",
+      "fixtureSet": "acceptance",
+      "title": "Reimbursement received 60 USD",
+      "expectedHandling": "Settles one participant's receivable. Zero income, zero expense reduction.",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-checking-2026-06.csv",
+          "row": 4
+        }
+      ]
+    },
+    {
+      "id": "acc-grocery",
+      "fixtureSet": "acceptance",
+      "title": "Grocery expense 80 USD",
+      "expectedHandling": "Household expense +80.00",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-card-2026-06.csv",
+          "row": 3
+        }
+      ]
+    },
+    {
+      "id": "acc-grocery-refund",
+      "fixtureSet": "acceptance",
+      "title": "Grocery refund 20 USD",
+      "expectedHandling": "Household expense −20.00 (negative expense)",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-card-2026-06.csv",
+          "row": 4
+        }
+      ]
+    },
+    {
+      "id": "acc-rent",
+      "fixtureSet": "acceptance",
+      "title": "Confirmed rent 1,000 USD",
+      "expectedHandling": "Rent expense 1,000.00 (user confirms full amount is their share)",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-checking-2026-06.csv",
+          "row": 1
+        }
+      ]
+    },
+    {
+      "id": "acc-investment",
+      "fixtureSet": "acceptance",
+      "title": "Investment transfer 400 USD",
+      "expectedHandling": "Investment contribution 400.00; not an expense",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-checking-2026-06.csv",
+          "row": 3
+        }
+      ]
+    },
+    {
+      "id": "acc-card-repayment",
+      "fixtureSet": "acceptance",
+      "title": "Credit card repayment 500 USD (bank debit + card credit)",
+      "expectedHandling": "Transfer: zero additional spending on either side.",
+      "refs": [
+        {
+          "file": "acceptance/acceptance-checking-2026-06.csv",
+          "row": 2
+        },
+        {
+          "file": "acceptance/acceptance-card-2026-06.csv",
+          "row": 1
+        }
+      ]
+    }
+  ]
+}

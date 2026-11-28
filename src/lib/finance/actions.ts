@@ -1,0 +1,589 @@
+/**
+ * State transitions for a financial profile. Every function is pure: it takes
+ * the current ProfileState and returns a new one (or throws FinanceError with a
+ * message suitable for the user). The UI and the tests use exactly these
+ * functions, so the structured Review Centre and any future conversational
+ * interface update the same records.
+ */
+import { monthKey } from "@/lib/dates";
+import { isCurrencyCode } from "@/lib/money";
+import type { DraftRow } from "./csv";
+import { fnv1a64, newId } from "./ids";
+import { normaliseMerchant } from "./normalise";
+import { buildMonthView, buildTxnViews, isLocked, ledgerEntry } from "./reconcile";
+import { computeSplit, obligations, YOU, type SplitInput } from "./shared";
+import type {
+  Account,
+  Category,
+  ColumnMapping,
+  Correction,
+  FinancialRule,
+  ImportBatch,
+  IncomeSource,
+  MonthKey,
+  MonthQuestionAnswer,
+  MonthQuestionId,
+  Profile,
+  ProfileState,
+  Settlement,
+  SharedExpense,
+  SourceTransaction,
+} from "./types";
+
+export class FinanceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FinanceError";
+  }
+}
+
+const nowIso = (now?: Date) => (now ?? new Date()).toISOString();
+
+function audit(state: ProfileState, action: string, detail: string, now?: Date): ProfileState {
+  const event = { id: newId("evt", now), at: nowIso(now), action, detail };
+  return { ...state, audit: [...state.audit, event].slice(-500) };
+}
+
+function txnOrThrow(state: ProfileState, txnId: string): SourceTransaction {
+  const txn = state.transactions.find((t) => t.id === txnId);
+  if (!txn) throw new FinanceError("Transaction not found.");
+  return txn;
+}
+
+function assertMonthOpen(state: ProfileState, month: MonthKey) {
+  if (isLocked(state, month)) throw new FinanceError(`${month} is approved and closed. Reopen the month to change it.`);
+}
+
+const assertTxnOpen = (state: ProfileState, txn: SourceTransaction) => assertMonthOpen(state, monthKey(txn.txnDate));
+
+// ---------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------
+
+/** Content-derived ID: identical rows get an occurrence suffix, so genuine identical purchases stay distinct. */
+export function transactionId(accountId: string, row: Pick<DraftRow, "txnDate" | "postingDate" | "amountMinor" | "currency" | "merchant" | "reference">, occurrence: number): string {
+  const key = [accountId, row.txnDate, row.postingDate ?? "", row.amountMinor, row.currency, row.merchant, row.reference ?? ""].join("|");
+  return `t_${fnv1a64(`${key}#${occurrence}`)}`;
+}
+
+export interface ImportInput {
+  accountId: string;
+  fileName: string;
+  fileFingerprint: string;
+  rows: DraftRow[];
+  balanceCheck: ImportBatch["balanceCheck"];
+  mapping?: ColumnMapping;
+  now?: Date;
+}
+
+export interface ImportOutcome {
+  state: ProfileState;
+  batch: ImportBatch | null;
+  alreadyImported: boolean;
+  imported: number;
+  skippedDuplicate: number;
+  skippedLockedMonth: number;
+  lockedMonths: MonthKey[];
+}
+
+export function importStatement(state: ProfileState, input: ImportInput): ImportOutcome {
+  const account = state.accounts.find((a) => a.id === input.accountId);
+  if (!account) throw new FinanceError("Choose an account for this statement.");
+  if (input.rows.length === 0) throw new FinanceError("No valid rows to import.");
+
+  const previous = state.batches.find((b) => b.accountId === input.accountId && b.fileFingerprint === input.fileFingerprint);
+  if (previous) {
+    return { state, batch: null, alreadyImported: true, imported: 0, skippedDuplicate: input.rows.length, skippedLockedMonth: 0, lockedMonths: [] };
+  }
+
+  const existing = new Set(state.transactions.map((t) => t.id));
+  const occurrences = new Map<string, number>();
+  const batchId = newId("batch", input.now);
+  const importedAt = nowIso(input.now);
+  const added: SourceTransaction[] = [];
+  let skippedDuplicate = 0;
+  let skippedLockedMonth = 0;
+  const lockedMonths = new Set<MonthKey>();
+
+  for (const row of input.rows) {
+    const baseKey = transactionId(input.accountId, row, 0);
+    const occurrence = occurrences.get(baseKey) ?? 0;
+    occurrences.set(baseKey, occurrence + 1);
+    const id = transactionId(input.accountId, row, occurrence);
+    if (existing.has(id)) {
+      skippedDuplicate++;
+      continue;
+    }
+    const month = monthKey(row.txnDate);
+    if (isLocked(state, month)) {
+      skippedLockedMonth++;
+      lockedMonths.add(month);
+      continue;
+    }
+    existing.add(id);
+    added.push({
+      id,
+      accountId: input.accountId,
+      batchId,
+      origin: "csv",
+      fileFingerprint: input.fileFingerprint,
+      fileName: input.fileName,
+      rowRef: row.rowRef,
+      txnDate: row.txnDate,
+      postingDate: row.postingDate,
+      dateUncertain: row.dateUncertain,
+      description: row.description,
+      merchant: row.merchant,
+      amountMinor: row.amountMinor,
+      currency: row.currency,
+      reference: row.reference,
+      importedAt,
+      note: null,
+    });
+  }
+
+  const dates = input.rows.map((r) => r.txnDate).sort();
+  const batch: ImportBatch = {
+    id: batchId,
+    accountId: input.accountId,
+    fileName: input.fileName,
+    fileFingerprint: input.fileFingerprint,
+    importedAt,
+    rowsRead: input.rows.length,
+    rowsImported: added.length,
+    rowsSkippedDuplicate: skippedDuplicate,
+    rowsSkippedLockedMonth: skippedLockedMonth,
+    periodStart: dates[0] ?? null,
+    periodEnd: dates.at(-1) ?? null,
+    balanceCheck: input.balanceCheck,
+  };
+
+  let next: ProfileState = {
+    ...state,
+    transactions: [...state.transactions, ...added],
+    batches: [...state.batches, batch],
+    mappings: input.mapping ? { ...state.mappings, [input.accountId]: input.mapping } : state.mappings,
+  };
+  next = audit(next, "import", `${input.fileName}: ${added.length} imported, ${skippedDuplicate} duplicates skipped, ${skippedLockedMonth} in closed months skipped.`, input.now);
+  return { state: next, batch, alreadyImported: false, imported: added.length, skippedDuplicate, skippedLockedMonth, lockedMonths: [...lockedMonths] };
+}
+
+export interface ManualTransactionInput {
+  accountId: string;
+  date: string;
+  description: string;
+  amountMinor: number;
+  currency: string;
+  note?: string | null;
+  now?: Date;
+}
+
+export function addManualTransaction(state: ProfileState, input: ManualTransactionInput): ProfileState {
+  if (!state.accounts.some((a) => a.id === input.accountId)) throw new FinanceError("Choose an account.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new FinanceError("Enter a valid date.");
+  if (!input.description.trim()) throw new FinanceError("Enter a description.");
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor === 0) throw new FinanceError("Enter a non-zero amount.");
+  if (!isCurrencyCode(input.currency)) throw new FinanceError("Choose a valid currency.");
+  assertMonthOpen(state, monthKey(input.date));
+  const txn: SourceTransaction = {
+    id: newId("m", input.now),
+    accountId: input.accountId,
+    batchId: null,
+    origin: "manual",
+    fileFingerprint: null,
+    fileName: null,
+    rowRef: null,
+    txnDate: input.date,
+    postingDate: null,
+    dateUncertain: false,
+    description: input.description.trim(),
+    merchant: normaliseMerchant(input.description),
+    amountMinor: input.amountMinor,
+    currency: input.currency,
+    reference: null,
+    importedAt: nowIso(input.now),
+    note: input.note?.trim() || null,
+  };
+  return audit({ ...state, transactions: [...state.transactions, txn] }, "manual_entry", `${txn.description} on ${txn.txnDate}`, input.now);
+}
+
+export function deleteManualTransaction(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  if (txn.origin !== "manual") throw new FinanceError("Only manual entries can be deleted. Exclude imported transactions instead.");
+  assertTxnOpen(state, txn);
+  if (state.sharedExpenses.some((s) => s.txnId === txnId) || state.settlements.some((s) => s.txnId === txnId)) {
+    throw new FinanceError("Remove the linked shared expense or settlement first.");
+  }
+  return audit({ ...state, transactions: state.transactions.filter((t) => t.id !== txnId) }, "manual_delete", txn.description);
+}
+
+// ---------------------------------------------------------------------------
+// Corrections and rules
+// ---------------------------------------------------------------------------
+
+export type CorrectionScope = "this" | "month" | "permanent";
+
+export function correctTransaction(state: ProfileState, txnId: string, correction: Correction, scope: CorrectionScope, now?: Date): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  validateCorrection(state, correction);
+  if (state.sharedExpenses.some((s) => s.txnId === txnId) && correction.type !== "shared_expense") {
+    throw new FinanceError("This transaction has a shared-expense split. Remove the split first.");
+  }
+
+  if (scope === "this") {
+    return audit({ ...state, corrections: { ...state.corrections, [txnId]: correction } }, "correction", `${txn.description}: ${correction.type}`, now);
+  }
+  const month = monthKey(txn.txnDate);
+  if (scope === "month") {
+    const adjustments = state.monthlyAdjustments.filter((a) => !(a.month === month && a.merchant === txn.merchant));
+    const adjustment = { id: newId("adj", now), month, merchant: txn.merchant, correction };
+    return audit({ ...state, monthlyAdjustments: [...adjustments, adjustment] }, "monthly_adjustment", `${txn.merchant} in ${month}: ${correction.type}`, now);
+  }
+  const rule: FinancialRule = {
+    id: newId("rule", now),
+    name: `${txn.merchant} → ${correction.type.replace(/_/g, " ")}`,
+    conditions: { merchantEquals: txn.merchant, direction: txn.amountMinor > 0 ? "money_in" : "money_out" },
+    action: correction,
+    priority: 100,
+    version: 1,
+    effectiveFrom: month,
+    active: true,
+    reason: `Created from a correction to “${txn.description}” on ${txn.txnDate}.`,
+    createdAt: nowIso(now),
+    updatedAt: nowIso(now),
+  };
+  return audit({ ...state, rules: [...state.rules, rule] }, "rule_created", rule.name, now);
+}
+
+function validateCorrection(state: ProfileState, c: Correction) {
+  const needsCategory = c.type === "personal_expense" || c.type === "merchant_refund";
+  if (needsCategory && !c.categoryId) throw new FinanceError("Choose a category.");
+  if (c.categoryId && !state.categories.some((cat) => cat.id === c.categoryId && !cat.archived)) throw new FinanceError("Unknown category.");
+  if (c.type === "income" && !c.incomeSourceId) throw new FinanceError("Choose the income source.");
+  if (c.incomeSourceId && !state.profile.incomeSources.some((s) => s.id === c.incomeSourceId)) throw new FinanceError("Unknown income source.");
+}
+
+export function clearCorrection(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  const corrections = { ...state.corrections };
+  delete corrections[txnId];
+  return audit({ ...state, corrections }, "correction_cleared", txn.description);
+}
+
+export function updateRule(state: ProfileState, ruleId: string, patch: Partial<Pick<FinancialRule, "name" | "active" | "priority" | "action">>, now?: Date): ProfileState {
+  const rule = state.rules.find((r) => r.id === ruleId);
+  if (!rule) throw new FinanceError("Rule not found.");
+  if (patch.action) validateCorrection(state, patch.action);
+  const updated = { ...rule, ...patch, version: rule.version + 1, updatedAt: nowIso(now) };
+  return audit({ ...state, rules: state.rules.map((r) => (r.id === ruleId ? updated : r)) }, "rule_updated", `${updated.name} v${updated.version}`, now);
+}
+
+/** Deleting a rule never changes approved months — their snapshots keep the rule ID and reason. */
+export function deleteRule(state: ProfileState, ruleId: string): ProfileState {
+  const rule = state.rules.find((r) => r.id === ruleId);
+  if (!rule) throw new FinanceError("Rule not found.");
+  return audit({ ...state, rules: state.rules.filter((r) => r.id !== ruleId) }, "rule_deleted", rule.name);
+}
+
+// ---------------------------------------------------------------------------
+// Review resolutions
+// ---------------------------------------------------------------------------
+
+function withResolutions(state: ProfileState, patch: Partial<ProfileState["resolutions"]>): ProfileState {
+  return { ...state, resolutions: { ...state.resolutions, ...patch } };
+}
+
+export function setHousingShare(state: ProfileState, txnId: string, shareMinor: number): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (!Number.isSafeInteger(shareMinor) || shareMinor < 0) throw new FinanceError("Enter your personal share (zero or more).");
+  if (txn.currency !== state.profile.baseCurrency) throw new FinanceError("Confirm the base-currency amount first.");
+  if (shareMinor > Math.abs(txn.amountMinor)) throw new FinanceError("Your share cannot be more than the bill.");
+  return audit(withResolutions(state, { housingShares: { ...state.resolutions.housingShares, [txnId]: shareMinor } }), "housing_share", `${txn.description}: ${shareMinor}`);
+}
+
+export function setFxBaseAmount(state: ProfileState, txnId: string, baseAmountMinor: number, note: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (!Number.isSafeInteger(baseAmountMinor) || baseAmountMinor <= 0) throw new FinanceError("Enter the positive amount charged in your base currency.");
+  return audit(
+    withResolutions(state, { fxBaseAmounts: { ...state.resolutions.fxBaseAmounts, [txnId]: { baseAmountMinor, note: note.trim() || "Confirmed by user" } } }),
+    "fx_confirmed",
+    `${txn.description}: ${baseAmountMinor} ${state.profile.baseCurrency}`,
+  );
+}
+
+export function resolveDuplicate(state: ProfileState, txnId: string, decision: "keep" | "exclude"): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  return audit(withResolutions(state, { duplicates: { ...state.resolutions.duplicates, [txnId]: decision } }), "duplicate_" + decision, txn.description);
+}
+
+export function confirmDate(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  return audit(withResolutions(state, { confirmedDates: { ...state.resolutions.confirmedDates, [txnId]: true } }), "date_confirmed", txn.description);
+}
+
+export function markNotShared(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  return audit(withResolutions(state, { notShared: { ...state.resolutions.notShared, [txnId]: true } }), "not_shared", txn.description);
+}
+
+export function confirmNoActivity(state: ProfileState, month: MonthKey, accountId: string): ProfileState {
+  assertMonthOpen(state, month);
+  return audit(withResolutions(state, { coverage: { ...state.resolutions.coverage, [`${month}|${accountId}`]: "no_activity" } }), "coverage_no_activity", `${accountId} ${month}`);
+}
+
+export function answerMonthQuestion(state: ProfileState, month: MonthKey, questionId: MonthQuestionId, answer: MonthQuestionAnswer): ProfileState {
+  assertMonthOpen(state, month);
+  const current = state.resolutions.questions[month] ?? {};
+  return audit(
+    withResolutions(state, { questions: { ...state.resolutions.questions, [month]: { ...current, [questionId]: answer } } }),
+    "month_question",
+    `${month} ${questionId}: ${answer.answer}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Shared expenses and settlements
+// ---------------------------------------------------------------------------
+
+export interface SharedExpenseInput {
+  txnId: string | null;
+  date: string;
+  description: string;
+  categoryId: string;
+  paidBy: string;
+  split: SplitInput;
+  now?: Date;
+}
+
+export function createSharedExpense(state: ProfileState, input: SharedExpenseInput): ProfileState {
+  assertMonthOpen(state, monthKey(input.date));
+  if (!state.categories.some((c) => c.id === input.categoryId)) throw new FinanceError("Choose a category.");
+  if (input.split.currency !== state.profile.baseCurrency) throw new FinanceError(`Shared expenses are recorded in ${state.profile.baseCurrency}.`);
+  if (input.txnId) {
+    const txn = txnOrThrow(state, input.txnId);
+    if (state.sharedExpenses.some((s) => s.txnId === input.txnId)) throw new FinanceError("This transaction is already split.");
+    if (txn.amountMinor >= 0) throw new FinanceError("Only money you paid out can be split.");
+    const view = buildTxnViews(state).find((v) => v.txn.id === txn.id)!;
+    if (view.baseAmountMinor === null) throw new FinanceError("Confirm the base-currency amount first.");
+    if (input.split.totalMinor !== -view.baseAmountMinor) throw new FinanceError("The split total must equal the transaction amount.");
+    if (input.paidBy !== YOU) throw new FinanceError("You paid this transaction, so the payer is you.");
+  } else if (input.paidBy === YOU) {
+    throw new FinanceError("Link the transaction you paid, or choose who paid.");
+  }
+  const split = computeSplit(input.split);
+  if (input.paidBy !== YOU && !split.participants.some((p) => p.name === input.paidBy)) {
+    throw new FinanceError("The payer must be one of the participants.");
+  }
+  const expense: SharedExpense = {
+    id: newId("shared", input.now),
+    txnId: input.txnId,
+    date: input.date,
+    description: input.description.trim() || "Shared expense",
+    categoryId: input.categoryId,
+    currency: input.split.currency,
+    totalMinor: input.split.totalMinor,
+    paidBy: input.paidBy,
+    splitMethod: input.split.method,
+    userShareMinor: split.userShareMinor,
+    participants: split.participants,
+    createdAt: nowIso(input.now),
+  };
+  let next: ProfileState = { ...state, sharedExpenses: [...state.sharedExpenses, expense] };
+  if (input.paidBy !== YOU) {
+    // Someone else paid: record the user's personal expense as a manual entry so it is counted once.
+    next = {
+      ...next,
+      transactions: [
+        ...next.transactions,
+        {
+          id: `m_${expense.id}`,
+          accountId: state.accounts.find((a) => !a.archived)?.id ?? state.accounts[0].id,
+          batchId: null,
+          origin: "manual",
+          fileFingerprint: null,
+          fileName: null,
+          rowRef: null,
+          txnDate: input.date,
+          postingDate: null,
+          dateUncertain: false,
+          description: `${expense.description} (paid by ${input.paidBy})`,
+          merchant: normaliseMerchant(expense.description),
+          amountMinor: -expense.totalMinor,
+          currency: expense.currency,
+          reference: null,
+          importedAt: nowIso(input.now),
+          note: "Paid by someone else — your share is a payable, not money that left your account.",
+        },
+      ],
+      sharedExpenses: next.sharedExpenses.map((s) => (s.id === expense.id ? { ...s, txnId: `m_${expense.id}` } : s)),
+    };
+    // The manual entry never moves money in base totals except via the shared split (user share only).
+  }
+  return audit(next, "shared_expense", `${expense.description}: your share ${expense.userShareMinor} of ${expense.totalMinor}`, input.now);
+}
+
+export function deleteSharedExpense(state: ProfileState, sharedExpenseId: string): ProfileState {
+  const expense = state.sharedExpenses.find((s) => s.id === sharedExpenseId);
+  if (!expense) throw new FinanceError("Shared expense not found.");
+  assertMonthOpen(state, monthKey(expense.date));
+  if (state.settlements.some((s) => s.sharedExpenseId === sharedExpenseId)) throw new FinanceError("Remove its settlements first.");
+  const manualId = expense.paidBy !== YOU ? expense.txnId : null;
+  return audit(
+    {
+      ...state,
+      sharedExpenses: state.sharedExpenses.filter((s) => s.id !== sharedExpenseId),
+      transactions: manualId ? state.transactions.filter((t) => t.id !== manualId) : state.transactions,
+    },
+    "shared_expense_deleted",
+    expense.description,
+  );
+}
+
+export interface SettlementInput {
+  sharedExpenseId: string;
+  participant: string;
+  kind: Settlement["kind"];
+  amountMinor: number;
+  date: string;
+  txnId?: string | null;
+  note?: string | null;
+  now?: Date;
+}
+
+/** Settlements may be recorded after a month is closed — they change balances, never approved expenses. */
+export function recordSettlement(state: ProfileState, input: SettlementInput): ProfileState {
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new FinanceError("Enter a positive amount.");
+  const obligation = obligations(state.sharedExpenses, state.settlements).find(
+    (o) => o.sharedExpenseId === input.sharedExpenseId && o.participant === input.participant,
+  );
+  if (!obligation) throw new FinanceError("No matching amount owed.");
+  if (input.kind === "collected" && obligation.direction !== "receivable") throw new FinanceError("This person does not owe you for this expense.");
+  if (input.kind === "paid" && obligation.direction !== "payable") throw new FinanceError("You do not owe this person for this expense.");
+  if (input.amountMinor > obligation.outstandingMinor) {
+    throw new FinanceError("That is more than the outstanding amount. Record the outstanding amount and classify any extra separately.");
+  }
+  const settlement: Settlement = {
+    id: newId("settle", input.now),
+    sharedExpenseId: input.sharedExpenseId,
+    participant: input.participant,
+    kind: input.kind,
+    amountMinor: input.amountMinor,
+    date: input.date,
+    txnId: input.txnId ?? null,
+    note: input.note?.trim() || null,
+  };
+  return audit({ ...state, settlements: [...state.settlements, settlement] }, `settlement_${input.kind}`, `${input.participant}: ${input.amountMinor}`, input.now);
+}
+
+/**
+ * Classify an incoming bank transaction as a reimbursement and apply it to
+ * outstanding receivables. The allocations must add up to the transaction
+ * exactly — it never counts as income or reduces expenses again.
+ */
+export function applyReimbursement(
+  state: ProfileState,
+  txnId: string,
+  allocations: { sharedExpenseId: string; participant: string; amountMinor: number }[],
+  now?: Date,
+): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (txn.amountMinor <= 0) throw new FinanceError("Only money received can be a reimbursement.");
+  if (txn.currency !== state.profile.baseCurrency) throw new FinanceError("Confirm the base-currency amount first.");
+  const total = allocations.reduce((a, x) => a + x.amountMinor, 0);
+  if (total !== txn.amountMinor) throw new FinanceError("Allocate the full amount received to what people owed you.");
+  let next = correctTransaction(state, txnId, { type: "reimbursement", categoryId: null, incomeSourceId: null, note: null }, "this", now);
+  for (const allocation of allocations) {
+    next = recordSettlement(next, { ...allocation, kind: "collected", date: txn.txnDate, txnId, now });
+  }
+  return next;
+}
+
+export function deleteSettlement(state: ProfileState, settlementId: string): ProfileState {
+  const settlement = state.settlements.find((s) => s.id === settlementId);
+  if (!settlement) throw new FinanceError("Settlement not found.");
+  return audit({ ...state, settlements: state.settlements.filter((s) => s.id !== settlementId) }, "settlement_deleted", settlement.participant);
+}
+
+// ---------------------------------------------------------------------------
+// Monthly approval
+// ---------------------------------------------------------------------------
+
+export function approveMonth(state: ProfileState, month: MonthKey, note: string | null = null, now?: Date): ProfileState {
+  const view = buildMonthView(state, month);
+  if (view.locked) throw new FinanceError(`${month} is already approved.`);
+  if (!view.ready) {
+    const count = view.issues.filter((i) => i.blocking).length;
+    throw new FinanceError(view.transactions.length === 0 ? "There are no transactions to approve." : `Resolve ${count} review item${count === 1 ? "" : "s"} before approving.`);
+  }
+  const previous = state.closures[month];
+  const version = (previous?.versions.at(-1)?.version ?? 0) + 1;
+  const closure = {
+    month,
+    state: "approved" as const,
+    versions: [
+      ...(previous?.versions ?? []),
+      { version, approvedAt: nowIso(now), totals: view.draftTotals, entries: view.transactions.map(ledgerEntry), note },
+    ],
+    reopenedAt: null,
+    reopenReason: null,
+  };
+  return audit({ ...state, closures: { ...state.closures, [month]: closure } }, "month_approved", `${month} v${version}`, now);
+}
+
+export function reopenMonth(state: ProfileState, month: MonthKey, reason: string, now?: Date): ProfileState {
+  const closure = state.closures[month];
+  if (!closure || closure.state !== "approved") throw new FinanceError(`${month} is not approved.`);
+  if (!reason.trim()) throw new FinanceError("Give a reason for reopening.");
+  return audit(
+    { ...state, closures: { ...state.closures, [month]: { ...closure, state: "reopened", reopenedAt: nowIso(now), reopenReason: reason.trim() } } },
+    "month_reopened",
+    `${month}: ${reason.trim()}`,
+    now,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export function updateProfile(state: ProfileState, patch: Partial<Omit<Profile, "id" | "isDemo" | "baseCurrency">>): ProfileState {
+  return audit({ ...state, profile: { ...state.profile, ...patch } }, "profile_updated", Object.keys(patch).join(", "));
+}
+
+export function upsertAccount(state: ProfileState, account: Account): ProfileState {
+  if (!account.alias.trim()) throw new FinanceError("Give the account a name.");
+  if (!isCurrencyCode(account.currency)) throw new FinanceError("Choose a valid currency.");
+  if (account.last4 !== null && !/^\d{4}$/.test(account.last4)) throw new FinanceError("Last four digits must be exactly four numbers — never enter a full account or card number.");
+  const exists = state.accounts.some((a) => a.id === account.id);
+  const accounts = exists ? state.accounts.map((a) => (a.id === account.id ? account : a)) : [...state.accounts, account];
+  return audit({ ...state, accounts }, exists ? "account_updated" : "account_added", account.alias);
+}
+
+export function upsertCategory(state: ProfileState, category: Category): ProfileState {
+  if (!category.name.trim()) throw new FinanceError("Give the category a name.");
+  const existing = state.categories.find((c) => c.id === category.id);
+  if (existing?.foundation && category.archived) throw new FinanceError("Foundation categories can be renamed but not archived.");
+  if (state.categories.some((c) => c.id !== category.id && c.name.toLowerCase() === category.name.trim().toLowerCase())) {
+    throw new FinanceError("A category with that name already exists.");
+  }
+  const clean = { ...category, name: category.name.trim(), foundation: existing?.foundation ?? false };
+  const categories = existing ? state.categories.map((c) => (c.id === category.id ? clean : c)) : [...state.categories, clean];
+  return audit({ ...state, categories }, existing ? "category_updated" : "category_added", clean.name);
+}
+
+export function upsertIncomeSource(state: ProfileState, source: IncomeSource): ProfileState {
+  if (!source.name.trim()) throw new FinanceError("Name the income source.");
+  const keywords = source.keywords.map((k) => k.trim().toUpperCase()).filter(Boolean);
+  const clean = { ...source, name: source.name.trim(), keywords };
+  const exists = state.profile.incomeSources.some((s) => s.id === source.id);
+  const incomeSources = exists ? state.profile.incomeSources.map((s) => (s.id === source.id ? clean : s)) : [...state.profile.incomeSources, clean];
+  return audit({ ...state, profile: { ...state.profile, incomeSources } }, "income_source", clean.name);
+}
