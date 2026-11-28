@@ -143,6 +143,10 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
       importedAt,
       note: null,
       ...(row.hint ? { hint: row.hint } : {}),
+      ...(row.dateSource === "posting" ? { dateSource: "posting" as const } : {}),
+      ...(row.bankType ? { bankType: row.bankType } : {}),
+      ...(row.bankCategory ? { bankCategory: row.bankCategory } : {}),
+      ...(row.memo ? { memo: row.memo } : {}),
     });
     if (row.personalShareMinor != null) housingShares[id] = row.personalShareMinor;
   }

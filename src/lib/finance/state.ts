@@ -20,6 +20,7 @@ export const CHECKING_MAPPING: ColumnMapping = {
   balanceColumn: 4,
   currencyColumn: null,
   decimalSeparator: ".",
+  headers: ["date", "description", "debit", "credit", "balance"],
 };
 
 export const CARD_MAPPING: ColumnMapping = {
@@ -37,6 +38,7 @@ export const CARD_MAPPING: ColumnMapping = {
   balanceColumn: null,
   currencyColumn: null,
   decimalSeparator: ".",
+  headers: ["transaction date", "posting date", "description", "amount", "reference"],
 };
 
 export const WALLET_MAPPING: ColumnMapping = {
@@ -54,6 +56,7 @@ export const WALLET_MAPPING: ColumnMapping = {
   balanceColumn: 4,
   currencyColumn: 2,
   decimalSeparator: ",",
+  headers: ["datum", "beschreibung", "währung", "betrag", "saldo"],
 };
 
 export interface SampleStatement {

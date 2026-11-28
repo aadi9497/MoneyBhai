@@ -78,24 +78,43 @@ export interface Profile {
 // Imports and source transactions
 // ---------------------------------------------------------------------------
 
+export type AmountMode =
+  /** One signed amount column. */
+  | "signed"
+  /** Separate debit (money out) and credit (money in) columns. */
+  | "debit_credit"
+  /** One unsigned amount column plus a debit/credit direction column. */
+  | "unsigned_direction";
+
 export interface ColumnMapping {
   headerRow: number;
-  dateColumn: number;
+  /** Transaction date column; null when the statement only provides posting dates. */
+  dateColumn: number | null;
   dateFormat: import("@/lib/dates").StatementDateFormat;
   postingDateColumn: number | null;
-  descriptionColumn: number;
-  amountMode: "signed" | "debit_credit";
-  /** signed mode */
+  /** Only posting dates exist and the user confirmed they may be used as transaction dates. */
+  postingDateIsTransactionDate?: boolean;
+  descriptionColumn: number | null;
+  amountMode: AmountMode;
+  /** signed and unsigned_direction modes */
   amountColumn: number | null;
   /** signed mode: what a positive number means for the account holder. */
   positiveMeans: "money_in" | "money_out";
   /** debit_credit mode */
   debitColumn: number | null;
   creditColumn: number | null;
+  /** DEBIT/CREDIT (DR/CR…) indicator. Required for unsigned_direction; cross-checks signed amounts. */
+  directionColumn?: number | null;
+  /** Bank-provided details, preserved for classification (never used as amounts or dates). */
+  bankTypeColumn?: number | null;
+  bankCategoryColumn?: number | null;
+  memoColumn?: number | null;
   referenceColumn: number | null;
   balanceColumn: number | null;
   currencyColumn: number | null;
   decimalSeparator: "." | ",";
+  /** Normalised header row this mapping was confirmed against (saved mappings are reused only when it matches). */
+  headers?: string[];
 }
 
 export interface ImportBatch {
@@ -136,6 +155,12 @@ export interface SourceTransaction {
   note: string | null;
   /** Classification recorded in the user's own historical workbook (type and category columns). */
   hint?: ClassificationHint | null;
+  /** Which statement date became txnDate ("posting" only when the user confirmed it). */
+  dateSource?: "transaction" | "posting";
+  /** Bank-provided transaction type, category and memo, kept verbatim. */
+  bankType?: string | null;
+  bankCategory?: string | null;
+  memo?: string | null;
 }
 
 export interface ClassificationHint {

@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: end of Phase 2 · branch `claude/tender-bell-skt25j`_
+_Last updated: Correction 1 (statement interpretation) · branch `claude/tender-bell-skt25j`_
 
 ## Done
 
@@ -14,6 +14,18 @@ _Last updated: end of Phase 2 · branch `claude/tender-bell-skt25j`_
 - **PDF BI report**: KPIs, charts, category breakdown and matrix, trends, savings, investments, outstanding money and validation.
 - Reports use approved months only and are refused unless all validation checks pass (ledger = snapshot per month, Summary = Master Data, matrix = expenses, sheet totals = lifetime).
 - **Demo data**: a synthetic Jan–Jul 2026 history workbook and an XLSX card statement (Import → Historical workbook → “Load demo history”).
+
+**Correction 1: generic statement interpretation**
+- **Column analysis** (`src/lib/finance/columns.ts`): each column is scored by its header **and** its values (dates, amounts, debit/credit tokens, currencies, how varied the text is). There is no positional fallback. A DEBIT/CREDIT column is always a *direction* column, never the date or description.
+- **Header row** is detected below metadata lines. The **delimiter** (`,` `;` tab `|`) is chosen by consistency. Quoted fields, trailing empty fields, Excel dates, time suffixes, 1-digit days and months, and month-name dates are handled.
+- **Three amount layouts:** a single signed amount; separate debit and credit columns (a `0.00` in the other column counts as empty); or an unsigned amount plus a direction column. Currency symbols and DR/CR suffixes are understood.
+- **Sign convention** is inferred from evidence. Running balances (in either row order), a direction column, or unanimous bank transaction types settle it outright. Description words only produce a suggestion the user must confirm. A sign that contradicts its row's debit/credit marker is a row error, never silently reversed.
+- **Date format** is checked across all date columns at once. The country only *recommends* a format; an ambiguous format needs an explicit choice. The `onBlur` confirmation is removed.
+- **Posting-date-only statements:** the user confirms using posting dates as transaction dates, and each row records `dateSource: "posting"`.
+- **Saved mappings** carry their header signature. They are reused only when the headers match, every value reads cleanly and no hard sign evidence contradicts them. Demo mappings are never applied to unfamiliar files.
+- **Multi-file queue:** files and individual workbook sheets are analysed independently, each with its own account, column roles (showing sample values), required decisions and normalised preview. Files can be imported one at a time or with "Import all ready".
+- **Bank-provided data** (transaction type, category, memo, reference, currency) is kept on each transaction for Correction 3.
+- **Compatibility fixtures** in `fixtures/real-world-layouts/`: 9 layouts with synthetic content, with expected totals computed independently of the importer.
 
 ## Key files (Phase 2)
 
@@ -29,7 +41,9 @@ New dependencies: `exceljs`, `jspdf`, `jspdf-autotable`. All are loaded on deman
 
 ## Test results (last full run)
 
-lint ✅ · typecheck ✅ · unit 69/69 ✅ (including dashboard = ledger = Excel = PDF reconciliation) · build ✅ · Playwright 16/16 ✅ desktop and mobile (48/48 with `--repeat-each 3`). The acceptance test still passes.
+lint ✅ · typecheck ✅ · unit 96/96 ✅ (27 new real-world layout tests, all run without saved mappings) · build ✅ · Playwright 18/18 ✅ desktop and mobile (36/36 with `--repeat-each 2`). The new browser test uploads three previously unseen layouts at once. The acceptance and deduplication tests still pass.
+
+Limitations: date formats are limited to the 8 supported patterns, and 2-digit years are not supported. Each account keeps only its most recent confirmed mapping. Account discovery, personal workspaces and classification from bank types are Corrections 2 and 3.
 
 ## Remaining (per RELEASE_SCOPE.md)
 
