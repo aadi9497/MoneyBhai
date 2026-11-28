@@ -3,6 +3,7 @@
  *
  *   1. Explicit transaction correction
  *   2. Approved monthly adjustment
+ *   2b. Classification from the user's own historical workbook (Phase 2)
  *   3. Approved permanent user rule
  *   4. Approved profile accounting policy
  *   5. Known merchant rule / learned classification
@@ -176,6 +177,11 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
   const month = monthKey(txn.txnDate);
   const adjustment = ctx.monthlyAdjustments.find((a) => a.month === month && a.merchant === txn.merchant);
   if (adjustment) return fromCorrection(adjustment.correction, "monthly_adjustment", adjustment.id, `Your adjustment for ${txn.merchant} in ${month}.`);
+
+  // 2b. The user's own classification from an imported historical workbook
+  if (txn.hint) {
+    return { type: txn.hint.type, categoryId: txn.hint.categoryId, incomeSourceId: null, source: "workbook", ruleId: null, reason: `Classified in your workbook (${txn.fileName ?? "workbook"}, row ${txn.rowRef ?? "?"}): “${txn.hint.label}”.` };
+  }
 
   // 3. Approved permanent user rule (highest priority, then newest version)
   const rule = [...ctx.rules]

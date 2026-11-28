@@ -309,7 +309,7 @@ function monthIssues(state: ProfileState, month: MonthKey, views: readonly TxnVi
   for (const account of state.accounts) {
     if (account.archived || !account.requiresStatements) continue;
     const hasData = views.some((v) => v.txn.accountId === account.id);
-    if (!hasData && state.resolutions.coverage[`${month}|${account.id}`] !== "no_activity") {
+    if (!hasData && !state.resolutions.coverage[`${month}|${account.id}`]) {
       issues.push({
         id: `coverage:${month}:${account.id}`,
         kind: "coverage",

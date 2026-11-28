@@ -40,6 +40,6 @@ Ask Bhai assistant · external AI APIs · PWA and push notifications.
 | Phase | Content | Status |
 |---|---|---|
 | 1 | Reconciliation, CSV import, classification, shared expenses, review, monthly approval | ✅ Done |
-| 2 | Dashboards, historical analysis, master ledger, Excel import/export, PDF reports | ⬜ |
+| 2 | Dashboards, historical analysis, master ledger, Excel import/export, PDF reports | ✅ Done |
 | 3 | Onboarding, local profiles, bill checklist, backup and restore, Money Owed improvements | ⬜ |
 | 4 | UI refinement, regression tests, desktop and mobile verification, Vercel deployment, demo preparation | ⬜ |

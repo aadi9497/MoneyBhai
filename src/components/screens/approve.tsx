@@ -77,10 +77,11 @@ export function ApproveScreen() {
             <ul className="space-y-2 text-sm">
               {coverage.map((a) => {
                 const has = txns.some((v) => v.txn.accountId === a.id);
-                const confirmed = state.resolutions.coverage[`${monthView.month}|${a.id}`] === "no_activity";
+                const coverageNote = state.resolutions.coverage[`${monthView.month}|${a.id}`];
+                const confirmed = Boolean(coverageNote);
                 return (
                   <Check key={a.id} ok={monthView.locked || has || confirmed}>
-                    {a.alias}: {has ? "statement received" : confirmed ? "confirmed no activity" : "statement missing"}
+                    {a.alias}: {has ? "statement received" : coverageNote === "historical_workbook" ? "covered by your historical workbook" : confirmed ? "confirmed no activity" : "statement missing"}
                   </Check>
                 );
               })}

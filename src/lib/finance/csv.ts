@@ -135,6 +135,26 @@ export interface DraftRow {
   currency: string;
   reference: string | null;
   balanceMinor: number | null;
+  /** Historical workbooks: the user's own classification. */
+  hint?: import("./types").ClassificationHint | null;
+  /** Historical workbooks: the user's recorded personal share of a housing bill. */
+  personalShareMinor?: number | null;
+}
+
+const SUMMARY_WORDS = "grand\\s+total|sub-?\\s?totals?|totals?|sum|net\\s+total|opening\\s+balance|closing\\s+balance|balance\\s+(?:b\\/f|c\\/f|brought\\s+forward|carried\\s+forward)";
+/** A cell that is only a totals label, e.g. "Total" or "Closing balance:". */
+export const SUMMARY_LABEL = new RegExp(`^\\s*(?:${SUMMARY_WORDS})\\s*:?\\s*$`, "i");
+const SUMMARY_PREFIX = new RegExp(`^\\s*(?:${SUMMARY_WORDS})\\b`, "i");
+
+/** Totals, subtotals and balance lines are not transactions (a "TOTAL WINE" purchase with a date still is). */
+export function isSummaryRow(cells: readonly string[], dateColumn: number, descriptionColumn: number): boolean {
+  if (cells.some((c) => SUMMARY_LABEL.test(c ?? ""))) return true;
+  return !(cells[dateColumn] ?? "").trim() && SUMMARY_PREFIX.test(cells[descriptionColumn] ?? "");
+}
+
+export interface ApplyMappingOptions {
+  /** Indices into `rows` known to be summary rows (e.g. cells with formulas in a workbook). */
+  summaryRowIndices?: ReadonlySet<number>;
 }
 
 export interface RowError {
@@ -145,15 +165,18 @@ export interface RowError {
 export interface ApplyMappingResult {
   rows: DraftRow[];
   errors: RowError[];
+  /** Data rows recognised as totals/summary lines — never imported as transactions. */
+  summaryRows: number[];
   balanceCheck: "passed" | "failed" | "not_available";
   balanceMismatches: number[];
 }
 
 /** Convert raw CSV rows to draft transactions using a confirmed mapping. */
-export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCurrency: string): ApplyMappingResult {
+export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCurrency: string, options: ApplyMappingOptions = {}): ApplyMappingResult {
   const data = rows.slice(mapping.headerRow + 1);
   const drafts: DraftRow[] = [];
   const errors: RowError[] = [];
+  const summaryRows: number[] = [];
   const amountOpts = { decimalSeparator: mapping.decimalSeparator };
 
   data.forEach((cells, index) => {
@@ -162,6 +185,11 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
     const cell = (col: number | null) => (col === null ? "" : (cells[col] ?? "").trim());
 
     const description = cell(mapping.descriptionColumn);
+    const formulaRow = options.summaryRowIndices?.has(index + mapping.headerRow + 1) ?? false;
+    if (formulaRow || isSummaryRow(cells, mapping.dateColumn, mapping.descriptionColumn)) {
+      summaryRows.push(rowRef);
+      return;
+    }
     if (!description) return fail("Description is empty.");
 
     const currency = (mapping.currencyColumn !== null ? cell(mapping.currencyColumn).toUpperCase() : "") || accountCurrency;
@@ -234,5 +262,5 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
     balanceCheck = balanceMismatches.length === 0 ? "passed" : "failed";
   }
 
-  return { rows: drafts, errors, balanceCheck, balanceMismatches };
+  return { rows: drafts, errors, summaryRows, balanceCheck, balanceMismatches };
 }

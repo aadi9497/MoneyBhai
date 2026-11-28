@@ -30,7 +30,15 @@ Phase 1 limitations, carried forward:
 - There is no conversational review yet. The engine actions are designed to be shared with Ask Bhai.
 - Demo state lives in browser storage, which is not guaranteed permanent.
 
-## Phases 2–4 (revised v1.0 scope)
+## Phase 2 — Financial intelligence ✅
+
+Dashboards (monthly, yearly, lifetime; draft vs approved), Master Data, XLSX
+statement and historical workbook import, consolidated Excel export, PDF BI
+report, synthetic Jan–Jul 2026 history. Engine: `analytics.ts`, `workbook.ts`;
+reports: `src/lib/reports/`. Text-based PDF statement import was not built
+(not straightforward without OCR-grade parsing).
+
+## Phases 3–4 (revised v1.0 scope)
 
 Defined in [RELEASE_SCOPE.md](RELEASE_SCOPE.md), which supersedes the
 earlier roadmap. Progress is tracked in [PROJECT_STATUS.md](PROJECT_STATUS.md).

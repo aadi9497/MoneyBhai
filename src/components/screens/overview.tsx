@@ -205,7 +205,12 @@ export function OverviewScreen() {
                 );
               })}
             </ul>
-            <p className="mt-3 text-xs text-ink-muted">Net savings per month. Lifetime dashboards arrive in Phase 2.</p>
+            <p className="mt-3 text-xs text-ink-muted">
+              Net savings per month.{" "}
+              <Link href="/insights" className="font-medium text-brand-700 hover:text-brand-800">
+                Open dashboards →
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </div>

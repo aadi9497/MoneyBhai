@@ -12,23 +12,58 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ErrorNote, Field, Select } from "@/components/ui/field";
 import { STATEMENT_DATE_FORMATS, type StatementDateFormat } from "@/lib/dates";
 import { importStatement, type ImportOutcome } from "@/lib/finance/actions";
+import { HistoricalImport } from "@/components/finance/historical-import";
+import { readWorkbook, sha256HexBytes } from "@/lib/files/xlsx";
 import { applyMapping, MAX_CSV_BYTES, parseCsvText, suggestMapping } from "@/lib/finance/csv";
+import { looksTabular, MAX_XLSX_BYTES, sheetRows, type SheetRows } from "@/lib/finance/workbook";
 import { sha256Hex } from "@/lib/finance/ids";
 import { SAMPLE_STATEMENTS } from "@/lib/finance/state";
 import type { ColumnMapping } from "@/lib/finance/types";
 import { fmtDate, fmtMonth } from "@/lib/format";
 
+/** Synthetic Excel statement: the October card statement as .xlsx (same rows as the CSV, plus a Total row). */
+const XLSX_SAMPLES = [{ profileId: "demo-sam", accountId: "demo-card", file: "rewards-card-2026-10.xlsx", label: "Rewards Credit Card · Oct 2026 (Excel)" }];
+
 interface LoadedFile {
   name: string;
-  text: string;
+  origin: "csv" | "xlsx";
   rows: string[][];
+  summaryRowIndices: Set<number>;
+  /** Excel only: every sheet, and the one being imported. */
+  sheets: SheetRows[];
+  sheetName: string | null;
+  fileHash: string;
   fingerprint: string;
   warnings: string[];
   dateCandidates: StatementDateFormat[];
 }
 
 export function ImportScreen() {
-  const { ready, state, commit } = useFinance();
+  const [mode, setMode] = useState<"statement" | "history">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "history" ? "history" : "statement"));
+  const { ready } = useFinance();
+  if (!ready) return <LoadingState />;
+  return (
+    <>
+      <PageHeader title="Import Statements" description="Bring in CSV or Excel statements and historical workbooks. Each file is read in this browser; the original file is never uploaded." />
+      <div className="mb-4 flex gap-1 rounded-lg bg-surface-muted p-1 text-sm sm:w-fit" role="tablist" aria-label="Import type">
+        {(
+          [
+            ["statement", "Statement (CSV or Excel)"],
+            ["history", "Historical workbook (Excel)"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)} className={`flex-1 rounded-md px-3 py-1.5 font-medium sm:flex-none ${mode === id ? "bg-surface shadow-sm" : "text-ink-muted"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === "history" ? <HistoricalImport /> : <StatementImport />}
+    </>
+  );
+}
+
+function StatementImport() {
+  const { state, commit } = useFinance();
   const accounts = state.accounts.filter((a) => !a.archived);
   const [accountId, setAccountId] = useState("");
   const [file, setFile] = useState<LoadedFile | null>(null);
@@ -39,18 +74,26 @@ export function ImportScreen() {
   const [outcome, setOutcome] = useState<(ImportOutcome & { fileName: string }) | null>(null);
 
   const account = accounts.find((a) => a.id === accountId) ?? null;
-  const samples = SAMPLE_STATEMENTS.filter((s) => s.profileId === state.profile.id);
-  const preview = file && mapping && account ? applyMapping(file.rows, mapping, account.currency) : null;
+  const samples = [...SAMPLE_STATEMENTS, ...XLSX_SAMPLES].filter((s) => s.profileId === state.profile.id);
+  const preview = file && mapping && account ? applyMapping(file.rows, mapping, account.currency, { summaryRowIndices: file.summaryRowIndices }) : null;
 
-  if (!ready) return <LoadingState />;
-
-  async function load(name: string, text: string, forAccountId: string) {
+  async function load(name: string, data: { text: string } | { bytes: ArrayBuffer }, forAccountId: string, sheetName?: string, known?: Pick<LoadedFile, "sheets" | "fileHash">) {
     setError(null);
     setOutcome(null);
     try {
       const target = accounts.find((a) => a.id === forAccountId);
       if (!target) throw new Error("Choose the account this statement belongs to.");
-      const parsed = parseCsvText(text);
+      let loaded: Omit<LoadedFile, "fingerprint" | "warnings" | "dateCandidates">;
+      if ("text" in data) {
+        loaded = { name, origin: "csv", rows: parseCsvText(data.text).rows, summaryRowIndices: new Set(), sheets: [], sheetName: null, fileHash: await sha256Hex(data.text) };
+      } else {
+        if (data.bytes.byteLength > MAX_XLSX_BYTES) throw new Error("This file is larger than 10 MB.");
+        const sheets = known?.sheets ?? (await readWorkbook(data.bytes)).map(sheetRows);
+        const sheet = sheets.find((s) => s.name === sheetName) ?? sheets.find((s) => looksTabular(s.rows)) ?? sheets[0];
+        if (!sheet || sheet.rows.length === 0) throw new Error("The workbook has no rows.");
+        loaded = { name, origin: "xlsx", rows: sheet.rows, summaryRowIndices: sheet.summaryRowIndices, sheets, sheetName: sheet.name, fileHash: known?.fileHash ?? (await sha256HexBytes(data.bytes)) };
+      }
+      const parsed = { rows: loaded.rows };
       const suggestion = suggestMapping(parsed.rows);
       const saved = state.mappings[forAccountId];
       const initial: ColumnMapping = saved ?? {
@@ -58,10 +101,9 @@ export function ImportScreen() {
         positiveMeans: target.kind === "credit_card" ? "money_out" : "money_in",
       };
       setFile({
-        name,
-        text,
-        rows: parsed.rows,
-        fingerprint: await sha256Hex(text),
+        ...loaded,
+        // Excel: one fingerprint per sheet, so each sheet is tracked (and deduplicated) separately.
+        fingerprint: loaded.sheetName ? `${loaded.fileHash}#${loaded.sheetName}` : loaded.fileHash,
         warnings: saved ? [] : suggestion.warnings,
         dateCandidates: suggestion.dateFormatCandidates,
       });
@@ -76,9 +118,11 @@ export function ImportScreen() {
 
   async function onFile(f: File) {
     if (!accountId) return setError("Choose the account first.");
+    if (/\.xlsx$/i.test(f.name)) return load(f.name, { bytes: await f.arrayBuffer() }, accountId);
+    if (/\.xls$/i.test(f.name)) return setError("Old .xls files are not supported. Save the file as .xlsx (Excel Workbook) or CSV.");
     if (f.size > MAX_CSV_BYTES) return setError("This file is larger than 5 MB.");
-    if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return setError("CSV files only for now. Excel import arrives in Phase 2.");
-    await load(f.name, await f.text(), accountId);
+    if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return setError("Choose a CSV or Excel (.xlsx) file.");
+    await load(f.name, { text: await f.text() }, accountId);
   }
 
   async function onSample(sampleFile: string, sampleAccount: string) {
@@ -87,7 +131,7 @@ export function ImportScreen() {
     const response = await fetch(`/samples/${sampleFile}`);
     setBusy(false);
     if (!response.ok) return setError("Could not load the sample statement.");
-    await load(sampleFile, await response.text(), sampleAccount);
+    await load(sampleFile, /\.xlsx$/.test(sampleFile) ? { bytes: await response.arrayBuffer() } : { text: await response.text() }, sampleAccount);
   }
 
   function doImport() {
@@ -101,9 +145,10 @@ export function ImportScreen() {
         rows: preview.rows,
         balanceCheck: preview.balanceCheck,
         mapping,
+        origin: file.origin,
       });
       commit(result.state);
-      setOutcome({ ...result, fileName: file.name });
+      setOutcome({ ...result, fileName: file.sheetName ? `${file.name} › ${file.sheetName}` : file.name });
       setFile(null);
       setMapping(null);
     } catch (e) {
@@ -131,13 +176,11 @@ export function ImportScreen() {
 
   return (
     <>
-      <PageHeader title="Import Statements" description="Bring in CSV statements. Each file is read in this browser; the original file is never uploaded." />
-
       <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
         <Laptop className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p>
-          Processed on your device. MoneyBhai keeps a fingerprint, row references and the structured transactions — not the file. Excel (and simple text-based PDF)
-          imports arrive in Phase 2.
+          Processed on your device. MoneyBhai keeps a fingerprint, row references and the structured transactions — not the file. Totals and balance lines are never imported
+          as transactions.
         </p>
       </div>
 
@@ -173,7 +216,7 @@ export function ImportScreen() {
           <CardHeader>
             <div>
               <CardTitle>1. Choose account and file</CardTitle>
-              <CardDescription className="mt-1">CSV up to 5 MB.</CardDescription>
+              <CardDescription className="mt-1">CSV up to 5 MB or Excel (.xlsx) up to 10 MB.</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
@@ -187,13 +230,13 @@ export function ImportScreen() {
                 ))}
               </Select>
             </Field>
-            <Field label="Statement file (CSV)">
+            <Field label="Statement file (CSV or Excel)">
               <label className={`flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed px-3 text-sm ${accountId ? "border-brand-300 text-ink" : "border-line text-ink-faint"}`}>
                 <FileUp className="size-4" aria-hidden />
                 <span className="truncate">{file?.name ?? "Choose file…"}</span>
                 <input
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   className="sr-only"
                   data-testid="file-input"
                   disabled={!accountId}
@@ -248,7 +291,8 @@ export function ImportScreen() {
             <div>
               <CardTitle>2. Check the column mapping</CardTitle>
               <CardDescription className="mt-1">
-                {file.name} · {file.rows.length - mapping.headerRow - 1} rows · {state.mappings[account.id] ? "using the saved mapping for this account" : "suggested from the headers — please check"}
+                {file.name}
+                {file.sheetName ? ` › ${file.sheetName}` : ""} · {file.rows.length - mapping.headerRow - 1} rows · {state.mappings[account.id] ? "using the saved mapping for this account" : "suggested from the headers — please check"}
               </CardDescription>
             </div>
           </CardHeader>
@@ -261,6 +305,15 @@ export function ImportScreen() {
                   </li>
                 ))}
               </ul>
+            )}
+            {file.sheets.length > 1 && (
+              <Field label="Sheet" className="sm:max-w-xs">
+                <Select aria-label="Sheet" value={file.sheetName ?? ""} onChange={(e) => load(file.name, { bytes: new ArrayBuffer(0) }, account.id, e.target.value, file)}>
+                  {file.sheets.map((s) => (
+                    <option key={s.name}>{s.name}</option>
+                  ))}
+                </Select>
+              </Field>
             )}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {columnSelect("Transaction date", "dateColumn")}
@@ -320,7 +373,8 @@ export function ImportScreen() {
             <div>
               <h3 className="mb-2 text-sm font-semibold">3. Preview</h3>
               <p className="mb-2 text-sm text-ink-muted">
-                {preview.rows.length} valid rows · {preview.errors.length} rows with errors · balance check:{" "}
+                {preview.rows.length} valid rows · {preview.errors.length} rows with errors
+                {preview.summaryRows.length > 0 && ` · ${preview.summaryRows.length} totals/balance rows ignored`} · balance check:{" "}
                 {preview.balanceCheck === "passed" ? "reconciles" : preview.balanceCheck === "failed" ? `does not reconcile (rows ${preview.balanceMismatches.slice(0, 5).join(", ")})` : "not available"}
               </p>
               {preview.errors.length > 0 && (

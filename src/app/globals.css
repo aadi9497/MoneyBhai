@@ -38,6 +38,7 @@
   --color-caution-200: #fde68a;
   --color-caution-800: #92400e;
   --color-negative-600: #c0362c;
+  --color-expense: #d97706;       /* expense series in charts */
 
   --radius-card: 1rem;
   --shadow-card: 0 1px 2px rgb(28 32 36 / 0.04), 0 1px 1px rgb(28 32 36 / 0.03);
