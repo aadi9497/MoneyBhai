@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/module-placeholder";
-import { getModule } from "@/lib/navigation";
+import { ReviewScreen } from "@/components/screens/review";
 
-// Planned screen (see docs/BUILD_PLAN.md). Replace this file when the module is built.
-const mod = getModule("review");
-
-export const metadata: Metadata = { title: mod.title };
+export const metadata: Metadata = { title: "Review Centre" };
 
 export default function Page() {
-  return <ModulePlaceholder module={mod} />;
+  return <ReviewScreen />;
 }

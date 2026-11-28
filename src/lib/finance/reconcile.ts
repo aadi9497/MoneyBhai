@@ -199,8 +199,37 @@ function possibleDuplicateOf(txn: SourceTransaction, all: readonly SourceTransac
 export function buildTxnViews(state: ProfileState): TxnView[] {
   const ctx = classificationContext(state);
   const base = state.profile.baseCurrency;
+  // Approved months are shown exactly as approved — later rule changes never alter them.
+  const snapshot = new Map<string, LedgerEntry>();
+  for (const closure of Object.values(state.closures)) {
+    if (closure.state !== "approved") continue;
+    for (const entry of closure.versions.at(-1)!.entries) snapshot.set(entry.txnId, entry);
+  }
   return state.transactions.map((txn) => {
     const month = monthKey(txn.txnDate);
+    const approved = snapshot.get(txn.id);
+    if (approved) {
+      return {
+        txn,
+        month,
+        classification: { type: approved.type, categoryId: approved.categoryId, incomeSourceId: null, source: approved.decisionSource, ruleId: approved.ruleId, reason: approved.reason },
+        effectiveType: approved.type,
+        baseAmountMinor: approved.baseAmountMinor,
+        contribution: {
+          expenseMinor: approved.expenseMinor,
+          categoryId: approved.expenseMinor !== 0 ? approved.categoryId : null,
+          incomeMinor: approved.incomeMinor,
+          investmentMinor: approved.investmentMinor,
+          otherReceivedMinor: approved.otherReceivedMinor,
+          otherSentMinor: approved.otherSentMinor,
+          rewardsMinor: approved.rewardsMinor,
+        },
+        sharedExpense: state.sharedExpenses.find((s) => s.id === approved.sharedExpenseId) ?? null,
+        housingShareMinor: state.resolutions.housingShares[txn.id] ?? null,
+        excludedAsDuplicate: state.resolutions.duplicates[txn.id] === "exclude",
+        locked: true,
+      };
+    }
     const classification = classifyTransaction(txn, ctx);
     const sharedExpense = state.sharedExpenses.find((s) => s.txnId === txn.id) ?? null;
     const effectiveType: TransactionType = sharedExpense ? "shared_expense" : classification.type;

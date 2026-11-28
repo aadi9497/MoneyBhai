@@ -163,6 +163,17 @@ describe("Monthly approval", () => {
     expect(closure.versions[1].totals.expensesByCategory).toEqual({ household: 2000 });
   });
 
+  it("a rule created after approval never changes the approved month", async () => {
+    let state = coverChecking(answerAll(await cardState(["2026-06-01,,LUCKY NOODLE BAR,20.00,R1", "2026-07-03,,LUCKY NOODLE BAR,25.00,R2"]), "2026-06"), "2026-06");
+    state = approveMonth(state, "2026-06");
+    const july = state.transactions.find((t) => t.txnDate.startsWith("2026-07"))!;
+    state = correctTransaction(state, july.id, { type: "personal_expense", categoryId: "shopping", incomeSourceId: null, note: null }, "permanent");
+    state = { ...state, rules: state.rules.map((r) => ({ ...r, effectiveFrom: "2026-01" })) };
+    const june = buildMonthView(state, "2026-06");
+    expect(june.transactions[0].contribution.categoryId).toBe("food");
+    expect(june.officialTotals!.expensesByCategory).toEqual({ food: 2000 });
+  });
+
   it("handles zero income and negative refund-only categories", async () => {
     const state = await cardState(["2026-06-05,,URBAN THREADS REFUND,-34.50,R1"]);
     const totals = buildMonthView(state, "2026-06").draftTotals;

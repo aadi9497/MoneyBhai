@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/module-placeholder";
-import { getModule } from "@/lib/navigation";
+import { MoneyOwedScreen } from "@/components/screens/money-owed";
 
-// Planned screen (see docs/BUILD_PLAN.md). Replace this file when the module is built.
-const mod = getModule("money-owed");
-
-export const metadata: Metadata = { title: mod.title };
+export const metadata: Metadata = { title: "Money Owed" };
 
 export default function Page() {
-  return <ModulePlaceholder module={mod} />;
+  return <MoneyOwedScreen />;
 }

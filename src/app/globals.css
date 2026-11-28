@@ -46,6 +46,14 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* Keep scrolled-to and focused controls clear of the sticky header and the mobile tab bar. */
+    scroll-padding-top: 7rem;
+    scroll-padding-bottom: 6rem;
+  }
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-bottom: 1rem;
+    }
   }
   body {
     background: var(--color-canvas);
