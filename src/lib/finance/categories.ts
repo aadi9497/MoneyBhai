@@ -12,6 +12,15 @@ export const FOUNDATION_CATEGORIES: readonly Category[] = [
 
 export const FOUNDATION_CATEGORY_IDS = FOUNDATION_CATEGORIES.map((c) => c.id);
 
+/**
+ * Foundation categories the accounting policies rely on: Rent (housing amounts
+ * and the monthly housing check) and Miscellaneous (fallback for fees, cash
+ * withdrawals and interest). They can be renamed, redefined and given
+ * subcategories, but not archived or merged away. The other foundation
+ * categories are editable defaults: rename, redefine, merge or archive them.
+ */
+export const SYSTEM_CATEGORY_IDS: ReadonlySet<string> = new Set(["rent", "miscellaneous"]);
+
 /** Optional categories recommended from onboarding answers. */
 export const RECOMMENDED_CATEGORIES = [
   "Healthcare",

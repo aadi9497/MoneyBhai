@@ -21,7 +21,8 @@ transaction.
 ```json
 {
   "profile": { "id": "alex", "alias": "Alex", "country": "IN", "baseCurrency": "INR", "timezone": "Asia/Kolkata",
-               "sharedHousing": true, "cashPolicy": "withdrawal_expense", "sharedExpenseQuestionThreshold": null },
+               "sharedHousing": true, "cashPolicy": "withdrawal_expense", "sharedExpenseQuestionThreshold": null,
+               "housingExpenses": ["Rent", "Electricity"] },
   "accounts": [{ "id": "main-bank", "alias": "Main savings", "kind": "bank", "currency": "INR", "institution": "…",
                  "last4": "1234", "documentTypes": ["CSV statement"], "requiresStatements": true, "note": null }],
   "incomeSources": [{ "id": "salary", "name": "Salary", "kind": "salary", "keywords": ["EMPLOYER NAME"] }],
@@ -88,7 +89,7 @@ Mandatory IDs: `mandatory:additional_sources`, `mandatory:housing` (needs `final
 | `link_fee` | `txnId` (the fee), `purchaseTxnId` — the fee follows that purchase's category |
 | `consolidate` | `txnIds` (2+, same month), `description`, `accountId`, `date`, `classification`, `confirmConsolidation: true` |
 | `remove_consolidation` | `txnId` of the consolidated transaction |
-| `update_policy` | any of `cashPolicy`, `sharedHousing`, `sharedExpenseQuestionThreshold` (open months recalculate; approved snapshots never change) |
+| `update_policy` | any of `cashPolicy`, `sharedHousing`, `sharedExpenseQuestionThreshold`, `housingExpenses` (the user's list; `[]` = none) (open months recalculate; approved snapshots never change) |
 | `remove_shared_expense` / `remove_manual_entry` / `clear_correction` | undo an earlier decision in an open month |
 | `add_account` / `add_income_source` / `add_rule` / `archive_rule` / `category` | configuration changes (a new account reopens the month's source gate) |
 

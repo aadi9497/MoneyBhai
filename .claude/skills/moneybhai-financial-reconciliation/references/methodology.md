@@ -57,6 +57,7 @@ decides which expense bucket. Every transaction contributes to at most one bucke
 
 | Situation | Rule |
 |---|---|
+| Housing applicability | Asked only when the user configured housing expenses, shares their home, or the month has a Rent (or Rent-subcategory) expense. A user with none is never asked for housing amounts. |
 | Housing | Every housing bill (Rent and any Rent subcategory, e.g. utilities) needs the user's final personal amount **every month**, whether or not the home is shared. Nothing is carried over or assumed from earlier months. The month's confirmed total must equal the Rent total. |
 | Personal amount (not housing) | `personal_share`: the user's exact final personal amount replaces the original amount in expenditure. The original transaction and amount are kept; no participant, receivable, payable or settlement is created. Use `shared_expense` only when the user wants money owed tracked. |
 | Payment to a person that is also an expense | Disposition and reporting are separate: classify it by purpose (e.g. Miscellaneous expense) and `report_movement sent` lists it in Other Entries – Sent as well. Other Entries – Sent = money sent + these reports; expenditure counts it once. Own-account and NRE/NRO transfers are never reported as Sent. |

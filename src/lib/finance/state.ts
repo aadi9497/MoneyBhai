@@ -108,6 +108,15 @@ function profileState(profile: Profile, accounts: Account[], mappings: Record<st
   };
 }
 
+/**
+ * A new personal profile: completely empty. No accounts, income sources,
+ * mappings, transactions, rules, decisions or demo data — only the editable
+ * default categories and the user's own profile settings.
+ */
+export function newPersonalProfileState(profile: Omit<Profile, "isDemo">): ProfileState {
+  return { ...profileState({ ...profile, incomeSources: [...profile.incomeSources], isDemo: false }, [], {}), suggestions: {} };
+}
+
 export function demoProfileState(): ProfileState {
   return profileState(
     {

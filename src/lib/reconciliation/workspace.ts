@@ -3,7 +3,8 @@
  * categories (add / rename / redefine / merge / archive / subcategories) and
  * the natural-language rulebook. Pure functions: Workspace in → Workspace out.
  */
-import { FOUNDATION_CATEGORIES } from "@/lib/finance/categories";
+import { FOUNDATION_CATEGORIES, SYSTEM_CATEGORY_IDS } from "@/lib/finance/categories";
+import { newPersonalProfileState } from "@/lib/finance/state";
 import { monthKey } from "@/lib/dates";
 import { FinanceError, updateRule, upsertAccount, upsertCategory, upsertIncomeSource } from "@/lib/finance/actions";
 import { newId } from "@/lib/finance/ids";
@@ -52,35 +53,18 @@ export const MANDATORY_QUESTIONS: readonly { id: import("./types").MandatoryQues
 function emptyEngine(input: OnboardingInput): ProfileState {
   const p = input.profile;
   assertCurrencyCode(p.baseCurrency);
-  return {
-    profile: {
-      id: p.id,
-      name: p.alias,
-      country: p.country,
-      baseCurrency: p.baseCurrency,
-      timezone: p.timezone,
-      sharedHousing: p.sharedHousing,
-      cashPolicy: p.cashPolicy,
-      // No threshold given → no automatic "was this shared?" prompts; the mandatory shared-expense question still applies.
-      sharedExpenseSuggestionMinor: p.sharedExpenseQuestionThreshold ? amountToMinor(p.sharedExpenseQuestionThreshold, p.baseCurrency) : Number.MAX_SAFE_INTEGER,
-      incomeSources: [],
-      isDemo: false,
-    },
-    accounts: [],
-    categories: FOUNDATION_CATEGORIES.map((c) => ({ ...c })),
-    rules: [],
-    mappings: {},
-    batches: [],
-    transactions: [],
-    corrections: {},
-    monthlyAdjustments: [],
-    resolutions: { housingShares: {}, fxBaseAmounts: {}, duplicates: {}, confirmedDates: {}, notShared: {}, coverage: {}, questions: {} },
-    sharedExpenses: [],
-    settlements: [],
-    closures: {},
-    audit: [],
-    suggestions: {},
-  };
+  return newPersonalProfileState({
+    id: p.id,
+    name: p.alias,
+    country: p.country,
+    baseCurrency: p.baseCurrency,
+    timezone: p.timezone,
+    sharedHousing: p.sharedHousing,
+    cashPolicy: p.cashPolicy,
+    // No threshold given → no automatic "was this shared?" prompts; the mandatory shared-expense question still applies.
+    sharedExpenseSuggestionMinor: p.sharedExpenseQuestionThreshold ? amountToMinor(p.sharedExpenseQuestionThreshold, p.baseCurrency) : Number.MAX_SAFE_INTEGER,
+    incomeSources: [],
+  });
 }
 
 export function recordDecision(ws: Workspace, entry: { month: MonthKey | null; kind: string; userStatement: string; input: unknown; result: string }, now: Date): Workspace {
@@ -94,6 +78,7 @@ export function createWorkspace(input: OnboardingInput, targetMonth: MonthKey, n
     createdAt: iso(now),
     updatedAt: iso(now),
     engine: emptyEngine(input),
+    housingExpenses: [...input.profile.housingExpenses],
     accountMeta: {},
     categoryMeta: Object.fromEntries(FOUNDATION_CATEGORIES.map((c) => [c.id, { description: FOUNDATION_DEFINITIONS[c.id], parentId: null, mergedInto: null }])),
     rulebook: [],
@@ -138,6 +123,14 @@ const inventoryFor = (requiresStatements: boolean, accountId: string): Inventory
   userStatement: null,
 });
 
+/** The housing question in the user's own terms: each configured housing expense is named; nothing is assumed. */
+export function housingQuestionText(ws: Pick<Workspace, "housingExpenses">): string {
+  const items = ws.housingExpenses ?? [];
+  return items.length
+    ? `What is your final personal amount this month for each of your housing expenses (${items.join(", ")}), and the month's total? Give each amount exactly; nothing is carried over from earlier months.`
+    : "What are the applicable final personal housing expense amounts for this month?";
+}
+
 /** Open a month session (idempotent). The inventory starts with every active account. */
 export function ensureMonth(ws: Workspace, month: MonthKey, now: Date = new Date()): Workspace {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new SkillError(`"${month}" is not a YYYY-MM month.`);
@@ -147,7 +140,7 @@ export function ensureMonth(ws: Workspace, month: MonthKey, now: Date = new Date
     startedAt: iso(now),
     inventory: Object.fromEntries(ws.engine.accounts.filter((a) => !a.archived).map((a) => [a.id, inventoryFor(a.requiresStatements, a.id)])),
     sourceGate: null,
-    clarifications: MANDATORY_QUESTIONS.map((q) => ({ id: `mandatory:${q.id}`, kind: "mandatory" as const, question: q.text, txnIds: [], answer: null, answeredAt: null })),
+    clarifications: MANDATORY_QUESTIONS.map((q) => ({ id: `mandatory:${q.id}`, kind: "mandatory" as const, question: q.id === "housing" ? housingQuestionText(ws) : q.text, txnIds: [], answer: null, answeredAt: null })),
     previews: [],
     approvals: [],
     reopenings: [],
@@ -305,7 +298,7 @@ export function applyCategoryOp(ws: Workspace, op: CategoryOp, now: Date = new D
         const from = find(op.id);
         const to = find(op.into);
         if (from.id === to.id) throw new SkillError("Choose two different categories.");
-        if (from.foundation) throw new SkillError(`${from.name} is a foundation category: it can be renamed or redefined, not merged away.`);
+        if (SYSTEM_CATEGORY_IDS.has(from.id)) throw new SkillError(`${from.name} is used by the accounting policies (housing or fallback category): it can be renamed, redefined or given subcategories, not merged away.`);
         if (to.archived) throw new SkillError(`${to.name} is archived.`);
         engine = remapCategory(engine, from.id, to.id);
         engine = { ...engine, categories: engine.categories.map((c) => (c.id === from.id ? { ...c, archived: true } : c)) };
@@ -317,7 +310,7 @@ export function applyCategoryOp(ws: Workspace, op: CategoryOp, now: Date = new D
       }
       case "archive": {
         const c = find(op.id);
-        if (c.foundation) throw new SkillError(`${c.name} is a foundation category: it can be renamed or redefined, not archived.`);
+        if (SYSTEM_CATEGORY_IDS.has(c.id)) throw new SkillError(`${c.name} is used by the accounting policies (housing or fallback category): it can be renamed, redefined or given subcategories, not archived.`);
         const refs = openReferences(engine, c.id);
         if (refs > 0) throw new SkillError(`${c.name} is still used by ${refs} open item(s) or active rule(s). Merge it or recategorise them first.`);
         if (Object.values(meta).some((m) => m.parentId === c.id && !m.mergedInto)) throw new SkillError(`${c.name} has subcategories. Archive or merge them first.`);

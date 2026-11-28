@@ -225,4 +225,6 @@ export interface Workspace {
   decisions: DecisionRecord[];
   interpretations: InterpretationRecord[];
   historicalWorkbooks: HistoricalWorkbookRecord[];
+  /** The user's own housing expenses (their words); empty = none configured. Optional for workspaces created before it existed. */
+  housingExpenses?: string[];
 }

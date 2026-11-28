@@ -32,7 +32,7 @@ import { YOU, type SplitInput } from "@/lib/finance/shared";
 import type { ClassificationSuggestion, Correction, MonthKey, ProfileState, SourceTransaction } from "@/lib/finance/types";
 import { type DecisionInput, type SuggestionsInput } from "./schemas";
 import type { Workspace } from "./types";
-import { SkillError, addAccount, addIncomeSource, addRule, amountToMinor, applyCategoryOp, archiveRule, recordDecision, validateClassification } from "./workspace";
+import { SkillError, addAccount, addIncomeSource, addRule, amountToMinor, applyCategoryOp, archiveRule, recordDecision, reportingCategory, validateClassification } from "./workspace";
 
 /**
  * A transaction is identified by its ID, or by a readable selector
@@ -160,6 +160,7 @@ function resolveRefs(state: ProfileState, d: DecisionInput): DecisionInput {
 export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new Date()): Workspace {
   const d = resolveRefs(ws.engine, d0);
   let engine = ws.engine;
+  let housingExpenses = ws.housingExpenses;
   let result = "";
   let month: MonthKey | null = null;
   const base = engine.profile.baseCurrency;
@@ -196,7 +197,7 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         const txn = txnOf(engine, d.txnId);
         month = monthKey(txn.txnDate);
         const view = buildTxnViews(engine).find((v) => v.txn.id === txn.id)!;
-        if (view.classification.categoryId === "rent") throw new SkillError(`“${txn.description}” is a housing bill: record its personal amount with housing_share.`);
+        if (view.classification.categoryId && reportingCategory(ws, view.classification.categoryId) === "rent") throw new SkillError(`“${txn.description}” is a housing bill: record its personal amount with housing_share.`);
         engine = setPersonalShare(engine, d.txnId, amountToMinor(d.personalShare, base), d.reason);
         result = `${txn.description}: ${toDecimalString(money(-txn.amountMinor, txn.currency))} ${txn.currency} → personal amount ${d.personalShare} ${base} (${d.reason}); no receivable or payable created`;
         break;
@@ -365,9 +366,10 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         if (d.cashPolicy) patch.cashPolicy = d.cashPolicy;
         if (d.sharedHousing !== undefined) patch.sharedHousing = d.sharedHousing;
         if (d.sharedExpenseQuestionThreshold !== undefined) patch.sharedExpenseSuggestionMinor = d.sharedExpenseQuestionThreshold === null ? Number.MAX_SAFE_INTEGER : amountToMinor(d.sharedExpenseQuestionThreshold, base);
-        if (Object.keys(patch).length === 0) throw new SkillError("No policy change given.");
-        engine = updateProfile(engine, patch);
-        result = `Policy updated (${Object.keys(patch).join(", ")}); open months recalculate, approved months keep their snapshots`;
+        if (Object.keys(patch).length === 0 && d.housingExpenses === undefined) throw new SkillError("No policy change given.");
+        if (Object.keys(patch).length) engine = updateProfile(engine, patch);
+        if (d.housingExpenses !== undefined) housingExpenses = [...d.housingExpenses];
+        result = `Policy updated (${[...Object.keys(patch), ...(d.housingExpenses !== undefined ? ["housingExpenses"] : [])].join(", ")}); open months recalculate, approved months keep their snapshots`;
         break;
       }
       case "remove_shared_expense": {
@@ -417,7 +419,7 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
     if (error instanceof FinanceError) throw new SkillError(error.message);
     throw error;
   }
-  return recordDecision({ ...ws, engine }, { month, kind: d.kind, userStatement: d.userStatement, input: d, result }, now);
+  return recordDecision({ ...ws, engine, ...(housingExpenses !== ws.housingExpenses ? { housingExpenses } : {}) }, { month, kind: d.kind, userStatement: d.userStatement, input: d, result }, now);
 }
 
 /** Apply decisions in order. All or nothing: if one fails, the workspace is unchanged. */

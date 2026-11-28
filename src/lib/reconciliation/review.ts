@@ -184,8 +184,20 @@ export interface GateStatus {
 
 const OK_STATUSES: ReadonlySet<InventoryItem["status"]> = new Set(["complete", "no_activity", "not_required"]);
 
+/**
+ * Whether the monthly housing question applies: the user configured housing
+ * expenses, shares their home, or this month's records contain a housing
+ * (Rent or Rent-subcategory) expense. A user with no housing costs is never
+ * required to supply housing amounts.
+ */
+export function housingQuestionApplies(ws: Workspace, month: MonthKey, views: readonly TxnView[] = buildTxnViews(ws.engine)): boolean {
+  if ((ws.housingExpenses?.length ?? 0) > 0 || ws.engine.profile.sharedHousing) return true;
+  return views.some((v) => v.month === month && v.txn.amountMinor < 0 && !!v.classification.categoryId && (v.effectiveType === "personal_expense" || v.effectiveType === "shared_expense") && reportingCategory(ws, v.classification.categoryId) === "rent");
+}
+
 export function gateStatus(ws: Workspace, month: MonthKey, views?: readonly TxnView[]): GateStatus {
   const s = session(ws, month);
+  const housingApplies = housingQuestionApplies(ws, month, views);
   const problems: string[] = [];
   const alias = (id: string) => ws.engine.accounts.find((a) => a.id === id)?.alias ?? id;
   for (const account of ws.engine.accounts.filter((a) => !a.archived)) {
@@ -196,7 +208,7 @@ export function gateStatus(ws: Workspace, month: MonthKey, views?: readonly TxnV
   if (!s.sourceGate) problems.push("The user has not yet confirmed that every financial source (including new accounts and supplementary transactions) has been supplied.");
   // Mandatory answers count only when given after the latest source confirmation.
   const stale = (c: ClarificationItem) => c.kind === "mandatory" && Boolean(c.answer) && (!s.sourceGate || (c.answeredAt ?? "") < s.sourceGate.confirmedAt);
-  const unanswered = s.clarifications.filter((c) => !c.answer || stale(c)).map((c) => (stale(c) ? { ...c, question: `${c.question} (answered before the latest source confirmation — ask again)` } : c));
+  const unanswered = s.clarifications.filter((c) => (c.id !== "mandatory:housing" || housingApplies) && (!c.answer || stale(c))).map((c) => (stale(c) ? { ...c, question: `${c.question} (answered before the latest source confirmation — ask again)` } : c));
   const generated = generatedQuestions(ws, month, views);
   const clarOk = unanswered.length === 0 && generated.length === 0;
   return { sources: { ok: problems.length === 0, problems }, clarifications: { ok: clarOk, unanswered, generated }, ready: problems.length === 0 && clarOk };

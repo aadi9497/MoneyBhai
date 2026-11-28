@@ -58,12 +58,15 @@ Ask, without assuming any answer:
 - target **month and year**; **profile name or alias**; **country**, **base reporting currency**, **timezone**;
 - every **financial account** (savings/checking/current, credit cards, forex/travel cards, wallets, investment accounts, loans, cash) with an alias, currency, document type and optional last four digits; which ones need their own monthly statement;
 - **income sources** and the words that identify them on statements;
-- whether they **share their home** (housing then needs a confirmed personal share every month) and their **cash policy** (withdrawals count as spending, or a cash wallet);
+- their **housing expenses**, in their own words (e.g. rent, electricity, internet, insurance — or none), and whether they **share their home**. The monthly housing question is asked only when they have housing expenses, share their home, or a month's records contain one; nothing is assumed;
+- their **cash policy** (withdrawals count as spending, or a cash wallet);
 - an optional amount above which Food/Household purchases trigger a “was this shared?” question;
 - **existing historical expense workbook** (if any);
 - **custom categories** and **financial rules** in their own words.
 
-Present the six foundation categories with their definitions
+Present the six foundation categories with their definitions as editable defaults
+(Rent and Miscellaneous are used by the housing and fallback policies, so they can be
+renamed, redefined and nested but not archived or merged away)
 ([references/categories-and-rules.md](references/categories-and-rules.md)) and
 let them add, rename, redefine, merge, archive or nest categories. Write
 `onboarding.json`, read it back to the user, then `init --input onboarding.json --month YYYY-MM`.

@@ -20,8 +20,8 @@ Groceries are **Household**, not Food. Restaurant delivery is **Food**.
 | `add` | New category, or a **subcategory** with `parentId` (one level). Subcategory totals roll up into the parent in every report. |
 | `rename` | New display name; the ID (and approved history) is unchanged. |
 | `redefine` | New definition text — guides your future suggestions. |
-| `merge` | Custom category into another: open months, rules and suggestions move to the target; approved months are unchanged and reported under the target. Foundation categories cannot be merged away. |
-| `archive` | Custom category with no open references; approved months keep it. Foundation categories cannot be archived. |
+| `merge` | A category into another: open months, rules and suggestions move to the target; approved months are unchanged and reported under the target. Rent and Miscellaneous (used by the housing and fallback policies) cannot be merged away. |
+| `archive` | A category with no open references; approved months keep it, and archived categories are never proposed automatically. Rent and Miscellaneous cannot be archived. |
 
 ## Natural-language rules
 
@@ -55,5 +55,5 @@ recalculate, approved months keep their snapshots.
 
 ## Historical patterns
 
-Merchant → category pairs from approved months are learned automatically
+Built-in merchant words (precedence 6) are generic industry words matched as whole words (CAFE, GROCER, PHARMACY…); the fictional demo merchants apply only to demo profiles. Merchant → category pairs from approved months are learned automatically
 (precedence 6) and so are the user's own workbook classifications (2b).

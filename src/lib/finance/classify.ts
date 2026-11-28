@@ -34,6 +34,8 @@ export interface ClassificationContext {
   learned?: ReadonlyMap<string, string>;
   /** Provisional interpreter (e.g. LLM) suggestions by transaction ID — precedence 6. */
   suggestions?: Readonly<Record<string, ClassificationSuggestion>>;
+  /** Categories that may be proposed automatically (not archived). Undefined = all. */
+  activeCategoryIds?: ReadonlySet<string>;
 }
 
 const fromCorrection = (c: Correction, source: Classification["source"], ruleId: string | null, reason: string): Classification => ({
@@ -69,18 +71,41 @@ export function ruleMatches(rule: FinancialRule, txn: SourceTransaction): boolea
 // Known merchants (built-in, transparent keyword table)
 // ---------------------------------------------------------------------------
 
+/**
+ * Generic, industry-wide words only — never a particular person's merchants.
+ * Matched as whole words (a plural or "-y" ending allowed), so "RENT" does not
+ * match "CURRENT" or "PARENT". Precedence 6: every user correction, rule or
+ * policy overrides it, and a category the user archived is never proposed.
+ */
 export const MERCHANT_KEYWORDS: readonly { category: string; keywords: string[] }[] = [
-  { category: "rent", keywords: ["RENT", "APTS", "APARTMENT", "POWER & LIGHT", "ELECTRIC", "INTERNET", "FIBERLINK", "WATER", "GAS UTILITY", "MORTGAGE"] },
-  { category: "household", keywords: ["GROCER", "SUPERMARKET", "MERCADO", "HOMEWORKS", "MARKET"] },
-  { category: "food", keywords: ["CAFE", "COFFEE", "RESTAURANT", "NOODLE", "TANDOORI", "TASCA", "PIZZA", "BURGER", "BAKERY", "DINER", "BEAN THERE"] },
-  { category: "transport", keywords: ["METRO", "TRANSIT", "CITYRIDE", "TAXI", "FUEL", "PARKING", "AIRLINE", "RAIL"] },
-  { category: "shopping", keywords: ["THREADS", "ELECTRONICS", "APPAREL", "FASHION", "BOOKSTORE"] },
-  { category: "miscellaneous", keywords: ["GYM", "PHARMACY", "STREAMFLIX", "CLOUDBOX", "HOTEL", "MUSEU", "TOURS", "MOBILE BILL", "CINEMA"] },
+  { category: "rent", keywords: ["RENT", "APTS", "APARTMENT", "POWER & LIGHT", "ELECTRIC", "ELECTRICITY", "INTERNET", "WATER", "GAS UTILITY", "MORTGAGE"] },
+  { category: "household", keywords: ["GROCER", "SUPERMARKET", "MARKET"] },
+  { category: "food", keywords: ["CAFE", "COFFEE", "RESTAURANT", "NOODLE", "TANDOORI", "PIZZA", "BURGER", "BAKERY", "DINER"] },
+  { category: "transport", keywords: ["METRO", "TRANSIT", "TAXI", "FUEL", "PETROL", "GASOLINE", "DIESEL", "GAS STATION", "PARKING", "AIRLINE", "RAIL"] },
+  { category: "shopping", keywords: ["ELECTRONICS", "APPAREL", "FASHION", "BOOKSTORE"] },
+  { category: "miscellaneous", keywords: ["GYM", "PHARMACY", "HOTEL", "MUSEUM", "TOURS", "MOBILE BILL", "CINEMA"] },
 ];
 
-export function knownMerchantCategory(merchant: string): string | null {
-  for (const { category, keywords } of MERCHANT_KEYWORDS) {
-    if (keywords.some((k) => merchant.includes(k))) return category;
+/** Fictional merchants of the synthetic demo data. Used only for demo profiles, never for a personal workspace. */
+export const DEMO_MERCHANT_KEYWORDS: readonly { category: string; keywords: string[] }[] = [
+  { category: "rent", keywords: ["FIBERLINK"] },
+  { category: "household", keywords: ["MERCADO", "HOMEWORKS"] },
+  { category: "food", keywords: ["TASCA", "BEAN THERE"] },
+  { category: "transport", keywords: ["CITYRIDE"] },
+  { category: "shopping", keywords: ["THREADS"] },
+  { category: "miscellaneous", keywords: ["STREAMFLIX", "CLOUDBOX"] },
+];
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wordMatchers = (table: typeof MERCHANT_KEYWORDS) =>
+  table.map(({ category, keywords }) => ({ category, re: new RegExp(`(?<![A-Z0-9])(?:${keywords.map(escape).join("|")})(?:S|ES|Y|IES)?(?![A-Z0-9])`) }));
+const GENERIC_MATCHERS = wordMatchers(MERCHANT_KEYWORDS);
+const DEMO_MATCHERS = wordMatchers(DEMO_MERCHANT_KEYWORDS);
+
+export function knownMerchantCategory(merchant: string, options: { demo?: boolean; activeCategoryIds?: ReadonlySet<string> } = {}): string | null {
+  const m = merchant.toUpperCase();
+  for (const { category, re } of options.demo ? [...GENERIC_MATCHERS, ...DEMO_MATCHERS] : GENERIC_MATCHERS) {
+    if (re.test(m) && (!options.activeCategoryIds || options.activeCategoryIds.has(category))) return category;
   }
   return null;
 }
@@ -89,9 +114,19 @@ export function knownMerchantCategory(merchant: string): string | null {
 // Profile accounting policies (built-in defaults; transparent and explainable)
 // ---------------------------------------------------------------------------
 
+/**
+ * The other account named in a transfer description by a masked number whose
+ * last four digits match one of the user's configured accounts. Common masks:
+ * XX1234, XXXX1234, x1234, *1234, ****1234, ...1234, …1234, "ending 1234".
+ */
 function ownAccountByLast4(accounts: readonly Account[], description: string): Account | undefined {
-  const match = /XX(\d{4})/.exec(description.toUpperCase());
-  return match ? accounts.find((a) => a.last4 === match[1]) : undefined;
+  const d = description.toUpperCase();
+  const re = /(?:X{1,}|\*{1,}|\.{3}|…|ENDING(?: IN)?\s*|A\/C\s*(?:NO\.?\s*)?X*)\s?(\d{4})(?!\d)/g;
+  for (const m of d.matchAll(re)) {
+    const found = accounts.find((a) => a.last4 === m[1]);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 const RETURNED_INVESTMENT = "Money returned from an investment — is it your own invested money coming back (an investment withdrawal, not income), investment income such as dividends, interest or gains, or something else?";
@@ -174,7 +209,8 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
 
   // Merchant refunds: a credit from a known merchant described as a refund.
   if (inflow && /REFUND|REVERSAL|RETURN/.test(d)) {
-    const category = ctx.learned?.get(txn.merchant) ?? knownMerchantCategory(txn.merchant);
+    const learnedCat = ctx.learned?.get(txn.merchant);
+    const category = (learnedCat && (!ctx.activeCategoryIds || ctx.activeCategoryIds.has(learnedCat)) ? learnedCat : null) ?? knownMerchantCategory(txn.merchant, { demo: ctx.profile.isDemo, activeCategoryIds: ctx.activeCategoryIds });
     if (category) return policy("merchant_refund", "Merchant refund — recorded as a negative expense in the original category.", category);
     return pending("Looks like a refund, but the merchant's category is unknown.");
   }
@@ -217,11 +253,12 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
 
   // 5. Learned classification from approved history, then known merchants (purchases only)
   if (txn.amountMinor < 0) {
-    const learned = ctx.learned?.get(txn.merchant);
+    const learned0 = ctx.learned?.get(txn.merchant);
+    const learned = learned0 && (!ctx.activeCategoryIds || ctx.activeCategoryIds.has(learned0)) ? learned0 : null;
     if (learned) {
       return { type: "personal_expense", categoryId: learned, incomeSourceId: null, source: "merchant_rule", ruleId: null, reason: `Learned from your approved history for ${txn.merchant}.` };
     }
-    const category = knownMerchantCategory(txn.merchant);
+    const category = knownMerchantCategory(txn.merchant, { demo: ctx.profile.isDemo, activeCategoryIds: ctx.activeCategoryIds });
     if (category) {
       return { type: "personal_expense", categoryId: category, incomeSourceId: null, source: "merchant_rule", ruleId: null, reason: `Known merchant pattern for ${txn.merchant}.` };
     }

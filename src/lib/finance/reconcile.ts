@@ -141,6 +141,7 @@ export function classificationContext(state: ProfileState): ClassificationContex
     rules: state.rules,
     learned: learnedCategories(state),
     suggestions: state.suggestions,
+    activeCategoryIds: new Set(state.categories.filter((c) => !c.archived).map((c) => c.id)),
   };
 }
 

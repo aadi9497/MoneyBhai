@@ -96,6 +96,12 @@ export const onboardingInput = z.object({
     cashPolicy: z.enum(["withdrawal_expense", "cash_wallet"]),
     /** Optional: Food/Household purchases at or above this amount trigger a "was this shared?" question. */
     sharedExpenseQuestionThreshold: amount.nullable().default(null),
+    /**
+     * The user's own housing expenses in their words (e.g. "Rent", "Electricity"), or none.
+     * The monthly housing question is asked only when this list is not empty, the home is
+     * shared, or the month's documents contain a housing (Rent) expense.
+     */
+    housingExpenses: z.array(z.string().trim().min(1)).default([]),
   }),
   accounts: z.array(accountInput).min(1),
   incomeSources: z.array(incomeSourceInput).default([]),
@@ -284,6 +290,8 @@ export const decisionInput = z.discriminatedUnion("kind", [
     cashPolicy: z.enum(["withdrawal_expense", "cash_wallet"]).optional(),
     sharedHousing: z.boolean().optional(),
     sharedExpenseQuestionThreshold: amount.nullable().optional(),
+    /** Replace the user's list of housing expenses ([] = none). */
+    housingExpenses: z.array(z.string().trim().min(1)).optional(),
     userStatement: statement,
   }),
   z.object({ kind: z.literal("remove_shared_expense"), expense: expenseRef, userStatement: statement }),

@@ -42,6 +42,7 @@ import {
   extractInterpreted,
   extractTabular,
   gateStatus,
+  housingQuestionApplies,
   importGenericHistory,
   interpretedDocument,
   isMoneyBhaiWorkbook,
@@ -342,7 +343,14 @@ const commands: Record<string, () => Promise<void> | void> = {
     const g = gateStatus(ws, month);
     const s = ws.months[month];
     console.log(`Mandatory / interpreter questions (${g.clarifications.unanswered.length} unanswered):`);
-    for (const q of s.clarifications) console.log(`  [${q.answer ? "answered" : "OPEN"}] ${q.id}: ${q.question}${q.answer ? `\n      → “${q.answer}”` : ""}`);
+    const housingApplies = housingQuestionApplies(ws, month);
+    for (const q of s.clarifications) {
+      if (q.id === "mandatory:housing" && !housingApplies && !q.answer) {
+        console.log(`  [not applicable] ${q.id}: no housing expenses are configured, the home is not shared and this month has no housing expense — not asked.`);
+        continue;
+      }
+      console.log(`  [${q.answer ? "answered" : "OPEN"}] ${q.id}: ${q.question}${q.answer ? `\n      → “${q.answer}”` : ""}`);
+    }
     console.log(`\nTransaction-specific questions (${g.clarifications.generated.length} open — each needs a user decision):`);
     for (const q of g.clarifications.generated) console.log(`  ${q.id}: ${q.question}\n      resolve with: ${q.resolveWith}`);
     if (!g.sources.ok) console.log(`\nSource gate open:\n${g.sources.problems.map((p) => `  - ${p}`).join("\n")}`);

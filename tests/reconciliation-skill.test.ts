@@ -345,8 +345,10 @@ describe("source inventory, categories and safeguards", () => {
     expect(ws.categoryMeta.healthcare.mergedInto).toBe("pets");
     expect(ws.engine.categories.find((c) => c.id === "healthcare")!.archived).toBe(true);
     expect(ws.engine.categories.find((c) => c.id === "food")!.name).toBe("Eating out");
-    expect(() => applyCategoryOp(ws, { op: "archive", id: "food", userStatement: "x" }, NOW)).toThrow(SkillError);
-    expect(() => applyCategoryOp(ws, { op: "merge", id: "rent", into: "household", userStatement: "x" }, NOW)).toThrow(/foundation/);
+    // Foundation categories are editable defaults; only those the policies rely on (Rent, Miscellaneous) cannot be archived or merged away.
+    expect(applyCategoryOp(ws, { op: "archive", id: "food", userStatement: "I don't need Food" }, NOW).engine.categories.find((c) => c.id === "food")!.archived).toBe(true);
+    expect(() => applyCategoryOp(ws, { op: "merge", id: "rent", into: "household", userStatement: "x" }, NOW)).toThrow(/accounting policies/);
+    expect(() => applyCategoryOp(ws, { op: "archive", id: "miscellaneous", userStatement: "x" }, NOW)).toThrow(SkillError);
     ws = applyCategoryOp(ws, { op: "archive", id: "pets", userStatement: "Archive pets" }, NOW);
     expect(ws.engine.categories.find((c) => c.id === "pets")!.archived).toBe(true);
   });

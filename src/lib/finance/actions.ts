@@ -6,6 +6,7 @@
  * interface update the same records.
  */
 import { monthKey } from "@/lib/dates";
+import { SYSTEM_CATEGORY_IDS } from "./categories";
 import { isCurrencyCode } from "@/lib/money";
 import type { DraftRow } from "./csv";
 import { fnv1a64, newId } from "./ids";
@@ -798,7 +799,7 @@ export function upsertAccount(state: ProfileState, account: Account): ProfileSta
 export function upsertCategory(state: ProfileState, category: Category): ProfileState {
   if (!category.name.trim()) throw new FinanceError("Give the category a name.");
   const existing = state.categories.find((c) => c.id === category.id);
-  if (existing?.foundation && category.archived) throw new FinanceError("Foundation categories can be renamed but not archived.");
+  if (existing && SYSTEM_CATEGORY_IDS.has(existing.id) && category.archived) throw new FinanceError(`${existing.name} is used by the accounting policies (housing or fallback category): it can be renamed but not archived.`);
   if (state.categories.some((c) => c.id !== category.id && c.name.toLowerCase() === category.name.trim().toLowerCase())) {
     throw new FinanceError("A category with that name already exists.");
   }
