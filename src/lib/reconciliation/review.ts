@@ -45,6 +45,7 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
   for (const a of input.answers) {
     const item = items.find((i) => i.id === a.id);
     if (!item) throw new SkillError(`Unknown question "${a.id}". Open questions: ${items.filter((i) => !i.answer).map((i) => i.id).join(", ")}`);
+    if (item.kind === "mandatory" && !s.sourceGate) throw new SkillError("The mandatory questions are asked after source collection: first collect every document and record the user's confirmation (sources-confirmed), then ask them.");
     let finalPersonalHousingMinor: number | null | undefined = item.finalPersonalHousingMinor;
     if (a.id === "mandatory:housing") {
       if (a.finalPersonalHousing === null) throw new SkillError('The housing answer needs finalPersonalHousing: the confirmed personal housing total for the month ("0.00" if none).');
@@ -77,7 +78,7 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
 
 export interface GeneratedQuestion {
   id: string;
-  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate";
+  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate" | "housing_confirm" | "fee_link";
   txnIds: string[];
   question: string;
   /** Decision kind(s) that resolve it. */
@@ -117,6 +118,25 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
     out.push({ id: issue.id, kind: issue.kind, txnIds: issue.txnId ? [issue.txnId] : [], question, resolveWith });
   }
 
+  // Every housing bill needs this month's confirmed personal amount — shared home or not, Rent or a Rent subcategory.
+  const issueIds = new Set(out.map((q) => q.id));
+  for (const v of mv.transactions) {
+    const cat = v.classification.categoryId;
+    if (v.effectiveType !== "personal_expense" || v.txn.amountMinor >= 0 || !cat || v.excludedAsDuplicate) continue;
+    if (reportingCategory(ws, cat) !== "rent" || v.housingShareMinor !== null || issueIds.has(`housing_share:${v.txn.id}`)) continue;
+    out.push({ id: `housing:${v.txn.id}`, kind: "housing_confirm", txnIds: [v.txn.id], question: `${describe(v, currency)} is a housing cost. What is your final personal amount for it this month? (The full amount only if you alone pay it — nothing is assumed from earlier months.)`, resolveWith: "housing_share (personalShare may equal the full amount)" });
+  }
+
+  // Currency/foreign fees the engine could not tie to a purchase: ask which purchase they belong to.
+  const day = 86_400_000;
+  for (const v of mv.transactions) {
+    const c = v.classification;
+    if (c.source !== "profile_policy" || !/^Bank or card fee/.test(c.reason) || !/FOREIGN|\bFX\b|FOREX|CROSS.?BORDER|MARKUP|MARK-UP|CONVERSION|INT'?L|INTERNATIONAL/.test(v.txn.description.toUpperCase())) continue;
+    const candidates = mv.transactions.filter((p) => p.txn.id !== v.txn.id && p.txn.accountId === v.txn.accountId && p.txn.amountMinor < 0 && !/^Bank or card fee/.test(p.classification.reason) && (Date.parse(v.txn.txnDate) - Date.parse(p.txn.txnDate)) / day >= 0 && (Date.parse(v.txn.txnDate) - Date.parse(p.txn.txnDate)) / day <= 3);
+    if (!candidates.length) continue;
+    out.push({ id: `fee:${v.txn.id}`, kind: "fee_link", txnIds: [v.txn.id, ...candidates.map((p) => p.txn.id)], question: `${describe(v, currency)} looks like a fee on a purchase. Which one — ${candidates.map((p) => `“${p.txn.description}” (${p.txn.txnDate})`).join(", ")}? The fee will follow its category. If it belongs to none, it stays Miscellaneous.`, resolveWith: "link_fee (or classify to keep it as Miscellaneous)" });
+  }
+
   const suggestions = engine.suggestions ?? {};
   for (const v of mv.transactions) {
     const s = suggestions[v.txn.id];
@@ -135,7 +155,6 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
   }
 
   // The same payment can appear in two overlapping documents with different wording (e.g. a CSV and a PDF).
-  const day = 86_400_000;
   const imported = mv.transactions.filter((v) => v.txn.batchId && !v.excludedAsDuplicate);
   for (let i = 0; i < imported.length; i++) {
     for (let j = i + 1; j < imported.length; j++) {
@@ -175,7 +194,9 @@ export function gateStatus(ws: Workspace, month: MonthKey, views?: readonly TxnV
     else if (!OK_STATUSES.has(item.status)) problems.push(`${alias(item.accountId)}: ${item.status}${item.note ? ` — ${item.note}` : ""}`);
   }
   if (!s.sourceGate) problems.push("The user has not yet confirmed that every financial source (including new accounts and supplementary transactions) has been supplied.");
-  const unanswered = s.clarifications.filter((c) => !c.answer);
+  // Mandatory answers count only when given after the latest source confirmation.
+  const stale = (c: ClarificationItem) => c.kind === "mandatory" && Boolean(c.answer) && (!s.sourceGate || (c.answeredAt ?? "") < s.sourceGate.confirmedAt);
+  const unanswered = s.clarifications.filter((c) => !c.answer || stale(c)).map((c) => (stale(c) ? { ...c, question: `${c.question} (answered before the latest source confirmation — ask again)` } : c));
   const generated = generatedQuestions(ws, month, views);
   const clarOk = unanswered.length === 0 && generated.length === 0;
   return { sources: { ok: problems.length === 0, problems }, clarifications: { ok: clarOk, unanswered, generated }, ready: problems.length === 0 && clarOk };
@@ -255,6 +276,8 @@ export interface Preview {
   neutral: PreviewRow[];
   exclusions: PreviewRow[];
   unresolved: PreviewRow[];
+  /** Every amount or classification the user adjusted, and every derived adjustment, with its original value. */
+  adjustments: { txnId: string; date: string; description: string; kind: string; detail: string }[];
   outsideMonth: { document: string; sourceRef: string; date: string; description: string; amount: string }[];
   totals: {
     incomeMinor: number;
@@ -270,6 +293,8 @@ export interface Preview {
   layers: Record<DecisionLayer, number>;
   validation: PreviewCheck[];
   readyForApproval: boolean;
+  /** Draft revision of an approved month: the official version it would replace. */
+  revision: { fromVersion: number; startedAt: string; reason: string; official: Preview["totals"] } | null;
 }
 
 const NEUTRAL: ReadonlySet<TransactionType> = new Set(["credit_card_repayment", "internal_transfer", "international_self_transfer", "cash_withdrawal"]);
@@ -350,6 +375,41 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
   void expenseRows;
 
   const monthShared = engine.sharedExpenses.filter((x) => x.date.startsWith(month));
+
+  // Sections, and the guarantee that every transaction appears in at least one of them.
+  const sections = {
+    income: byType((r) => r.incomeMinor !== 0),
+    expenses: rows.filter((r) => r.expenseMinor !== 0),
+    otherReceived: byType((r) => r.otherReceivedMinor !== 0),
+    otherSent: byType((r) => r.otherSentMinor !== 0),
+    investments: byType((r) => r.investmentMinor !== 0),
+    rewards: byType((r) => r.rewardsMinor !== 0),
+    neutral: byType((r) => NEUTRAL.has(r.type) && r.expenseMinor === 0),
+    exclusions: byType((r) => r.type === "excluded" || r.type === "informational"),
+  };
+  const shown = new Set(Object.values(sections).flatMap((list) => list.map((r) => r.txnId)));
+  const unresolved = rows.filter((r) => r.type === "pending" || !shown.has(r.txnId)).map((r) => (r.type === "pending" ? r : { ...r, reason: `Not counted yet (no confirmed amount or category). ${r.reason}` }));
+
+  const adjustments: Preview["adjustments"] = [];
+  for (const v of mv.transactions) {
+    const t = v.txn;
+    const add = (kind: string, detail: string) => adjustments.push({ txnId: t.id, date: t.txnDate, description: t.description, kind, detail });
+    const orig = `${dec(Math.abs(t.amountMinor), t.currency)} ${t.currency}`;
+    const corr = engine.corrections[t.id];
+    if (v.housingShareMinor !== null) add("Housing personal amount", `${orig} → ${dec(v.housingShareMinor, cur)} ${cur} counted (confirmed by you this month)`);
+    if (t.currency !== cur && v.baseAmountMinor !== null) add("Base-currency amount", `${orig} → ${dec(Math.abs(v.baseAmountMinor), cur)} ${cur} (amount you confirmed; no rate assumed)`);
+    if (v.sharedExpense) add("Shared split", `${dec(v.sharedExpense.totalMinor, cur)} total → your share ${dec(v.sharedExpense.userShareMinor, cur)} ${cur} (${v.sharedExpense.splitMethod})`);
+    const dupe = engine.resolutions.duplicates[t.id];
+    if (dupe) add("Possible duplicate", dupe === "keep" ? "kept as a separate payment (your decision)" : "excluded as a duplicate (your decision)");
+    if (engine.resolutions.confirmedDates[t.id]) add("Posting date", `used as the transaction date ${t.txnDate} (your decision)`);
+    if (t.extractionMethod === "user_authorised_consolidation") add("Consolidation", `${dec(Math.abs(t.amountMinor), cur)} ${cur} — ${t.sourceRef ?? ""}`);
+    if (corr?.note?.startsWith("Consolidated into")) add("Consolidated", corr.note);
+    if (corr?.note?.startsWith("Fee on") || v.classification.reason.startsWith("Fee on")) add("Fee follows purchase", corr?.note ?? v.classification.reason);
+    else if (corr && corr.type !== "excluded" && !corr.note?.startsWith("Consolidated")) add("Your correction", `${TYPE_LABELS[corr.type]}${corr.categoryId ? ` / ${catName(corr.categoryId)}` : ""}${corr.note ? ` — ${corr.note}` : ""}`);
+    else if (corr?.type === "excluded" && !corr.note?.startsWith("Consolidated")) add("Excluded by you", corr.note ?? "");
+    if (v.classification.source === "monthly_adjustment" || v.classification.source === "user_rule") add(v.classification.source === "user_rule" ? "Your rule" : "Your monthly adjustment", v.classification.reason);
+    if (t.origin === "manual" && t.extractionMethod !== "user_authorised_consolidation" && !v.sharedExpense) add("Manual entry", t.sourceRef ?? t.note ?? "");
+  }
   const t = mv.draftTotals;
   const entries = mv.transactions.map(ledgerEntry);
   const independent = totalsFromEntries(entries, cur);
@@ -372,6 +432,7 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
       entries.filter((e) => e.type === "reimbursement").reduce((a, e) => a + e.otherReceivedMinor, 0),
     ),
     check("Transaction IDs are unique", entries.length, new Set(entries.map((e) => e.txnId)).size, "count"),
+    check("Every transaction appears in the itemised preview (counted, neutral, excluded or unresolved)", rows.length, new Set([...shown, ...unresolved.map((r) => r.txnId)]).size, "count"),
   ];
   const housing = s.clarifications.find((c) => c.id === "mandatory:housing");
   if (housing?.finalPersonalHousingMinor != null) {
@@ -416,7 +477,17 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     clarifications: s.clarifications.map((c) => [c.id, c.answer]),
     sourceGate: s.sourceGate?.userStatement ?? null,
   };
-  const ready = mv.ready && gates.ready && validation.every((v) => v.ok);
+  const ready = mv.ready && gates.ready && validation.every((v) => v.ok) && unresolved.length === 0;
+  const closure = engine.closures[month];
+  const officialVersion = closure?.state === "reopened" ? closure.versions.at(-1)! : null;
+  const revision = officialVersion
+    ? {
+        fromVersion: officialVersion.version,
+        startedAt: closure.revision?.startedAt ?? closure.reopenedAt ?? "",
+        reason: closure.revision?.reason ?? closure.reopenReason ?? "",
+        official: (({ incomeMinor, expensesMinor, netSavingsMinor, savingsRatePercent, investmentsMinor, otherReceivedMinor, otherSentMinor, rewardsMinor, transactionCount }) => ({ incomeMinor, expensesMinor, netSavingsMinor, savingsRatePercent, investmentsMinor, otherReceivedMinor, otherSentMinor, rewardsMinor, transactionCount }))(officialVersion.totals),
+      }
+    : null;
   return {
     month,
     profile: engine.profile.name,
@@ -426,23 +497,25 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     status: mv.status,
     gates,
     coverage,
-    income: byType((r) => r.incomeMinor !== 0),
+    income: sections.income,
     expensesByCategory,
     categoryTotals,
     refunds,
     shared: monthShared.map((x) => ({ sharedExpenseId: x.id, description: x.description, date: x.date, paidBy: x.paidBy, totalMinor: x.totalMinor, userShareMinor: x.userShareMinor, participants: x.participants, method: x.splitMethod })),
-    otherReceived: byType((r) => r.otherReceivedMinor !== 0),
-    otherSent: byType((r) => r.otherSentMinor !== 0),
+    otherReceived: sections.otherReceived,
+    otherSent: sections.otherSent,
     investments: { contributions: byType((r) => r.investmentMinor > 0), withdrawals: byType((r) => r.investmentMinor < 0), netMinor: t.investmentsMinor },
-    rewards: byType((r) => r.rewardsMinor !== 0),
-    neutral: byType((r) => NEUTRAL.has(r.type) && r.expenseMinor === 0),
-    exclusions: byType((r) => r.type === "excluded" || r.type === "informational"),
-    unresolved: byType((r) => r.type === "pending"),
+    rewards: sections.rewards,
+    neutral: sections.neutral,
+    exclusions: sections.exclusions,
+    unresolved,
+    adjustments,
     outsideMonth,
     totals,
     layers,
     validation,
     readyForApproval: ready,
+    revision,
   };
 }
 
@@ -471,6 +544,17 @@ export function renderPreviewMarkdown(p: Preview, version?: number): string {
   lines.push(`# Preview — ${p.profile} — ${p.month}${version ? ` (preview v${version})` : ""}`, "");
   lines.push(`Status: **${p.readyForApproval ? "ready for your approval" : "not ready — see open items"}** · Preview hash \`${p.hash}\` · Generated ${p.generatedAt}`, "");
   lines.push("> Draft figures. Nothing is official until you explicitly approve this complete preview.", "");
+  if (p.revision) {
+    const o = p.revision.official;
+    lines.push(`## Draft revision of approved version ${p.revision.fromVersion}`, "", `Reason: ${p.revision.reason}. **Version ${p.revision.fromVersion} remains the official record** in the ledger, dashboards, analytics and reports until you approve this revision. Cancelling the revision leaves it unchanged.`, "");
+    table(["Measure", `Official v${p.revision.fromVersion}`, "This draft revision", "Change"], [
+      ["Income", m(o.incomeMinor), m(p.totals.incomeMinor), m(p.totals.incomeMinor - o.incomeMinor)],
+      ["Personal expenditure", m(o.expensesMinor), m(p.totals.expensesMinor), m(p.totals.expensesMinor - o.expensesMinor)],
+      ["Net savings", m(o.netSavingsMinor), m(p.totals.netSavingsMinor), m(p.totals.netSavingsMinor - o.netSavingsMinor)],
+      ["Investments", m(o.investmentsMinor), m(p.totals.investmentsMinor), m(p.totals.investmentsMinor - o.investmentsMinor)],
+      ["Transactions", o.transactionCount, p.totals.transactionCount, p.totals.transactionCount - o.transactionCount],
+    ]);
+  }
 
   lines.push("## Totals", "");
   table(["Measure", `Amount (${c})`], [
@@ -510,10 +594,12 @@ export function renderPreviewMarkdown(p: Preview, version?: number): string {
   table(head, txRows(p.rewards, (r) => r.rewardsMinor));
   lines.push("## Transfers and card repayments (not income or spending)", "");
   table(["Date", "Description", "Account", "Original amount", "Type", "Decided by", "ID"], p.neutral.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]));
+  lines.push("## Adjustments (what changed from the documents, and who decided)", "");
+  table(["Date", "Description", "Adjustment", "Detail", "ID"], p.adjustments.map((a) => [a.date, a.description, a.kind, a.detail, a.txnId]));
   lines.push("## Exclusions and reasons", "");
   table(["Date", "Description", "Account", "Original amount", "Reason", "ID"], p.exclusions.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.reason, r.txnId]));
   if (p.unresolved.length) {
-    lines.push("## Unresolved (blocks approval)", "");
+    lines.push("## Unresolved — not counted (blocks approval)", "");
     table(["Date", "Description", "Account", `Amount`, "Why", "ID"], p.unresolved.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.reason, r.txnId]));
   }
   if (p.outsideMonth.length) {

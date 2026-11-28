@@ -34,7 +34,7 @@ How MoneyBhai turns statement lines into official figures. Implemented in
 1. **Correction** for this transaction.
 2. **Monthly adjustment** for this merchant in this month.
 3. **Permanent user rule.** Matches the merchant and direction; highest priority wins, then the latest version. Applies from its `effectiveFrom` month.
-4. **Profile policy.** Card repayments; own-account transfers detected by last four digits; travel-card top-ups; investments; designated income sources; the cash policy; fees; cashback; refunds; person-to-person payments and interest (sent to review).
+4. **Profile policy.** Card repayments; own-account transfers detected by last four digits (to the user's investment account: an investment contribution); travel-card top-ups; investments; designated income sources; money returned from investments (sent to review: returned capital or income?); credit-balance refunds (sent to review, usually a transfer); the cash policy; fees (a fee naming exactly one purchase on the same account within the previous 3 days follows that purchase's category, otherwise Miscellaneous); cashback, rewards and promotional/statement credits; merchant refunds (category from approved history, then known merchants); person-to-person payments and interest (sent to review).
 5. **Learned or known merchant.** Merchant → category learned from approved months first, then the built-in keyword table (`MERCHANT_KEYWORDS`).
 6. **AI suggestion.** Not configured.
 7. **Pending clarification.**
@@ -82,6 +82,7 @@ questions).
 `not_started → review_required ⇄ ready_for_approval → approved → reopened → …`
 
 - Approval snapshots every ledger entry and the totals as a new version.
+- **Reopening starts a draft revision.** The month's working records become editable, but its latest approved version stays the official record in the master ledger, dashboards (`monthFigures`), Master Data and reports until the revision is approved (`approveMonth` → next version). `cancelRevision` restores the month's working records exactly as they were at reopening (captured in `closure.revision`) and leaves the approved version unchanged. The Overview and Approve screens show the draft for a reopened month (frontend unchanged in this phase).
 - Approved months reject edits and imports; rows for them are skipped and reported.
 - Settlements may change after closure; approved expenses never do.
 - "Importing" and "Processing" are transient UI states in Phase 1, not stored.

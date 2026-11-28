@@ -237,6 +237,34 @@ export const decisionInput = z.discriminatedUnion("kind", [
     notDuplicateConfirmed: z.boolean().default(false),
     userStatement: statement,
   }),
+  z.object({
+    kind: z.literal("link_fee"),
+    /** The fee transaction. */
+    txnId: z.string(),
+    /** The purchase it was charged for; the fee then follows that purchase's category. */
+    purchaseTxnId: z.string(),
+    userStatement: statement,
+  }),
+  z.object({
+    kind: z.literal("consolidate"),
+    /** Two or more transactions in the same open month that the user wants recorded as one. */
+    txnIds: z.array(z.string()).min(2),
+    description: z.string().trim().min(1),
+    accountId: z.string().nullable().default(null),
+    date: isoDate.nullable().default(null),
+    classification: classificationInput,
+    /** Must be true: consolidation is never done without the user's explicit authorisation. */
+    confirmConsolidation: z.literal(true),
+    userStatement: statement,
+  }),
+  z.object({ kind: z.literal("remove_consolidation"), txnId: z.string(), userStatement: statement }),
+  z.object({
+    kind: z.literal("update_policy"),
+    cashPolicy: z.enum(["withdrawal_expense", "cash_wallet"]).optional(),
+    sharedHousing: z.boolean().optional(),
+    sharedExpenseQuestionThreshold: amount.nullable().optional(),
+    userStatement: statement,
+  }),
   z.object({ kind: z.literal("remove_shared_expense"), expense: expenseRef, userStatement: statement }),
   z.object({ kind: z.literal("remove_manual_entry"), txnId: z.string(), userStatement: statement }),
   z.object({ kind: z.literal("clear_correction"), txnId: z.string(), userStatement: statement }),

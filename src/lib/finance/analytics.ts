@@ -73,9 +73,10 @@ export function monthFigures(state: ProfileState, views: readonly TxnView[], opt
   const out: MonthFigures[] = [];
   for (const month of [...months].sort()) {
     const closure = state.closures[month];
-    if (closure?.state === "approved") {
+    if (closure && closure.versions.length > 0) {
+      // Approved months — including those with a draft revision in progress — report their latest approved version.
       const latest = closure.versions.at(-1)!;
-      out.push({ month, status: "approved", basis: "approved", version: latest.version, totals: latest.totals, entries: latest.entries.map((e) => ({ ...e, basis: "approved" })) });
+      out.push({ month, status: closure.state, basis: "approved", version: latest.version, totals: latest.totals, entries: latest.entries.map((e) => ({ ...e, basis: "approved" })) });
     } else if (options.includeDrafts) {
       const view = buildMonthView(state, month, views);
       if (view.transactions.length === 0) continue;

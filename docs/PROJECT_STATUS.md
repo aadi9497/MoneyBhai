@@ -11,8 +11,9 @@ evidence validation, provisional LLM classification, the mandatory clarification
 gate, a complete itemised preview, a hash-bound explicit approval gate, five JSON
 outputs and a validated consolidated workbook, historical workbook import and
 exact restore. The frontend is unchanged. Details, invocation and actual test
-results: [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md). Tests: lint ✅ ·
-typecheck ✅ · unit 129/129 ✅ · build ✅ · Playwright 18/18 ✅.
+results: [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md).
+
+**Checkpoint (before live acceptance):** reopening is now a draft revision; the approved version stays official in the ledger, dashboards, analytics and reports until the revision is approved, and a cancelled revision restores the month exactly. Financial rule parity covers housing every month, question ordering, credit-balance refunds, rewards, cash policy, transfers, returned investments, fees, consolidation, rule scopes and a complete preview. Historical workbook months are drafts needing explicit approval. Tests: lint ✅ · typecheck ✅ · unit 154/154 ✅ · build ✅ · Playwright 18/18 ✅. Pending: original workbook format preservation, Excel charts. Ready for the live reconciliation interview.
 
 
 ## Done

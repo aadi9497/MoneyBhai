@@ -96,6 +96,7 @@ export function buildReportModel(state: ProfileState, views: readonly TxnView[],
   const assumptions: [string, string][] = [
     ["Source", "Approved months only (latest approved version). Draft months are excluded from this report."],
     ["Draft months not included", draftMonths.length ? draftMonths.join(", ") : "None"],
+    ["Revisions in progress", months.filter((m) => m.status === "reopened").map((m) => `${m.month} (approved v${m.version} reported until the revision is approved)`).join(", ") || "None"],
     ["Base currency", `${currency}. Foreign-currency amounts use the settlement amount you confirmed; no exchange rates are estimated.`],
     ["Money arithmetic", "Exact integer minor units; totals are validated against the ledger (see Validation)."],
     ["Savings", "Net savings = income − expenses. Savings rate = net savings ÷ income (blank without income)."],

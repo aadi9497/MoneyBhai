@@ -94,6 +94,8 @@ function ownAccountByLast4(accounts: readonly Account[], description: string): A
   return match ? accounts.find((a) => a.last4 === match[1]) : undefined;
 }
 
+const RETURNED_INVESTMENT = "Money returned from an investment — is it your own invested money coming back (an investment withdrawal, not income), investment income such as dividends, interest or gains, or something else?";
+
 function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Classification | null {
   const d = txn.description.toUpperCase();
   const inflow = txn.amountMinor > 0;
@@ -112,8 +114,16 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
     return policy("credit_card_repayment", "Credit card repayment — a transfer, not additional spending.");
   }
 
-  // Transfers to or from the user's own accounts, identified by last four digits.
+  // Money to or from the user's own investment account is an investment movement, not a plain transfer.
   const own = ownAccountByLast4(ctx.accounts, d);
+  if (own && own.id !== txn.accountId && own.kind === "investment") {
+    if (!inflow) return policy("investment", `Contribution to your investment account “${own.alias}” — tracked separately from expenses.`);
+    const source = ctx.profile.incomeSources.find((s) => s.keywords.some((k) => k && d.includes(k.toUpperCase())));
+    if (source) return policy("income", `Matches your income source “${source.name}”.`, null, source.id);
+    return pending(RETURNED_INVESTMENT);
+  }
+
+  // Transfers to or from the user's own accounts, identified by last four digits.
   if (own && own.id !== txn.accountId) {
     const international = own.currency !== (account?.currency ?? own.currency) || own.kind === "forex_card";
     return policy(
@@ -137,6 +147,14 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
     if (source) return policy("income", `Matches your income source “${source.name}”.`, null, source.id);
   }
 
+  // Money coming back from investments needs the user: returned capital, investment income, or something else.
+  if (inflow && /BROKERAGE|INVESTMENT|MUTUAL FUND|REDEMPTION|REDEEM|\bSIP\b|DIVIDEND|RETIREMENT|PROVIDENT FUND|SECURITIES|MATURITY/.test(d)) return pending(RETURNED_INVESTMENT);
+
+  // Credit-balance refunds: a card or account returning its own credit balance (usually to your bank) — not a merchant refund.
+  if (/CREDIT BALANCE|BALANCE REFUND|EXCESS PAYMENT|OVERPAYMENT|REFUND OF EXCESS/.test(d)) {
+    return pending(`Credit-balance refund — money ${inflow ? "returned from" : "paid out of"} a card or account balance, usually between your own accounts (a transfer), not a merchant refund. Confirm which accounts it moved between.`);
+  }
+
   // Cash withdrawals follow the profile's approved cash policy.
   if (!inflow && /ATM WITHDRAWAL|CASH WITHDRAWAL/.test(d)) {
     return ctx.profile.cashPolicy === "withdrawal_expense"
@@ -150,13 +168,13 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
   }
 
   // Rewards and cashback are tracked separately by default.
-  if (inflow && /CASHBACK|REWARD|PROMO/.test(d)) {
-    return policy("cashback_reward", "Cashback/reward — tracked separately; it does not reduce spending unless you approve that policy.");
+  if (inflow && /CASH ?BACK|REWARD|PROMO|STATEMENT CREDIT|OFFER CREDIT|POINTS REDEMPTION|BONUS CREDIT|LOYALTY/.test(d)) {
+    return policy("cashback_reward", "Cashback, reward or promotional credit — tracked separately; it does not reduce spending unless you decide it refunds a specific purchase.");
   }
 
   // Merchant refunds: a credit from a known merchant described as a refund.
   if (inflow && /REFUND|REVERSAL|RETURN/.test(d)) {
-    const category = knownMerchantCategory(txn.merchant);
+    const category = ctx.learned?.get(txn.merchant) ?? knownMerchantCategory(txn.merchant);
     if (category) return policy("merchant_refund", "Merchant refund — recorded as a negative expense in the original category.", category);
     return pending("Looks like a refund, but the merchant's category is unknown.");
   }

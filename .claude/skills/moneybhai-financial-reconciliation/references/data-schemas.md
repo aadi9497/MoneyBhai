@@ -63,6 +63,7 @@ Shared expenses and reimbursements cannot be suggested — they need the user's 
               { "id": "mandatory:shared", "answer": "…" }],
   "add": [{ "id": "travel-card-inr", "question": "What did each travel-card purchase cost in INR?", "txnIds": [] }] }
 ```
+Mandatory answers are accepted only after `sources-confirmed`, and an answer given before the latest source confirmation must be asked again.
 Mandatory IDs: `mandatory:additional_sources`, `mandatory:housing` (needs `finalPersonalHousing`, `"0.00"` if none), `mandatory:shared`, `mandatory:reimbursements`, `mandatory:manual_items`, `mandatory:other`. Added questions become `interpreter:<id>` and must be answered.
 
 ### `decisions.json` → `decide` (all-or-nothing)
@@ -81,8 +82,12 @@ Mandatory IDs: `mandatory:additional_sources`, `mandatory:housing` (needs `final
 | `reimbursement` | `txnId` (money received), `allocations [{expense: {ref}|{txnId}, participant, amount}]` — must equal the amount received |
 | `settlement` | `expense`, `participant`, `settlement` collected/paid/waived, `amount`, `date`, `txnId`, `note` |
 | `manual_entry` | `accountId`, `date`, `description`, `direction`, `amount`, `currency`, `classification`, `baseAmount`, `evidence`, `notDuplicateConfirmed` |
+| `link_fee` | `txnId` (the fee), `purchaseTxnId` — the fee follows that purchase's category |
+| `consolidate` | `txnIds` (2+, same month), `description`, `accountId`, `date`, `classification`, `confirmConsolidation: true` |
+| `remove_consolidation` | `txnId` of the consolidated transaction |
+| `update_policy` | any of `cashPolicy`, `sharedHousing`, `sharedExpenseQuestionThreshold` (open months recalculate; approved snapshots never change) |
 | `remove_shared_expense` / `remove_manual_entry` / `clear_correction` | undo an earlier decision in an open month |
-| `add_account` / `add_income_source` / `add_rule` / `archive_rule` / `category` | configuration changes |
+| `add_account` / `add_income_source` / `add_rule` / `archive_rule` / `category` | configuration changes (a new account reopens the month's source gate) |
 
 `values` order is **you first**, then `others`. Percentages are strings with up to 2 decimals summing to 100.
 
@@ -94,7 +99,16 @@ transactions with provenance, corrections, resolutions, shared expenses,
 settlements, approved closures with versions, audit). `documents` hold
 fingerprints, periods, extraction method, counts and out-of-month rows — never
 the original file. `months[M]` holds the source inventory, source gate,
-clarifications, previews (hash) and approvals. Do not edit it by hand.
+clarifications, previews (hash), approvals, and — for a reopened month — the
+draft revision's starting point (`revision`) and any cancelled revisions.
+`kind: "historical_workbook"` marks months imported from the user's own
+records. Do not edit it by hand.
+
+Commands that change official state: `approve` (writes outputs), `reopen`
+(starts a draft revision; the approved version stays official),
+`cancel-revision` (discards it), `history --statement` (imports drafts, or
+restores a MoneyBhai workbook's approved months), `export` (rebuilds outputs
+from already approved months only).
 
 ## Outputs (`<workspace>/outputs/`, approved months only)
 
@@ -105,5 +119,5 @@ All share a header: `schemaVersion, kind, producedBy, generatedAt, profileId, cu
 | `profile.json` | profile, accounts (with institution, document types), income sources, categories (definition, parent, merged into) |
 | `rulebook.json` | precedence, category definitions, natural-language rules (with enforcement), engine rules, monthly adjustments, policies |
 | `transactions.json` | every approved ledger entry: type, category, reporting category, original and base amounts, contributions (expense/income/investment/other received/other sent/rewards), decision source and **layer**, reason, user-confirmed amounts, provenance (file, SHA-256, page/line or sheet/line, extraction method), version |
-| `reconciliation.json` | per month: closure versions, approvals (statement + preview hash), reopenings, source inventory, source gate, documents, clarifications, user decisions, interpretations, shared expenses, settlements, exclusions, validation; outstanding receivables/payables |
-| `analytics.json` | per-month totals, investment contributions/withdrawals, category totals, years, lifetime, category matrix, trend (cumulative savings), validation |
+| `reconciliation.json` | per month: status, official version, revision in progress, cancelled revisions, closure versions, approvals (statement + preview hash), reopenings, source inventory, source gate, documents, clarifications, user decisions, interpretations, shared expenses, settlements, exclusions, validation; outstanding receivables/payables |
+| `analytics.json` | per-month totals (with `revisionInProgress`), investment contributions/withdrawals, category totals, years, lifetime, category matrix, trend (cumulative savings), validation |

@@ -457,7 +457,13 @@ function importDocumentRows(ws: Workspace, input: ImportRowsInput): ExtractionOu
     mapping: input.mapping,
     addedAt: input.now.toISOString(),
   };
-  const next: Workspace = { ...ws, engine, documents: [...ws.documents, document], updatedAt: input.now.toISOString() };
+  let next: Workspace = { ...ws, engine, documents: [...ws.documents, document], updatedAt: input.now.toISOString() };
+  const session = next.months[input.month];
+  if (session?.sourceGate) {
+    // A document arriving after the user confirmed their sources reopens the source gate; the mandatory questions are then asked again.
+    next = { ...next, months: { ...next.months, [input.month]: { ...session, sourceGate: null } } };
+    messages.push("This document arrived after the user confirmed all sources: ask them to confirm sources again, then ask the mandatory questions again.");
+  }
   return { ws: refreshInventory(next, input.month, input.accountId), document, alreadyImported: false, messages };
 }
 

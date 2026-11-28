@@ -148,6 +148,11 @@ export interface MonthSession {
   previews: PreviewRecord[];
   approvals: ApprovalRecord[];
   reopenings: { at: string; reason: string }[];
+  /** "statements" = reconciled from documents; "historical_workbook" = imported from the user's own final records. */
+  kind?: "statements" | "historical_workbook";
+  /** Draft revision of an approved month: the session as it was at reopening, so cancelling can restore it. */
+  revision?: { startedAt: string; reason: string; fromVersion: number; baseSession: Omit<MonthSession, "revision">; documentIds: string[] } | null;
+  cancelledRevisions?: { startedAt: string; cancelledAt: string; reason: string; cancelReason: string }[];
 }
 
 export interface DecisionRecord {

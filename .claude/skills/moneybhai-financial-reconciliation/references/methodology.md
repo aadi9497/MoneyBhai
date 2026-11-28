@@ -53,6 +53,21 @@ decides which expense bucket. Every transaction contributes to at most one bucke
 - Overlapping documents: identical rows (same account, dates, amount, merchant, reference) are imported once. Identical rows **inside one document** are kept as separate purchases, and flagged for the user to confirm when they look like duplicates.
 - Same payment worded differently in two documents: asked as a cross-document duplicate question.
 
+## Specific rules
+
+| Situation | Rule |
+|---|---|
+| Housing | Every housing bill (Rent and any Rent subcategory, e.g. utilities) needs the user's final personal amount **every month**, whether or not the home is shared. Nothing is carried over or assumed from earlier months. The month's confirmed total must equal the Rent total. |
+| Merchant refund | Money back from a merchant for a purchase: negative expense in the purchase's category (from the user's history, then known merchants; otherwise asked). |
+| Credit-balance refund | A card or account paying out its own credit balance (e.g. an overpaid card refunding to the bank): asked, normally recorded as a transfer between own accounts on both sides — never a merchant refund, never income. |
+| Rewards and promotional credits | Cashback, rewards, points redemptions, statement and promotional credits: rewards bucket, spending unchanged. Only if the user says a credit refunds a specific purchase is it recorded as that merchant's refund. |
+| Cash withdrawals | Configurable (`cashPolicy`, changeable with `update_policy`): spending when withdrawn, or a transfer to a cash wallet with cash purchases counted instead. Never both. |
+| Own-account transfers | Recognised by the other account's last four digits: internal transfer; different currency or a forex card: international self-transfer. Both sides count nothing. Unknown "transfer to/from" accounts are asked. |
+| Investments | Money to the user's investment account or a plan is an investment contribution. **Money coming back** (redemptions, withdrawals, maturities, dividends, money from the investment account) is always asked: returned capital (investment withdrawal, not income) or investment income (income, with the user's income source). |
+| Fees | Follow their underlying expense where identifiable: a fee naming exactly one purchase on the same account in the 3 days before it takes that purchase's category. A currency fee the tools cannot tie to a purchase is asked (`link_fee`); otherwise Miscellaneous. |
+| Consolidation | Only on the user's explicit authorisation (`consolidate`, `confirmConsolidation: true`): one transaction for the combined base amount; the originals stay, excluded with "Consolidated into …" and full provenance. Reversible (`remove_consolidation`). |
+| Corrections | One transaction (`this`), this merchant this month (`month`), or a permanent rule only on explicit instruction (`permanent` + `confirmPermanent`). |
+
 ## Dates and months
 
 Calendar months by **transaction date**. Posting dates are kept. When only a
@@ -79,5 +94,11 @@ workflow raises a question; the user's answer becomes a correction (step 1).
 `not_started → review_required ⇄ ready_for_approval → approved → reopened → approved (v2) …`
 
 Approval snapshots every ledger entry and the totals. Approved months reject
-edits and imports. Reopening keeps all earlier versions. Official outputs use
-the latest approved version of approved months only.
+edits and imports. **Reopening starts a draft revision**: the month's working
+records become editable, but the latest approved version remains the official
+record in the master ledger, dashboards, analytics, reports and every skill
+output until the revised preview is explicitly approved (then it becomes the
+next version; earlier versions stay in history). **Cancelling** the revision
+restores the month's working records exactly as they were at reopening and
+leaves the approved version untouched. Months never approved are not official.
+Historical-workbook months are drafts until their preview is approved.

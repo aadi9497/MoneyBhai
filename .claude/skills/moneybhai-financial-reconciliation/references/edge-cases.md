@@ -29,6 +29,15 @@
 | Salary not matched | Ask; add the income source with its keywords (`add_income_source`). |
 | New account mid-flow | `add_account`, then collect its statement for the month. |
 | Correction "for next time" | Confirm explicitly before `scope: permanent`. |
-| Change after approval | `reopen` with the user's reason; decisions; new preview; explicit approval → v2. |
+| Change after approval | `reopen` with the user's reason → draft revision (v1 stays official everywhere); decisions; new preview showing official vs draft; explicit approval → v2. |
+| User abandons a revision | `cancel-revision`: the month's records return to exactly how they were; v1 unchanged. Rules or categories created during the revision are configuration — mention them so the user can archive them. |
+| Housing bill not on any statement (e.g. rent paid in cash or by a partner) | The confirmed total will not match Rent: add a `manual_entry` with the user's evidence, then its personal amount. |
+| Credit-balance refund | Ask which accounts it moved between; usually `internal_transfer` on both sides. |
+| Statement/promotional credit tied to one purchase | Rewards by default; `merchant_refund` in that purchase's category only if the user says so. |
+| Money back from an investment | Ask: returned capital (`investment`, negative) or income (`income` with an income source). |
+| Currency fee not naming a purchase | Ask which purchase (`link_fee`), or keep Miscellaneous with a `classify` decision. |
+| User wants several rows as one | Only with explicit authorisation: `consolidate` with `confirmConsolidation: true`. |
+| Document arrives after the mandatory questions | The source gate reopens; confirm sources again and re-ask the mandatory questions. |
+| Preceding-month workbook in the user's own layout | `history` to inspect; confirm mapping and labels; imported months are drafts until each preview is approved. |
 | Historical workbook unreadable | Explain which rows/columns fail; do not import partially. The original file is untouched. |
 | Records changed after preview | Approval is refused; regenerate and show the new preview. |

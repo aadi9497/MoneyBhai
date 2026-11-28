@@ -116,7 +116,8 @@ export function addAccount(ws: Workspace, raw: z.input<typeof accountInput>, now
   if (ws.engine.accounts.some((x) => x.id === a.id)) throw new SkillError(`Account id "${a.id}" already exists.`);
   const engine = upsertAccount(ws.engine, { id: a.id, alias: a.alias, kind: a.kind, currency: a.currency, last4: a.last4, requiresStatements: a.requiresStatements, archived: false });
   const months = Object.fromEntries(
-    Object.entries(ws.months).map(([m, s]) => [m, isLocked(engine, m) ? s : { ...s, inventory: { ...s.inventory, [a.id]: inventoryFor(a.requiresStatements, a.id) } }]),
+    // A new account in an open month means its sources are not complete: the source confirmation must be given again.
+    Object.entries(ws.months).map(([m, s]) => [m, isLocked(engine, m) || s.kind === "historical_workbook" ? s : { ...s, sourceGate: null, inventory: { ...s.inventory, [a.id]: inventoryFor(a.requiresStatements, a.id) } }]),
   );
   return { ...ws, updatedAt: iso(now), engine, months, accountMeta: { ...ws.accountMeta, [a.id]: { institution: a.institution, documentTypes: a.documentTypes, note: a.note } } };
 }

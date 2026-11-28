@@ -12,6 +12,8 @@ import { readWorkbook } from "@/lib/files/xlsx";
 import {
   FIXED_SHEETS,
   FORBIDDEN_SHEETS,
+  MASTER_DATA_COLUMNS,
+  monthSheetName,
   SkillError,
   analyseTabular,
   applyCategoryOp,
@@ -258,6 +260,17 @@ describe("full September scenario", async () => {
       const names = wb.worksheets.map((w) => w.name);
       expect(names).toEqual([...FIXED_SHEETS, "Jul 2026", "Aug 2026", "Sep 2026"]);
       for (const f of FORBIDDEN_SHEETS) expect(names).not.toContain(f);
+      expect(names.filter((n) => /money owed|bills|obligation|summary|matrix/i.test(n))).toEqual([]);
+      // Overview combines the KPIs, the monthly summary/trend and the category matrix.
+      const col1: string[] = [];
+      wb.getWorksheet("Overview")!.eachRow((row) => col1.push(String(row.getCell(1).value ?? "")));
+      for (const label of ["Key figures (all approved months)", "Monthly summary and trend", "Category matrix (personal expenditure by category and month)", "Validation"]) expect(col1, label).toContain(label);
+      const matrixStart = col1.indexOf("Category matrix (personal expenditure by category and month)");
+      expect(col1.slice(matrixStart + 2, matrixStart + 8)).toEqual(["Food", "Household", "Miscellaneous", "Rent", "Shopping", "Transport"]);
+      // Each approved month has its own sheet; Master Data has one row per approved entry.
+      for (const m of model.months) expect(wb.getWorksheet(monthSheetName(m.month)), m.month).toBeDefined();
+      const md = wb.getWorksheet("Master Data")!;
+      expect((md.getRow(1).values as unknown[]).slice(1)).toEqual([...MASTER_DATA_COLUMNS].map((c) => (c === "Amount" ? "Amount (INR)" : c)));
     });
 
     it("restores the approved months exactly from its own workbook, without overwriting approved months", async () => {
@@ -288,7 +301,7 @@ describe("full September scenario", async () => {
     it("revises a reopened month as a new version and keeps the previous approval", () => {
       const v2exp = expected["2026-09-v2-after-reopen"] as Record<string, string | number>;
       let ws = reopenMonthWithReason(approved, "2026-09", "Movie share was 450", "Please reopen September, my movie share was actually 450.", new Date(NOW.getTime() + 1000));
-      expect(buildOfficialModel(ws, NOW).months.map((m) => m.month)).toEqual(["2026-07", "2026-08"]);
+      expect(buildOfficialModel(ws, NOW).months.map((m) => [m.month, m.version, m.revisionInProgress])).toEqual([["2026-07", 1, false], ["2026-08", 1, false], ["2026-09", 1, true]]);
       ws = decide(ws, { kind: "remove_shared_expense", expense: { ref: "movie" }, userStatement: "Redo the movie split." }, {
         kind: "shared_expense", ref: "movie-v2", txnId: null, date: "2026-09-13", description: "Movie tickets", categoryId: "miscellaneous", paidBy: "Priya", total: "900.00", split: { method: "personal_share", others: ["Priya"], personalShare: "450.00" }, userStatement: "My movie share was actually 450.",
       });

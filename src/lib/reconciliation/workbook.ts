@@ -110,6 +110,11 @@ export async function buildConsolidatedWorkbook(ws: Workspace, model: OfficialMo
   // ---- Overview ------------------------------------------------------------
   const ov = wb.addWorksheet("Overview", { views: [{ showGridLines: false }] });
   title(ov, "MoneyBhai — Consolidated financial overview", basis);
+  const revising = model.months.filter((m) => m.revisionInProgress);
+  if (revising.length) {
+    ov.getCell("A3").value = `Revision in progress: ${revising.map((m) => `${monthSheetName(m.month)} (approved v${m.version} remains official until the revision is approved)`).join("; ")}`;
+    ov.getCell("A3").font = { italic: true, color: { argb: "FFB45309" } };
+  }
   const L = model.lifetime;
   let r = section(ov, 4, "Key figures (all approved months)");
   r = table(ov, r, ["KPI", "Value"], [

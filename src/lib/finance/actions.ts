@@ -23,6 +23,7 @@ import type {
   MonthKey,
   MonthQuestionAnswer,
   MonthQuestionId,
+  MonthScopedRecords,
   Profile,
   ProfileState,
   Settlement,
@@ -587,6 +588,7 @@ export function approveMonth(state: ProfileState, month: MonthKey, note: string 
   const previous = state.closures[month];
   const version = (previous?.versions.at(-1)?.version ?? 0) + 1;
   const closure = {
+    ...(previous ?? {}),
     month,
     state: "approved" as const,
     versions: [
@@ -595,6 +597,8 @@ export function approveMonth(state: ProfileState, month: MonthKey, note: string 
     ],
     reopenedAt: null,
     reopenReason: null,
+    // Approving the draft revision makes it the new official version.
+    revision: null,
   };
   return audit({ ...state, closures: { ...state.closures, [month]: closure } }, "month_approved", `${month} v${version}`, now);
 }
@@ -619,16 +623,102 @@ export function confirmHistoricalMonths(state: ProfileState, months: readonly Mo
   return audit(withResolutions(state, { coverage, questions }), "historical_months_confirmed", months.join(", "), now);
 }
 
+/** Snapshot of one month's working records (see MonthScopedRecords). */
+export function captureMonthRecords(state: ProfileState, month: MonthKey): MonthScopedRecords {
+  const txns = state.transactions.filter((t) => monthKey(t.txnDate) === month);
+  const ids = new Set(txns.map((t) => t.id));
+  const pick = <T,>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => ids.has(id)));
+  const r = state.resolutions;
+  return structuredClone({
+    transactions: txns,
+    corrections: pick(state.corrections),
+    suggestions: pick(state.suggestions),
+    monthlyAdjustments: state.monthlyAdjustments.filter((a) => a.month === month),
+    housingShares: pick(r.housingShares),
+    fxBaseAmounts: pick(r.fxBaseAmounts),
+    duplicates: pick(r.duplicates),
+    confirmedDates: pick(r.confirmedDates),
+    notShared: pick(r.notShared),
+    coverage: Object.fromEntries(Object.entries(r.coverage).filter(([k]) => k.startsWith(`${month}|`))),
+    questions: r.questions[month] ?? null,
+    sharedExpenses: state.sharedExpenses.filter((x) => monthKey(x.date) === month),
+    settlements: state.settlements.filter((x) => monthKey(x.date) === month),
+  });
+}
+
+/** Replace one month's working records with a snapshot. Other months are untouched. */
+function restoreMonthRecords(state: ProfileState, month: MonthKey, base: MonthScopedRecords, revisionStartedAt: string): ProfileState {
+  const inMonth = (date: string) => monthKey(date) === month;
+  const currentIds = new Set(state.transactions.filter((t) => inMonth(t.txnDate)).map((t) => t.id));
+  const drop = <T,>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => !currentIds.has(id)));
+  const r = state.resolutions;
+  const questions = { ...r.questions };
+  if (base.questions) questions[month] = base.questions;
+  else delete questions[month];
+  const keptBatchIds = new Set([...state.transactions.filter((t) => !inMonth(t.txnDate)), ...base.transactions].map((t) => t.batchId));
+  const restored: ProfileState = {
+    ...state,
+    transactions: [...state.transactions.filter((t) => !inMonth(t.txnDate)), ...base.transactions],
+    // Import batches whose only rows were added during the cancelled revision are removed, so the files can be imported again.
+    batches: state.batches.filter((b) => keptBatchIds.has(b.id) || b.importedAt < revisionStartedAt),
+    corrections: { ...drop(state.corrections), ...base.corrections },
+    suggestions: { ...drop(state.suggestions), ...base.suggestions },
+    monthlyAdjustments: [...state.monthlyAdjustments.filter((a) => a.month !== month), ...base.monthlyAdjustments],
+    resolutions: {
+      housingShares: { ...drop(r.housingShares), ...base.housingShares },
+      fxBaseAmounts: { ...drop(r.fxBaseAmounts), ...base.fxBaseAmounts },
+      duplicates: { ...drop(r.duplicates), ...base.duplicates },
+      confirmedDates: { ...drop(r.confirmedDates), ...base.confirmedDates },
+      notShared: { ...drop(r.notShared), ...base.notShared },
+      coverage: { ...Object.fromEntries(Object.entries(r.coverage).filter(([k]) => !k.startsWith(`${month}|`))), ...base.coverage },
+      questions,
+    },
+    sharedExpenses: [...state.sharedExpenses.filter((x) => !inMonth(x.date)), ...base.sharedExpenses],
+    settlements: [...state.settlements.filter((x) => !inMonth(x.date)), ...base.settlements],
+  };
+  return structuredClone(restored);
+}
+
+/**
+ * Start an editable draft revision of an approved month. The latest approved
+ * version stays official (master ledger, dashboards, analytics, reports) until
+ * the revision is approved; cancelling it restores the month's records.
+ */
 export function reopenMonth(state: ProfileState, month: MonthKey, reason: string, now?: Date): ProfileState {
   const closure = state.closures[month];
   if (!closure || closure.state !== "approved") throw new FinanceError(`${month} is not approved.`);
   if (!reason.trim()) throw new FinanceError("Give a reason for reopening.");
+  const revision = { startedAt: nowIso(now), reason: reason.trim(), fromVersion: closure.versions.at(-1)!.version, base: captureMonthRecords(state, month) };
   return audit(
-    { ...state, closures: { ...state.closures, [month]: { ...closure, state: "reopened", reopenedAt: nowIso(now), reopenReason: reason.trim() } } },
+    { ...state, closures: { ...state.closures, [month]: { ...closure, state: "reopened", reopenedAt: revision.startedAt, reopenReason: revision.reason, revision } } },
     "month_reopened",
-    `${month}: ${reason.trim()}`,
+    `${month}: ${reason.trim()} (draft revision of v${revision.fromVersion}; v${revision.fromVersion} stays official)`,
     now,
   );
+}
+
+/** Discard a draft revision: the month's records return to how they were when it was reopened, and the approved version stays official. */
+export function cancelRevision(state: ProfileState, month: MonthKey, cancelReason: string, now?: Date): ProfileState {
+  const closure = state.closures[month];
+  if (!closure || closure.state !== "reopened") throw new FinanceError(`${month} has no draft revision to cancel.`);
+  if (!closure.revision) throw new FinanceError(`${month} was reopened before revisions were recorded; its draft cannot be restored automatically. Approve or edit it instead.`);
+  const rev = closure.revision;
+  const restored = restoreMonthRecords(state, month, rev.base, rev.startedAt);
+  const next: ProfileState = {
+    ...restored,
+    closures: {
+      ...restored.closures,
+      [month]: {
+        ...closure,
+        state: "approved",
+        reopenedAt: null,
+        reopenReason: null,
+        revision: null,
+        cancelledRevisions: [...(closure.cancelledRevisions ?? []), { startedAt: rev.startedAt, cancelledAt: nowIso(now), reason: rev.reason, fromVersion: rev.fromVersion, cancelReason: cancelReason.trim() || "Cancelled" }],
+      },
+    },
+  };
+  return audit(next, "revision_cancelled", `${month}: draft revision discarded; v${rev.fromVersion} remains official`, now);
 }
 
 // ---------------------------------------------------------------------------

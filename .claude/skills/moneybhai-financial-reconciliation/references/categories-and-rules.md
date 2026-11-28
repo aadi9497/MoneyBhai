@@ -49,6 +49,10 @@ under it.
 Never turn a one-time correction into a rule because it "seems" general. Ask:
 “Should this apply to future months too?”
 
+Policies (cash withdrawals, shared home, the shared-expense question threshold)
+are changed only on the user's instruction with `update_policy`; open months
+recalculate, approved months keep their snapshots.
+
 ## Historical patterns
 
 Merchant → category pairs from approved months are learned automatically

@@ -16,7 +16,8 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseCsvText } from "@/lib/finance/csv";
 import { buildMonthView } from "@/lib/finance/reconcile";
-import { sheetRows, suggestHistoricalMapping, suggestLabelMaps, type HistoricalMapping, type LabelMaps } from "@/lib/finance/workbook";
+import { looksTabular, sheetRows, suggestHistoricalMapping, suggestLabelMaps, type HistoricalMapping, type LabelMaps } from "@/lib/finance/workbook";
+import { detectHeaderRow, normaliseHeaders } from "@/lib/finance/columns";
 import { TYPE_LABELS } from "@/lib/format";
 import { pdfTextPages, plainTextPages, type TextPage } from "@/lib/files/pdf";
 import { readWorkbook, sha256HexBytes } from "@/lib/files/xlsx";
@@ -51,6 +52,7 @@ import {
   recordPreview,
   renderPreviewMarkdown,
   reopenMonthWithReason,
+  cancelRevisionWithReason,
   restoreMoneyBhaiWorkbook,
   suggestionsInput,
   updateInventory,
@@ -166,7 +168,8 @@ const commands: Record<string, () => Promise<void> | void> = {
   clarify --month M --input answers.json           Record answers (and add interpreter questions)
   preview --month M                                Complete itemised preview (recorded; prints its hash)
   approve --month M --preview-hash H --statement "…"   Approve the previewed month and write outputs
-  reopen --month M --reason "…" --statement "…"   Reopen an approved month (versioned)
+  reopen --month M --reason "…" --statement "…"   Start a draft revision of an approved month (the approved version stays official)
+  cancel-revision --month M --statement "…"       Discard the draft revision; the approved version is unchanged
   export                                           Rebuild outputs and the workbook from the approved ledger
   history --file F.xlsx [--statement "…"] [--mapping m.json --labels l.json --default-account A]
                                                    Inspect / import a historical workbook`);
@@ -196,7 +199,9 @@ const commands: Record<string, () => Promise<void> | void> = {
       const s = ws.months[month];
       if (!s) fail(`No session for ${month}.`);
       const view = buildMonthView(ws.engine, month);
-      console.log(`\n== ${month}: ${view.status} · ${view.transactions.length} transactions`);
+      const closure = ws.engine.closures[month];
+      const official = closure?.versions.at(-1);
+      console.log(`\n== ${month}: ${view.status}${s.kind === "historical_workbook" ? " (from historical workbook)" : ""} · ${view.transactions.length} transactions${official ? ` · official: approved v${official.version}${closure.state === "reopened" ? " — draft revision in progress (v" + official.version + " stays official until a revised preview is approved)" : ""}` : " · nothing official yet"}`);
       for (const item of Object.values(s.inventory)) {
         const a = ws.engine.accounts.find((x) => x.id === item.accountId);
         console.log(`  [${item.status}] ${a?.alias ?? item.accountId} (${item.accountId})${item.coverageStart ? ` ${item.coverageStart}–${item.coverageEnd}` : ""}${item.note ? ` — ${item.note}` : ""}`);
@@ -374,8 +379,16 @@ const commands: Record<string, () => Promise<void> | void> = {
   },
 
   reopen() {
-    save(reopenMonthWithReason(load(), need("month"), need("reason"), need("statement"), now()));
-    console.log(`✔ ${need("month")} reopened. Previous approved versions stay in history; a new preview and approval are required.`);
+    const ws = reopenMonthWithReason(load(), need("month"), need("reason"), need("statement"), now());
+    save(ws);
+    const v = ws.engine.closures[need("month")].versions.at(-1)!.version;
+    console.log(`✔ ${need("month")}: draft revision started. Approved v${v} remains the official record in every output until a revised preview is explicitly approved (it would become v${v + 1}). cancel-revision discards the draft.`);
+  },
+
+  "cancel-revision"() {
+    const ws = cancelRevisionWithReason(load(), need("month"), need("statement"), now());
+    save(ws);
+    console.log(`✔ ${need("month")}: draft revision discarded. Approved v${ws.engine.closures[need("month")].versions.at(-1)!.version} is unchanged and official.`);
   },
 
   async export() {
@@ -394,21 +407,31 @@ const commands: Record<string, () => Promise<void> | void> = {
       console.log(`✔ Restored ${out.restoredMonths.join(", ") || "no months"}.${out.skippedMonths.map((s) => `\n  skipped ${s.month}: ${s.reason}`).join("")}${out.createdCategories.length ? `\n  categories recreated from the workbook: ${out.createdCategories.join(", ")}` : ""}\nThe original file was not modified.`);
       return;
     }
-    const sheets = grids.map(sheetRows).filter((s) => s.rows.length > 1);
+    const all = grids.map(sheetRows).filter((s) => s.rows.length > 1);
+    const sigOf = (rows: string[][]) => normaliseHeaders(rows[detectHeaderRow(rows)] ?? []).join("|");
+    const tabular = all.filter((s) => looksTabular(s.rows));
+    const chosen = opt("sheets") ? opt("sheets")!.split(",").map((n) => n.trim()) : null;
+    const first = opt("sheet") ? all.find((s) => s.name === opt("sheet")) : chosen ? all.find((s) => s.name === chosen[0]) : tabular[0];
+    if (!first) fail(`No transaction table found. Sheets: ${all.map((s) => s.name).join(", ")}. Pass --sheet NAME.`);
+    const sheets = chosen ? all.filter((s) => chosen.includes(s.name)) : tabular.filter((s) => sigOf(s.rows) === sigOf(first!.rows));
+    if (chosen && sheets.length !== chosen.length) fail(`Unknown sheet in --sheets. Sheets: ${all.map((s) => s.name).join(", ")}`);
     if (!opt("mapping")) {
-      const mapping = suggestHistoricalMapping(sheets[0].rows);
+      const mapping = suggestHistoricalMapping(first!.rows);
       const labels = suggestLabelMaps(sheets, mapping, { categories: ws.engine.categories, accounts: ws.engine.accounts, typeLabels: TYPE_LABELS });
       const dir = join(WS_DIR, "history");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, `${doc.name}.mapping.json`), JSON.stringify(mapping, null, 2));
       writeFileSync(join(dir, `${doc.name}.labels.json`), JSON.stringify(labels, null, 2));
-      console.log(`${doc.name}: generic workbook with sheets ${sheets.map((s) => `“${s.name}” (${s.rows.length - 1} rows)`).join(", ")}.\nSuggested mapping and label maps written to ${dir}. Review them with the user (types, categories, accounts, personal-share column), then re-run with --mapping, --labels, --default-account and --statement.\nLimitation: the original workbook is never edited; a new consolidated workbook is produced instead.`);
+      console.log(`${doc.name}: generic workbook.`);
+      for (const sh of all) console.log(`  “${sh.name}”: ${sh.rows.length} rows · ${looksTabular(sh.rows) ? "transaction table" : "not a transaction table (summary or notes — not imported)"} · headers: ${(sh.rows[detectHeaderRow(sh.rows)] ?? []).filter(Boolean).join(" | ")}`);
+      console.log(`Sheets that would be imported: ${sheets.map((x) => `“${x.name}”`).join(", ")} (choose others with --sheets "A,B").`);
+      console.log(`Suggested mapping and label maps written to ${dir}. Review EVERY column role and label (types, categories, accounts, personal-share column) with the user, then re-run with --mapping, --labels, --default-account and --statement.\nImported months become drafts: each needs a preview and the user's explicit approval. The original workbook is never edited (its own layout is not reproduced — pending).`);
       return;
     }
     const out = importGenericHistory(ws, { fileName: doc.name, fingerprint: doc.fingerprint, sheets, mapping: readJson(need("mapping")) as HistoricalMapping, labels: readJson(need("labels")) as LabelMaps, defaultAccountId: need("default-account"), userStatement: need("statement"), now: now() });
     ws = out.ws;
     save(ws);
-    console.log(`✔ Imported ${out.imported} rows. Approved: ${out.approvedMonths.join(", ") || "none"}. Still draft: ${out.draftMonths.map((d) => `${d.month} (${d.openIssues} open items)`).join(", ") || "none"}.${out.errors.map((e) => `\n  ${e}`).join("")}`);
+    console.log(`✔ Imported ${out.imported} rows from ${sheets.map((x) => `“${x.name}”`).join(", ")} as draft months: ${out.months.map((d) => `${d.month} (${d.openIssues} open items)`).join(", ") || "none"}.\nNothing is official yet: run preview for each month, show it, and approve only on the user's explicit approval.${out.errors.map((e) => `\n  ${e}`).join("")}`);
   },
 };
 
@@ -440,8 +463,8 @@ async function exportOutputs(ws: Workspace) {
   writeFileSync(xlsx, bytes);
   writeFileSync(join(dir, "workbook-validation.json"), JSON.stringify(checks, null, 2));
   const L = model.lifetime;
-  const reopened = Object.values(ws.engine.closures).filter((c) => c.state === "reopened").map((c) => `${c.month} (v${c.versions.at(-1)!.version} kept in history)`);
-  if (reopened.length) console.log(`⚠ Reopened months are excluded until approved again: ${reopened.join(", ")}`);
+  const revising = model.months.filter((x) => x.revisionInProgress).map((x) => `${x.month} (approved v${x.version} reported)`);
+  if (revising.length) console.log(`ℹ Draft revisions in progress — their approved versions remain official: ${revising.join(", ")}`);
   console.log(`✔ Outputs written to ${dir}: ${Object.keys(outputs).join(", ")}, ${basename(xlsx)}`);
   console.log(`✔ Workbook re-opened and validated: ${checks.length}/${checks.length} checks passed; model validation ${model.validation.length}/${model.validation.length}.`);
   console.log(`Approved months: ${model.months.map((x) => `${x.month} v${x.version}`).join(", ")} · Lifetime income ${m(L.incomeMinor, model.currency)} · expenditure ${m(L.expensesMinor, model.currency)} · net savings ${m(L.netSavingsMinor, model.currency)} ${model.currency}`);

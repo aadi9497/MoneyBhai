@@ -184,3 +184,5 @@ next-env.d.ts
 # MoneyBhai reconciliation skill: local workspaces hold real financial records — never commit them
 moneybhai-workspace/
 moneybhai-workspaces/
+# Put documents for a live session here (or anywhere outside the repository) — never commit them
+moneybhai-documents/

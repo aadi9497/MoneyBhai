@@ -64,13 +64,23 @@ previously unimplemented); `Profile.isDemo` widened to `boolean`.
 - **Clarification:** the six mandatory questions answered verbatim (housing with a confirmed final amount), interpreter questions answered, and every generated question resolved by a decision — classification, housing share, FX amount, duplicates, posting dates, low-confidence or conflicting interpretations, cross-document duplicates.
 - **Approval:** the preview must have been shown (hash recorded), the state must still produce that hash, every validation check must pass, and the statement must be an explicit, unconditional approval. Hesitant or conditional wording is refused.
 
-## Actual initial test results (2026-11-28, this branch)
+## Test results
+
+Checkpoint run (2026-11-28, after the corrections above): lint ✅ · typecheck ✅ · unit **154/154** ✅ (33 skill, 9 revision, 16 rule-parity, plus the existing suites) · build ✅ · Playwright **18/18** ✅ desktop and mobile. A CLI rehearsal covered the following, all as specified:
+- historical drafts approved one month at a time;
+- `export` refused before any approval;
+- mandatory answers refused before source confirmation;
+- September approved v1 with the same totals as before;
+- reopen, with `status` and `export` still reporting v1;
+- cancel-revision, after which v1 was unchanged.
+
+### Initial run (Phase 1 delivery)
 
 | Check | Result |
 |---|---|
 | `npm run lint` | ✅ clean |
 | `npm run typecheck` | ✅ clean |
-| `npm test` | ✅ **129/129** (96 existing + 33 new skill tests) |
+| `npm test` | ✅ **129/129** (96 existing + 33 new skill tests) — 154/154 at the checkpoint |
 | `npm run build` | ✅ |
 | `npm run test:e2e` | ✅ **18/18** desktop and mobile Chromium (frontend unaffected) |
 | `npm run skill:fixtures` twice | ✅ deterministic (second run: all files unchanged) |
@@ -98,11 +108,47 @@ The tests also cover: fabricated, omitted or misdirected PDF rows and unreconcil
 
 **Not yet verified:** a live session where Claude interprets real, previously unseen documents and talks to a real user. The interpretation, suggestion and answer files in the tests are recorded. That manual validation is the next step agreed with the owner.
 
+## Checkpoint corrections (before live acceptance testing)
+
+**1. Reopening is a draft revision.** `reopen` starts an editable draft of an approved month. Its latest approved version stays authoritative in the master ledger, the dashboards' month figures, Master Data, the Excel/PDF report model and every skill output. The preview shows the official version next to the draft. Only an explicitly approved revised preview creates the next version. `cancel-revision` restores the month's working records exactly as they were at reopening (transactions, corrections, suggestions, shares, FX amounts, duplicate and date decisions, coverage, month questions, splits, settlements, documents and the session) and leaves the approved version unchanged. Engine: `reopenMonth` captures `closure.revision`, `cancelRevision` restores it, `approveMonth` clears it, and `masterLedger`/`monthFigures` report reopened months from their latest approved version. Frontend code is unchanged; the Overview and Approve screens still show the draft for a reopened month.
+
+**2. Financial rule parity** (all deterministic; nothing about any person is hardcoded — checked by a test):
+
+| Rule | Implementation |
+|---|---|
+| Housing: every bill, every month, never assumed | Question for every Rent/Rent-subcategory bill without a confirmed personal amount (shared home or not); mandatory monthly total cross-checked against Rent; nothing carried between months |
+| Mandatory questions after source collection | Refused before `sources-confirmed`; a later document or new account reopens the source gate, and answers given before the latest confirmation must be asked again |
+| Merchant vs credit-balance refunds | Merchant refunds are negative expense in the purchase category (history, then known merchants). Credit-balance refunds are asked (normally a transfer), never a merchant refund or income |
+| Rewards and promotional credits | Cashback, rewards, points, statement and promotional credits are tracked as rewards; spending is unchanged unless the user says a credit refunds a specific purchase |
+| Cash withdrawals | `cashPolicy` at onboarding; `update_policy` to change it |
+| Own-account and overseas transfers | Detected by last four digits: an internal transfer, or an international self-transfer when the currency differs or it's a forex card; unknown accounts are asked |
+| Returned investment funds | Redemptions, withdrawals, maturities, dividends and money from the user's investment account are always asked: returned capital or income. Money to the investment account is an investment contribution |
+| Fees | A fee naming exactly one recent purchase follows its category; a currency fee that can't be tied to a purchase is asked (`link_fee`) |
+| Consolidation | `consolidate` only with `confirmConsolidation: true`; originals kept, excluded with provenance; reversible |
+| One-time vs permanent rules | `this` / `month` / `permanent` (+ `confirmPermanent`); natural-language rules are deterministic or guidance |
+| Complete itemised preview | Every transaction appears (counted, neutral, excluded or unresolved — checked). New Adjustments section shows each confirmed amount, split, duplicate decision, consolidation, fee link and correction with its original value. Approval is blocked while anything is unresolved |
+
+**3. Workbook** verified by tests that re-read the file: sheets are exactly Overview, Master Data, Income, Other Entries, Rulebook and one sheet per approved month, in order. Overview holds the key figures, the monthly summary/trend, the category matrix and validation. There are no Money Owed, Bills & Obligations, Summary or Category Matrix sheets. **Pending:** reproducing the user's original workbook format, and Excel charts. No library migration was made.
+
+**4. Live acceptance preparation**
+- Historical (e.g. preceding-month) workbooks in the user's own layout are imported as **drafts**. `history` lists every sheet (transaction table or summary) with its headers and lets you choose sheets. Each imported month needs its preview shown and explicit approval. Restoring a workbook this skill produced remains exact.
+- `SKILL.md` has a live-session protocol. Never answer any question for the user. Never reuse fixture answers or `expected.json`. No outputs before explicit approval: `export` only rebuilds from already-approved months, and refuses when there are none.
+- `moneybhai-documents/` is a git-ignored place for uploaded documents. A hygiene test ensures workspaces and documents are never tracked.
+
+## Live acceptance test — readiness checklist
+
+1. New Claude Code session on `claude/backend-first-reconciliation-skill`; `npm ci`.
+2. Put the anonymised documents and the preceding-month workbook in `moneybhai-documents/` (git-ignored) or give their paths outside the repository.
+3. Ask Claude to use the `moneybhai-financial-reconciliation` skill with a fresh workspace (for example `--workspace moneybhai-workspaces/live-1`).
+4. Expect, in order: onboarding questions → workbook inspection and mapping confirmation → preview and approval of the preceding month (only if you approve it) → statements one by one, with any format questions → source confirmation → the six mandatory questions plus transaction-specific ones → the complete preview → your explicit approval → outputs.
+5. Judge the results against your documents and your own figures. The synthetic `expected.json` is not used.
+
 ## Limitations
 
 - Text-based PDFs only — no OCR for scanned statements or images.
+- Pending: the user's original workbook layout is not reproduced (a standard workbook is produced; the original is untouched), and the workbook has no embedded charts.
+- The app's Overview and Approve screens (frontend, unchanged) show the draft figures for a reopened month; dashboards, Master Data and reports show the approved version.
 - Eight date formats; 2-digit years are not supported.
-- The workbook has tables, not embedded charts (ExcelJS cannot write charts).
 - Generic historical workbooks need a confirmed column/label mapping; the original file is never edited (a new consolidated workbook is produced).
 - Restoring needs the profile to have the workbook's account IDs (or a confirmed account map).
 - One workspace per person; there is no multi-user runtime or storage yet. The frontend does not read the skill's outputs yet.

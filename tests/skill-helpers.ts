@@ -14,6 +14,8 @@ import { parseDecimalAmount } from "@/lib/money";
 import {
   applyDecisions,
   applySuggestions,
+  approveMonthFromPreview,
+  buildPreview,
   clarificationsInput,
   confirmSourceGate,
   createWorkspace,
@@ -24,6 +26,7 @@ import {
   interpretedDocument,
   onboardingInput,
   recordClarifications,
+  recordPreview,
   suggestionsInput,
   type Workspace,
 } from "@/lib/reconciliation";
@@ -75,6 +78,11 @@ export async function runScenario(until: Stage = "decided"): Promise<Workspace> 
   const mapping = suggestHistoricalMapping(sheets[0].rows);
   const labels = suggestLabelMaps(sheets, mapping, { categories: ws.engine.categories, accounts: ws.engine.accounts, typeLabels: TYPE_LABELS });
   ws = importGenericHistory(ws, { fileName: history.name, fingerprint: history.fingerprint, sheets, mapping, labels, defaultAccountId: "lotus-savings", userStatement: "Yes, that mapping is right: these are my July and August records, already final.", now: NOW }).ws;
+  // Imported months are drafts until the user approves each preview explicitly.
+  for (const month of ["2026-07", "2026-08"]) {
+    const p = buildPreview(ws, month, NOW);
+    ws = approveMonthFromPreview(recordPreview(ws, p), month, { previewHash: p.hash, userStatement: `Yes, I approve ${month} as final.`, now: NOW });
+  }
   if (until === "history") return ws;
 
   for (const [file, start, evidence] of [

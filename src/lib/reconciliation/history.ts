@@ -12,7 +12,7 @@
  * The original file is never modified: the skill writes a NEW consolidated
  * workbook. Months already approved in the workspace are never overwritten.
  */
-import { approveMonth, confirmHistoricalMonths, importHistoricalWorkbook } from "@/lib/finance/actions";
+import { confirmHistoricalMonths, importHistoricalWorkbook } from "@/lib/finance/actions";
 import { totalsFromEntries } from "@/lib/finance/analytics";
 import { normaliseMerchant } from "@/lib/finance/normalise";
 import { buildMonthView, isLocked } from "@/lib/finance/reconcile";
@@ -22,7 +22,7 @@ import { minorUnitExponent } from "@/lib/money";
 import { TRANSACTION_TYPES } from "./schemas";
 import type { Workspace } from "./types";
 import { MASTER_DATA_COLUMNS, monthSheetName, toMinorExact } from "./workbook";
-import { SkillError, recordDecision } from "./workspace";
+import { SkillError, ensureMonth, recordDecision } from "./workspace";
 
 export function isMoneyBhaiWorkbook(sheets: readonly SheetGrid[]): boolean {
   const md = sheets.find((s) => s.name === "Master Data");
@@ -178,12 +178,18 @@ export function restoreMoneyBhaiWorkbook(ws0: Workspace, input: { fileName: stri
 export interface GenericHistoryOutcome {
   ws: Workspace;
   imported: number;
-  approvedMonths: MonthKey[];
-  draftMonths: { month: MonthKey; openIssues: number }[];
+  /** Months imported as drafts. Each becomes official only after its preview is shown and explicitly approved. */
+  months: { month: MonthKey; openIssues: number }[];
   errors: string[];
 }
 
-/** Import a non-MoneyBhai historical workbook with a mapping the user confirmed. Months are approved only if every check passes. */
+/**
+ * Import a non-MoneyBhai historical workbook with a mapping the user confirmed.
+ * Nothing is approved here: each imported month gets a "historical_workbook"
+ * session whose source gate is the user's confirmation that the workbook is
+ * their complete record for those months, and it must then be previewed and
+ * explicitly approved like any other month.
+ */
 export function importGenericHistory(
   ws0: Workspace,
   input: { fileName: string; fingerprint: string; sheets: readonly SheetRows[]; mapping: HistoricalMapping; labels: LabelMaps; defaultAccountId: string; userStatement: string; now?: Date },
@@ -194,21 +200,22 @@ export function importGenericHistory(
   if (mapped.errors.length) throw new SkillError(`${mapped.errors.length} workbook row(s) could not be read with this mapping — nothing was imported:\n${mapped.errors.slice(0, 15).map((e) => `- ${e.sheet} row ${e.rowRef}: ${e.message}`).join("\n")}`);
   const badTotals = mapped.totalsChecks.filter((t) => !t.ok);
   if (badTotals.length) throw new SkillError(`The workbook's own totals do not match its rows on ${badTotals.map((t) => `${t.sheet} row ${t.rowRef}`).join(", ")}. Nothing was imported.`);
-  const locked = mapped.months.filter((m) => isLocked(ws0.engine, m));
-  const outcome = importHistoricalWorkbook(ws0.engine, { fileName: input.fileName, fileFingerprint: input.fingerprint, rows: mapped.rows.map((r) => ({ ...r, extractionMethod: "historical_workbook_mapping", sourceRef: `sheet "${r.sheet}", row ${r.rowRef}` })), now });
+  const locked = mapped.months.filter((m) => isLocked(ws0.engine, m) || ws0.engine.closures[m]);
+  const statementMonths = mapped.months.filter((m) => ws0.months[m] && ws0.months[m].kind !== "historical_workbook" && !locked.includes(m));
+  if (statementMonths.length) throw new SkillError(`${statementMonths.join(", ")} already ${statementMonths.length === 1 ? "has" : "have"} a statement-based session in this workspace. Import history only for months not being reconciled from statements.`);
+  const outcome = importHistoricalWorkbook(ws0.engine, { fileName: input.fileName, fileFingerprint: input.fingerprint, rows: mapped.rows.filter((r) => !locked.includes(r.txnDate.slice(0, 7))).map((r) => ({ ...r, extractionMethod: "historical_workbook_mapping", sourceRef: `sheet "${r.sheet}", row ${r.rowRef}` })), now });
   let engine = outcome.state;
-  const months = outcome.months;
-  if (months.length) engine = confirmHistoricalMonths(engine, months, now);
-  const approved: MonthKey[] = [];
-  const drafts: GenericHistoryOutcome["draftMonths"] = [];
-  for (const month of months) {
-    const view = buildMonthView(engine, month);
-    if (view.ready) {
-      engine = approveMonth(engine, month, `Historical workbook ${input.fileName}, mapping confirmed by the user: “${input.userStatement}”`, now);
-      approved.push(month);
-    } else drafts.push({ month, openIssues: view.issues.filter((i) => i.blocking).length });
+  if (outcome.months.length) engine = confirmHistoricalMonths(engine, outcome.months, now);
+  let ws: Workspace = { ...ws0, engine };
+  const at = now.toISOString();
+  for (const month of outcome.months) {
+    ws = ensureMonth(ws, month, now);
+    const s = ws.months[month];
+    const inventory = Object.fromEntries(Object.values(s.inventory).map((i) => [i.accountId, { ...i, status: "complete" as const, note: `Covered by the user's historical workbook ${input.fileName}.`, userStatement: input.userStatement }]));
+    ws = { ...ws, months: { ...ws.months, [month]: { ...s, kind: "historical_workbook", inventory, sourceGate: { confirmedAt: at, userStatement: input.userStatement }, clarifications: [] } } };
   }
-  let ws: Workspace = { ...ws0, engine, historicalWorkbooks: [...ws0.historicalWorkbooks, { fileName: input.fileName, fingerprint: input.fingerprint, format: "generic", months: approved, importedAt: now.toISOString(), userStatement: input.userStatement }] };
-  ws = recordDecision(ws, { month: null, kind: "history_import", userStatement: input.userStatement, input: { fileName: input.fileName, mapping: input.mapping, labels: input.labels }, result: `Imported ${outcome.imported} rows; approved ${approved.join(", ") || "none"}; drafts ${drafts.map((d) => d.month).join(", ") || "none"}` }, now);
-  return { ws, imported: outcome.imported, approvedMonths: approved, draftMonths: drafts, errors: locked.length ? [`Rows in already-approved months ${locked.join(", ")} were skipped.`] : [] };
+  const months = outcome.months.map((month) => ({ month, openIssues: buildMonthView(ws.engine, month).issues.filter((i) => i.blocking).length }));
+  ws = { ...ws, historicalWorkbooks: [...ws.historicalWorkbooks, { fileName: input.fileName, fingerprint: input.fingerprint, format: "generic", months: outcome.months, importedAt: at, userStatement: input.userStatement }] };
+  ws = recordDecision(ws, { month: null, kind: "history_import", userStatement: input.userStatement, input: { fileName: input.fileName, mapping: input.mapping, labels: input.labels }, result: `Imported ${outcome.imported} rows as draft months ${outcome.months.join(", ") || "none"}; each needs a preview and explicit approval` }, now);
+  return { ws, imported: outcome.imported, months, errors: locked.length ? [`Rows in months already approved in this workspace (${locked.join(", ")}) were not imported; those records are unchanged.`] : [] };
 }

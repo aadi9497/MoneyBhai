@@ -29,9 +29,19 @@ expenditure, lifetime = Master Data, matrix = expenditure) appear on Overview.
 ## Historical workbooks
 
 - **MoneyBhai format** (this contract): `history --file` restores approved months exactly (IDs, contributions, versions) after the user confirms, and checks the rows against the workbook's own Overview. Edited workbooks that no longer reconcile are refused. Months already approved in the workspace are never overwritten.
-- **Other formats**: the user confirms a column/label mapping (type, category, account, personal-share columns); rows that cannot be read are refused; formula/total rows are checked against the rows; months are approved only if every check passes.
+- **Other formats**: transaction sheets are detected (summary and matrix sheets are not imported); the user confirms a column/label mapping (type, category, account, personal-share columns); rows that cannot be read are refused; formula/total rows are checked against the rows; the months are imported as **drafts** and each becomes official only after its preview is explicitly approved.
 - The original file is **never modified**. If a layout cannot be imported safely, say so and keep the records as they are rather than forcing them in.
 
-Limitations: charts are not embedded (ExcelJS cannot write them) — trends are
-tables. Amounts are Excel numbers (Excel's own float representation); the JSON
+## Revisions
+
+While a month has a draft revision in progress, the workbook reports its latest
+**approved** version (Overview row 3 says which month is under revision and that
+its approved version remains official). The draft never appears in the workbook.
+
+## Pending (not implemented in this phase)
+
+- **Original workbook format preservation**: the user's own workbook layout is not reproduced or updated in place. Its data can be imported (generic mapping) and the skill produces a new workbook in this standard format; the original file is left untouched.
+- **Excel charts**: not embedded (the current library, ExcelJS, cannot write charts). Trends are tables. Adding charts would need a different approach; no library migration is planned in this checkpoint.
+
+Amounts are Excel numbers (Excel's own float representation); the JSON
 outputs keep exact minor units.

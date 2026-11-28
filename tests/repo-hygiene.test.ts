@@ -15,6 +15,12 @@ describe("repository hygiene", () => {
     expect(tracked.filter((f) => /(^|\/)\.env(\.|$)/.test(f) && !f.endsWith(".env.example"))).toEqual([]);
   });
 
+  it("never tracks reconciliation workspaces or private documents", () => {
+    expect(tracked.filter((f) => /^moneybhai-(workspace|workspaces|documents)\//.test(f))).toEqual([]);
+    const ignore = readFileSync(".gitignore", "utf8");
+    for (const dir of ["moneybhai-workspace/", "moneybhai-workspaces/", "moneybhai-documents/"]) expect(ignore).toContain(dir);
+  });
+
   it("keeps .env.example as placeholders only", () => {
     const lines = readFileSync(".env.example", "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l));
     expect(lines.length).toBeGreaterThan(0);

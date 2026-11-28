@@ -20,9 +20,10 @@ import {
   resolveDuplicate,
   setFxBaseAmount,
   setHousingShare,
+  updateProfile,
 } from "@/lib/finance/actions";
 import { newId } from "@/lib/finance/ids";
-import { isLocked } from "@/lib/finance/reconcile";
+import { buildTxnViews, isLocked } from "@/lib/finance/reconcile";
 import { YOU, type SplitInput } from "@/lib/finance/shared";
 import type { ClassificationSuggestion, Correction, MonthKey, ProfileState, SourceTransaction } from "@/lib/finance/types";
 import { type DecisionInput, type SuggestionsInput } from "./schemas";
@@ -147,6 +148,8 @@ function resolveRefs(state: ProfileState, d: DecisionInput): DecisionInput {
   if (out.allocations) out.allocations = out.allocations.map((a) => ("txnId" in a.expense ? { ...a, expense: { txnId: r(a.expense.txnId) } } : a));
   if (out.kind === "settlement" && out.txnId) out.txnId = r(out.txnId);
   if (out.kind === "remove_shared_expense" && "txnId" in out.expense) out.expense = { txnId: r(out.expense.txnId) };
+  if (out.kind === "link_fee") out.purchaseTxnId = r(out.purchaseTxnId);
+  if (out.kind === "consolidate") out.txnIds = out.txnIds.map(r);
   return out as DecisionInput;
 }
 
@@ -271,6 +274,72 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         if (d.baseAmount) engine = setFxBaseAmount(engine, created.id, amountToMinor(d.baseAmount, base), `Confirmed by user: “${d.userStatement}”`);
         if (d.classification) engine = correctTransaction(engine, created.id, correctionOf(d.classification), "this", now);
         result = `${created.id}: manual ${d.direction} ${d.amount} ${currency} “${d.description}” on ${d.date}`;
+        break;
+      }
+      case "link_fee": {
+        const fee = txnOf(engine, d.txnId);
+        const purchase = txnOf(engine, d.purchaseTxnId);
+        month = monthKey(fee.txnDate);
+        if (fee.amountMinor >= 0 || purchase.amountMinor >= 0) throw new SkillError("Both the fee and the purchase must be money out.");
+        const view = buildTxnViews(engine).find((v) => v.txn.id === purchase.id)!;
+        const categoryId = view.contribution.categoryId ?? view.classification.categoryId;
+        if (!categoryId) throw new SkillError(`“${purchase.description}” has no category yet; classify it first.`);
+        engine = correctTransaction(engine, fee.id, { type: "personal_expense", categoryId, incomeSourceId: null, note: `Fee on “${purchase.description}” (${purchase.txnDate}, ${purchase.id})` }, "this", now);
+        result = `${fee.description}: follows “${purchase.description}” → ${categoryId}`;
+        break;
+      }
+      case "consolidate": {
+        const views = buildTxnViews(engine);
+        const parts = d.txnIds.map((id) => {
+          const t = txnOf(engine, id);
+          return { t, v: views.find((x) => x.txn.id === t.id)! };
+        });
+        const months = new Set(parts.map((p) => monthKey(p.t.txnDate)));
+        if (months.size !== 1) throw new SkillError("Only transactions in the same month can be consolidated.");
+        month = [...months][0];
+        if (new Set(parts.map((p) => p.t.id)).size !== parts.length) throw new SkillError("A transaction is listed twice.");
+        for (const { t, v } of parts) {
+          if (v.baseAmountMinor === null) throw new SkillError(`Confirm the ${base} amount of “${t.description}” first.`);
+          if (v.sharedExpense || engine.settlements.some((x) => x.txnId === t.id) || v.housingShareMinor !== null) throw new SkillError(`“${t.description}” has a split, settlement or housing share; remove it before consolidating.`);
+          if (v.effectiveType === "excluded" || v.excludedAsDuplicate) throw new SkillError(`“${t.description}” is already excluded.`);
+          if (t.extractionMethod === "user_authorised_consolidation") throw new SkillError(`“${t.description}” is itself a consolidation.`);
+        }
+        if (d.classification.type === "shared_expense" || d.classification.type === "reimbursement") throw new SkillError("Consolidate first, then record the split or reimbursement on the consolidated transaction.");
+        const correction = correctionOf(d.classification);
+        validateClassification(engine, correction);
+        const total = parts.reduce((a, p) => a + p.v.baseAmountMinor!, 0);
+        if (total === 0) throw new SkillError("The transactions net to zero; exclude them instead (with the user's reason).");
+        const accountId = d.accountId ?? parts[0].t.accountId;
+        if (!parts.some((p) => p.t.accountId === accountId)) throw new SkillError("Use the account of one of the consolidated transactions.");
+        const date = d.date ?? parts.map((p) => p.t.txnDate).sort().at(-1)!;
+        if (monthKey(date) !== month) throw new SkillError("The consolidated date must be in the same month.");
+        engine = addManualTransaction(engine, { accountId, date, description: d.description, amountMinor: total, currency: base, note: `Consolidation authorised by the user: “${d.userStatement}”`, now });
+        const created = engine.transactions.at(-1)!;
+        const list = parts.map((p) => `${p.t.id} “${p.t.description}” ${p.t.txnDate}`).join("; ");
+        engine = { ...engine, transactions: engine.transactions.map((t) => (t.id === created.id ? { ...t, sourceRef: `Consolidates: ${list}`, extractionMethod: "user_authorised_consolidation" } : t)) };
+        engine = correctTransaction(engine, created.id, correction, "this", now);
+        for (const { t } of parts) engine = correctTransaction(engine, t.id, { type: "excluded", categoryId: null, incomeSourceId: null, note: `Consolidated into ${created.id} (authorised by you)` }, "this", now);
+        result = `${created.id}: consolidated ${parts.length} transactions into “${d.description}” (${total} minor units); the originals are kept as excluded with provenance`;
+        break;
+      }
+      case "remove_consolidation": {
+        const c = txnOf(engine, d.txnId);
+        if (c.extractionMethod !== "user_authorised_consolidation") throw new SkillError(`“${c.description}” is not a consolidation.`);
+        month = monthKey(c.txnDate);
+        for (const [id, corr] of Object.entries(engine.corrections)) if (corr.note === `Consolidated into ${c.id} (authorised by you)`) engine = clearCorrection(engine, id);
+        if (engine.corrections[c.id]) engine = clearCorrection(engine, c.id);
+        engine = deleteManualTransaction(engine, c.id);
+        result = `Undid consolidation ${c.id}; the original transactions count again`;
+        break;
+      }
+      case "update_policy": {
+        const patch: Parameters<typeof updateProfile>[1] = {};
+        if (d.cashPolicy) patch.cashPolicy = d.cashPolicy;
+        if (d.sharedHousing !== undefined) patch.sharedHousing = d.sharedHousing;
+        if (d.sharedExpenseQuestionThreshold !== undefined) patch.sharedExpenseSuggestionMinor = d.sharedExpenseQuestionThreshold === null ? Number.MAX_SAFE_INTEGER : amountToMinor(d.sharedExpenseQuestionThreshold, base);
+        if (Object.keys(patch).length === 0) throw new SkillError("No policy change given.");
+        engine = updateProfile(engine, patch);
+        result = `Policy updated (${Object.keys(patch).join(", ")}); open months recalculate, approved months keep their snapshots`;
         break;
       }
       case "remove_shared_expense": {

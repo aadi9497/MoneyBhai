@@ -380,12 +380,47 @@ export interface ApprovalVersion {
   note: string | null;
 }
 
+/**
+ * Everything that belongs to one month's working records (not the approved
+ * snapshot): its transactions and every decision attached to them. Captured
+ * when an approved month is reopened, so a cancelled revision can restore it.
+ */
+export interface MonthScopedRecords {
+  transactions: SourceTransaction[];
+  corrections: Record<string, Correction>;
+  suggestions: Record<string, ClassificationSuggestion>;
+  monthlyAdjustments: MonthlyAdjustment[];
+  housingShares: Record<string, number>;
+  fxBaseAmounts: Record<string, { baseAmountMinor: number; note: string }>;
+  duplicates: Record<string, "keep" | "exclude">;
+  confirmedDates: Record<string, true>;
+  notShared: Record<string, true>;
+  coverage: Record<string, "no_activity" | "historical_workbook">;
+  questions: Partial<Record<MonthQuestionId, MonthQuestionAnswer>> | null;
+  sharedExpenses: SharedExpense[];
+  settlements: Settlement[];
+}
+
+/** An editable draft revision of an approved month. The latest approved version stays official until the revision is approved. */
+export interface MonthRevision {
+  startedAt: string;
+  reason: string;
+  /** Approved version this revision started from. */
+  fromVersion: number;
+  base: MonthScopedRecords;
+}
+
 export interface MonthClosure {
   month: MonthKey;
+  /** "reopened" = an approved month with a draft revision in progress; its latest approved version remains official. */
   state: "approved" | "reopened";
   versions: ApprovalVersion[];
   reopenedAt: string | null;
   reopenReason: string | null;
+  /** The draft revision in progress (state "reopened"). Optional for backward compatibility. */
+  revision?: MonthRevision | null;
+  /** Revisions that were cancelled; the approved version was never changed by them. */
+  cancelledRevisions?: { startedAt: string; cancelledAt: string; reason: string; fromVersion: number; cancelReason: string }[];
 }
 
 export interface AuditEvent {

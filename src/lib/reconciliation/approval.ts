@@ -7,7 +7,7 @@
  *      and uploads are never approval.
  * Approval snapshots the ledger through the engine (immutable, versioned).
  */
-import { FinanceError, approveMonth, reopenMonth } from "@/lib/finance/actions";
+import { FinanceError, approveMonth, cancelRevision, reopenMonth } from "@/lib/finance/actions";
 import { isLocked } from "@/lib/finance/reconcile";
 import type { MonthKey } from "@/lib/finance/types";
 import { buildPreview } from "./review";
@@ -52,11 +52,16 @@ export function approveMonthFromPreview(ws: Workspace, month: MonthKey, input: {
     ...ws,
     engine,
     updatedAt: now.toISOString(),
-    months: { ...ws.months, [month]: { ...s, approvals: [...s.approvals, { version, previewVersion: last.version, previewHash: last.hash, userStatement: input.userStatement, approvedAt: now.toISOString() }] } },
+    months: { ...ws.months, [month]: { ...s, revision: null, approvals: [...s.approvals, { version, previewVersion: last.version, previewHash: last.hash, userStatement: input.userStatement, approvedAt: now.toISOString() }] } },
   };
   return recordDecision(next, { month, kind: "approve_month", userStatement: input.userStatement, input: { previewHash: input.previewHash }, result: `${month} approved as version ${version}` }, now);
 }
 
+/**
+ * Start a draft revision of an approved month. The latest approved version
+ * stays official in every output until the revised preview is explicitly
+ * approved; cancelRevisionWithReason() discards the draft.
+ */
 export function reopenMonthWithReason(ws: Workspace, month: MonthKey, reason: string, userStatement: string, now: Date = new Date()): Workspace {
   if (!userStatement.trim()) throw new SkillError("Quote the user's request to revise this approved month.");
   let engine;
@@ -67,6 +72,45 @@ export function reopenMonthWithReason(ws: Workspace, month: MonthKey, reason: st
     throw error;
   }
   const s = session(ws, month);
-  const next: Workspace = { ...ws, engine, months: { ...ws.months, [month]: { ...s, reopenings: [...s.reopenings, { at: now.toISOString(), reason }] } } };
-  return recordDecision(next, { month, kind: "reopen_month", userStatement, input: { reason }, result: `${month} reopened; version ${engine.closures[month].versions.at(-1)!.version} stays in history.` }, now);
+  const fromVersion = engine.closures[month].versions.at(-1)!.version;
+  const { revision: _ignored, ...baseSession } = s;
+  void _ignored;
+  const next: Workspace = {
+    ...ws,
+    engine,
+    months: {
+      ...ws.months,
+      [month]: {
+        ...s,
+        reopenings: [...s.reopenings, { at: now.toISOString(), reason }],
+        revision: { startedAt: now.toISOString(), reason, fromVersion, baseSession: structuredClone(baseSession), documentIds: ws.documents.filter((d) => d.month === month).map((d) => d.id) },
+      },
+    },
+  };
+  return recordDecision(next, { month, kind: "reopen_month", userStatement, input: { reason }, result: `${month}: draft revision started from v${fromVersion}. v${fromVersion} stays official until the revised preview is approved.` }, now);
+}
+
+/** Discard the draft revision. The approved version, the month's records and its session return to how they were at reopening. */
+export function cancelRevisionWithReason(ws: Workspace, month: MonthKey, userStatement: string, now: Date = new Date()): Workspace {
+  if (!userStatement.trim()) throw new SkillError("Quote the user's request to cancel the revision.");
+  const s = session(ws, month);
+  let engine;
+  try {
+    engine = cancelRevision(ws.engine, month, userStatement, now);
+  } catch (error) {
+    if (error instanceof FinanceError) throw new SkillError(error.message);
+    throw error;
+  }
+  const rev = s.revision;
+  const keepDocs = new Set(rev?.documentIds ?? ws.documents.filter((d) => d.month === month).map((d) => d.id));
+  const restoredSession = rev
+    ? { ...rev.baseSession, reopenings: s.reopenings, revision: null, cancelledRevisions: [...(s.cancelledRevisions ?? []), { startedAt: rev.startedAt, cancelledAt: now.toISOString(), reason: rev.reason, cancelReason: userStatement }] }
+    : { ...s, revision: null };
+  const next: Workspace = {
+    ...ws,
+    engine,
+    documents: ws.documents.filter((d) => d.month !== month || keepDocs.has(d.id)),
+    months: { ...ws.months, [month]: restoredSession },
+  };
+  return recordDecision(next, { month, kind: "cancel_revision", userStatement, input: null, result: `${month}: draft revision discarded; v${engine.closures[month].versions.at(-1)!.version} remains official and unchanged.` }, now);
 }

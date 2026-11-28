@@ -35,6 +35,8 @@ export interface OfficialEntry extends LedgerEntry {
 export interface OfficialMonth {
   month: MonthKey;
   version: number;
+  /** A draft revision is in progress; this approved version stays official until the revision is approved. */
+  revisionInProgress: boolean;
   approvedAt: string;
   note: string | null;
   totals: MonthTotals;
@@ -102,6 +104,7 @@ export function buildOfficialModel(ws: Workspace, generatedAt: Date = new Date()
     return {
       month: f.month,
       version: latest.version,
+      revisionInProgress: closure.state === "reopened",
       approvedAt: latest.approvedAt,
       note: latest.note,
       totals: latest.totals,
@@ -226,6 +229,9 @@ export function buildOutputs(ws: Workspace, model: OfficialModel): OutputFiles {
         return {
           month: m.month,
           status: closure.state,
+          officialVersion: m.version,
+          revisionInProgress: closure.revision ? { startedAt: closure.revision.startedAt, reason: closure.revision.reason, fromVersion: closure.revision.fromVersion } : null,
+          cancelledRevisions: closure.cancelledRevisions ?? [],
           versions: closure.versions.map((v) => ({ version: v.version, approvedAt: v.approvedAt, note: v.note, totals: v.totals, entryCount: v.entries.length })),
           approvals: s?.approvals ?? [],
           reopenings: s?.reopenings ?? [],
@@ -252,7 +258,7 @@ export function buildOutputs(ws: Workspace, model: OfficialModel): OutputFiles {
         savingsRate: "Net savings ÷ positive income × 100, rounded to 2 decimals; null when income ≤ 0",
         investments: "Tracked separately from expenditure: contributions positive, withdrawals negative",
       },
-      months: model.months.map((m) => ({ month: m.month, version: m.version, totals: m.totals, investmentContributionsMinor: m.investmentContributionsMinor, investmentWithdrawalsMinor: m.investmentWithdrawalsMinor, categoryTotals: m.categoryTotals })),
+      months: model.months.map((m) => ({ month: m.month, version: m.version, revisionInProgress: m.revisionInProgress, totals: m.totals, investmentContributionsMinor: m.investmentContributionsMinor, investmentWithdrawalsMinor: m.investmentWithdrawalsMinor, categoryTotals: m.categoryTotals })),
       years: model.years,
       lifetime: model.lifetime,
       categoryMatrix: model.matrix,

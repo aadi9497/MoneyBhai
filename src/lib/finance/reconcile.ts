@@ -95,6 +95,8 @@ export interface MonthView {
   approved: ApprovalVersion | null;
   /** Approved snapshot when locked, otherwise the draft. */
   officialTotals: MonthTotals | null;
+  /** The latest approved version, also while a draft revision is in progress — the authoritative record. */
+  authoritative: ApprovalVersion | null;
 }
 
 export const MONTH_QUESTIONS: readonly { id: MonthQuestionId; text: string }[] = [
@@ -197,6 +199,36 @@ function possibleDuplicateOf(txn: SourceTransaction, all: readonly SourceTransac
   return null;
 }
 
+const FEE_POLICY = /^Bank or card fee/;
+
+/**
+ * Fees follow their underlying expense where identifiable: a fee classified by
+ * the fee policy whose description names exactly one purchase on the same
+ * account in the 3 days before it takes that purchase's category
+ * ("FOREIGN TXN FEE HARBOURVIEW HOTEL" → the hotel's category). Otherwise the
+ * fee stays Miscellaneous and the user can link it explicitly.
+ */
+function linkFeesToPurchases(state: ProfileState, classified: Map<string, Classification>) {
+  const day = 86_400_000;
+  const shared = new Map(state.sharedExpenses.filter((x) => x.txnId).map((x) => [x.txnId!, x.categoryId]));
+  for (const fee of state.transactions) {
+    const c = classified.get(fee.id);
+    if (!c || c.source !== "profile_policy" || c.type !== "personal_expense" || !FEE_POLICY.test(c.reason)) continue;
+    const text = fee.description.toUpperCase();
+    const matches = state.transactions.filter((p) => {
+      const pc = classified.get(p.id);
+      if (p.id === fee.id || p.accountId !== fee.accountId || p.amountMinor >= 0 || !pc || FEE_POLICY.test(pc.reason)) return false;
+      const gap = (Date.parse(fee.txnDate) - Date.parse(p.txnDate)) / day;
+      return gap >= 0 && gap <= 3 && p.merchant.length >= 4 && text.includes(p.merchant);
+    });
+    if (matches.length !== 1) continue;
+    const purchase = matches[0];
+    const categoryId = shared.get(purchase.id) ?? classified.get(purchase.id)!.categoryId;
+    if (!categoryId) continue;
+    classified.set(fee.id, { ...c, categoryId, reason: `Fee on “${purchase.description}” (${purchase.txnDate}) — follows that purchase's category.` });
+  }
+}
+
 export function buildTxnViews(state: ProfileState): TxnView[] {
   const ctx = classificationContext(state);
   const base = state.profile.baseCurrency;
@@ -206,6 +238,9 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
     if (closure.state !== "approved") continue;
     for (const entry of closure.versions.at(-1)!.entries) snapshot.set(entry.txnId, entry);
   }
+  const classified = new Map<string, Classification>();
+  for (const txn of state.transactions) if (!snapshot.has(txn.id)) classified.set(txn.id, classifyTransaction(txn, ctx));
+  linkFeesToPurchases(state, classified);
   return state.transactions.map((txn) => {
     const month = monthKey(txn.txnDate);
     const approved = snapshot.get(txn.id);
@@ -231,7 +266,7 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
         locked: true,
       };
     }
-    const classification = classifyTransaction(txn, ctx);
+    const classification = classified.get(txn.id)!;
     const sharedExpense = state.sharedExpenses.find((s) => s.txnId === txn.id) ?? null;
     const effectiveType: TransactionType = sharedExpense ? "shared_expense" : classification.type;
     const fx = state.resolutions.fxBaseAmounts[txn.id];
@@ -438,6 +473,7 @@ export function buildMonthView(state: ProfileState, month: MonthKey, allViews: r
     draftTotals,
     approved,
     officialTotals: locked ? approved!.totals : null,
+    authoritative: approved,
   };
 }
 
@@ -448,8 +484,9 @@ export function profileObligations(state: ProfileState) {
 
 /** Approved master ledger: every entry from the latest approval of every approved month. */
 export function masterLedger(state: ProfileState): LedgerEntry[] {
+  // A month with a draft revision in progress keeps its latest approved version as the official record.
   return Object.values(state.closures)
-    .filter((c) => c.state === "approved")
+    .filter((c) => c.versions.length > 0)
     .flatMap((c) => c.versions.at(-1)!.entries)
     .sort((a, b) => a.date.localeCompare(b.date) || a.txnId.localeCompare(b.txnId));
 }
