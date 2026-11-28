@@ -15,6 +15,17 @@ results: [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md).
 
 **Checkpoint (before live acceptance):** reopening is now a draft revision; the approved version stays official in the ledger, dashboards, analytics and reports until the revision is approved, and a cancelled revision restores the month exactly. Financial rule parity covers housing every month, question ordering, credit-balance refunds, rewards, cash policy, transfers, returned investments, fees, consolidation, rule scopes and a complete preview. Historical workbook months are drafts needing explicit approval. Tests: lint ✅ · typecheck ✅ · unit 168/168 ✅ · build ✅ · Playwright 18/18 ✅. Pending: original workbook format preservation, Excel charts. Ready for the live reconciliation interview.
 
+**Live acceptance test (in progress):** the owner's first live October 2026 reconciliation is under way. It found that user-layout history workbooks with formula rows could not be imported (fixed in `e0e0349`). The owner chose to **defer the historical workbook import** until the October reconciliation is validated; the owner's workbook stays untouched and no historical value is changed or rounded without the owner's approval.
+
+**Pending — historical import phase** (owner-requested, deferred):
+- Handling formula-generated transaction values (amounts computed by formulas in transaction rows).
+- User-approved rounding of historical half-cent amounts (results of split formulas that are not whole cents) — only with the owner's stated amount per row (`confirmedAmounts`).
+- Normalising insignificant Excel floating-point artefacts — only with the owner's confirmation per row; never automatic.
+- Historical account mapping (workbook account labels → profile accounts, including a generic "credit card" label and a travel card whose currency is unconfirmed).
+- Refund classifications for negative historical rows.
+- Potential duplicate income entries (same date and amount labelled in different months).
+- Consolidated historical review and approval (one review of all imported draft months, with an explicit approval naming every month).
+
 
 ## Done
 
