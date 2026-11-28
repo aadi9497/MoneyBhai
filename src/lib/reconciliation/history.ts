@@ -175,9 +175,21 @@ export function restoreMoneyBhaiWorkbook(ws0: Workspace, input: { fileName: stri
   return { ws, restoredMonths: restored, skippedMonths: skipped, createdCategories: created };
 }
 
+/** Provenance for a workbook row: sheet, Excel row, and how its amount was obtained. */
+export function historicalSourceRef(r: { sheet: string; rowRef: number; excelRow?: number; amountFormula?: string | null; amountConfirmation?: { cellValue: string; amount: string; userStatement: string } | null }): string {
+  const parts = [`sheet "${r.sheet}", ${r.excelRow ? `Excel row ${r.excelRow}` : `row ${r.rowRef}`}`];
+  if (r.amountFormula) parts.push(`amount computed by the workbook formula =${r.amountFormula}`);
+  if (r.amountConfirmation) parts.push(`cell value ${r.amountConfirmation.cellValue} confirmed by the user as ${r.amountConfirmation.amount} (“${r.amountConfirmation.userStatement}”)`);
+  return parts.join("; ");
+}
+
 export interface GenericHistoryOutcome {
   ws: Workspace;
   imported: number;
+  /** Rows whose amount a workbook formula computed (kept, with the formula in their provenance). */
+  computedAmounts: { sheet: string; excelRow: number; formula: string }[];
+  /** Rows whose amount the user confirmed because the cell was not a whole number of minor units. */
+  confirmedAmounts: { sheet: string; excelRow: number; cellValue: string; amount: string }[];
   /** Months imported as drafts. Each becomes official only after its preview is shown and explicitly approved. */
   months: { month: MonthKey; openIssues: number }[];
   errors: string[];
@@ -197,13 +209,13 @@ export function importGenericHistory(
   const now = input.now ?? new Date();
   if (!input.userStatement.trim()) throw new SkillError("Quote the user's confirmation of the workbook mapping.");
   const mapped = applyHistoricalMapping(input.sheets, input.mapping, input.labels, { defaultAccountId: input.defaultAccountId, accounts: ws0.engine.accounts });
-  if (mapped.errors.length) throw new SkillError(`${mapped.errors.length} workbook row(s) could not be read with this mapping — nothing was imported:\n${mapped.errors.slice(0, 15).map((e) => `- ${e.sheet} row ${e.rowRef}: ${e.message}`).join("\n")}`);
+  if (mapped.errors.length) throw new SkillError(`${mapped.errors.length} workbook row(s) could not be read with this mapping — nothing was imported:\n${mapped.errors.slice(0, 40).map((e) => `- “${e.sheet}” ${e.excelRow ? `Excel row ${e.excelRow}` : `row ${e.rowRef}`}: ${e.message}`).join("\n")}${mapped.errors.length > 40 ? `\n- … and ${mapped.errors.length - 40} more` : ""}`);
   const badTotals = mapped.totalsChecks.filter((t) => !t.ok);
   if (badTotals.length) throw new SkillError(`The workbook's own totals do not match its rows on ${badTotals.map((t) => `${t.sheet} row ${t.rowRef}`).join(", ")}. Nothing was imported.`);
   const locked = mapped.months.filter((m) => isLocked(ws0.engine, m) || ws0.engine.closures[m]);
   const statementMonths = mapped.months.filter((m) => ws0.months[m] && ws0.months[m].kind !== "historical_workbook" && !locked.includes(m));
   if (statementMonths.length) throw new SkillError(`${statementMonths.join(", ")} already ${statementMonths.length === 1 ? "has" : "have"} a statement-based session in this workspace. Import history only for months not being reconciled from statements.`);
-  const outcome = importHistoricalWorkbook(ws0.engine, { fileName: input.fileName, fileFingerprint: input.fingerprint, rows: mapped.rows.filter((r) => !locked.includes(r.txnDate.slice(0, 7))).map((r) => ({ ...r, extractionMethod: "historical_workbook_mapping", sourceRef: `sheet "${r.sheet}", row ${r.rowRef}` })), now });
+  const outcome = importHistoricalWorkbook(ws0.engine, { fileName: input.fileName, fileFingerprint: input.fingerprint, rows: mapped.rows.filter((r) => !locked.includes(r.txnDate.slice(0, 7))).map((r) => ({ ...r, extractionMethod: "historical_workbook_mapping", sourceRef: historicalSourceRef(r) })), now });
   let engine = outcome.state;
   if (outcome.months.length) engine = confirmHistoricalMonths(engine, outcome.months, now);
   let ws: Workspace = { ...ws0, engine };
@@ -216,6 +228,9 @@ export function importGenericHistory(
   }
   const months = outcome.months.map((month) => ({ month, openIssues: buildMonthView(ws.engine, month).issues.filter((i) => i.blocking).length }));
   ws = { ...ws, historicalWorkbooks: [...ws.historicalWorkbooks, { fileName: input.fileName, fingerprint: input.fingerprint, format: "generic", months: outcome.months, importedAt: at, userStatement: input.userStatement }] };
-  ws = recordDecision(ws, { month: null, kind: "history_import", userStatement: input.userStatement, input: { fileName: input.fileName, mapping: input.mapping, labels: input.labels }, result: `Imported ${outcome.imported} rows as draft months ${outcome.months.join(", ") || "none"}; each needs a preview and explicit approval` }, now);
-  return { ws, imported: outcome.imported, months, errors: locked.length ? [`Rows in months already approved in this workspace (${locked.join(", ")}) were not imported; those records are unchanged.`] : [] };
+  ws = recordDecision(ws, { month: null, kind: "history_import", userStatement: input.userStatement, input: { fileName: input.fileName, mapping: input.mapping, labels: input.labels, confirmedAmounts: input.mapping.confirmedAmounts ?? [] }, result: `Imported ${outcome.imported} rows as draft months ${outcome.months.join(", ") || "none"}; each needs a preview and explicit approval` }, now);
+  const imported = mapped.rows.filter((r) => !locked.includes(r.txnDate.slice(0, 7)));
+  const computedAmounts = imported.filter((r) => r.amountFormula).map((r) => ({ sheet: r.sheet, excelRow: r.excelRow ?? r.rowRef, formula: r.amountFormula! }));
+  const confirmedAmounts = imported.filter((r) => r.amountConfirmation).map((r) => ({ sheet: r.sheet, excelRow: r.excelRow ?? r.rowRef, cellValue: r.amountConfirmation!.cellValue, amount: r.amountConfirmation!.amount }));
+  return { ws, imported: outcome.imported, computedAmounts, confirmedAmounts, months, errors: locked.length ? [`Rows in months already approved in this workspace (${locked.join(", ")}) were not imported; those records are unchanged.`] : [] };
 }

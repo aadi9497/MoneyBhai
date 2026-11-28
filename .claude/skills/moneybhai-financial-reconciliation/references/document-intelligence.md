@@ -28,7 +28,7 @@ amount layout, date-format candidates and sign evidence. Your job:
 - **Unproven sign** (no running balance, direction column or unanimous bank type): ask whether a positive number is money in or out.
 - **Posting dates only**: ask before using them (`--use-posting-dates`).
 - Running balances are reconciled automatically; a failure means rows are missing or a sign is misread — investigate, don't override.
-- Workbook sheets with formulas or “Total/Balance” labels are summaries and never imported.
+- Workbook rows with an aggregating formula (SUM/SUMIF/SUBTOTAL, ranges, links to other sheets) or “Total/Balance” labels are summaries and never imported. Formulas that compute only their own row (serial numbers, running balances, `=400.5+25`) keep the row as a transaction.
 - Statement period: if printed in the file, pass the exact text as `--period-evidence`; otherwise ask the user and pass `--period-statement`. Row dates alone never prove coverage.
 
 ## PDFs and text (receipts, notes)

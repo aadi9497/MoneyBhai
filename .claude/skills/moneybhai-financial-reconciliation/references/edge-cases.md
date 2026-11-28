@@ -39,5 +39,6 @@
 | User wants several rows as one | Only with explicit authorisation: `consolidate` with `confirmConsolidation: true`. |
 | Document arrives after the mandatory questions | The source gate reopens; confirm sources again and re-ask the mandatory questions. |
 | Preceding-month workbook in the user's own layout | `history` to inspect; confirm mapping and labels; imported months are drafts until each preview is approved. |
+| Historical amount not a whole number of cents (`=120.25/2`, float artefacts) | Refused with sheet, Excel row and formula. Ask the user for the exact amount; pass it in `confirmedAmounts` with their words. Never round for them. |
 | Historical workbook unreadable | Explain which rows/columns fail; do not import partially. The original file is untouched. |
 | Records changed after preview | Approval is refused; regenerate and show the new preview. |

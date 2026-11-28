@@ -6,7 +6,7 @@
  * import pipeline as CSV statements. Totals/summary rows (formula cells or
  * "Total" labels) are never imported; they are used only to validate the sum.
  */
-import { parseDecimalAmount } from "@/lib/money";
+import { minorUnitExponent, parseDecimalAmount } from "@/lib/money";
 import { applyMapping, suggestMapping, type DraftRow, type RowError } from "./csv";
 import type { Account, Category, ColumnMapping, TransactionType } from "./types";
 
@@ -15,8 +15,10 @@ export type CellValue = string | number | boolean | Date | null;
 export interface SheetGrid {
   name: string;
   rows: CellValue[][];
-  /** 0-based row indices that contain at least one formula cell (totals). */
+  /** 0-based row indices that contain at least one formula cell. */
   formulaRows: number[];
+  /** Formula text by 0-based row and column (without "="), when the reader captured it. */
+  formulas?: Record<number, Record<number, string>>;
 }
 
 export const MAX_XLSX_BYTES = 10 * 1024 * 1024;
@@ -37,7 +39,38 @@ export function cellText(value: CellValue): string {
 export interface SheetRows {
   name: string;
   rows: string[][];
+  /** Rows holding an aggregating formula (totals, subtotals, links to other sheets) — never imported as transactions. */
   summaryRowIndices: Set<number>;
+  /** Formula text by 0-based row and column, when known. Used to report amounts that a formula computed. */
+  formulaCells?: ReadonlyMap<number, ReadonlyMap<number, string>>;
+}
+
+const AGGREGATE_FUNCTION = /\b(SUM|SUMIFS?|SUMPRODUCT|SUBTOTAL|AGGREGATE|AVERAGE|AVERAGEA|AVERAGEIFS?|COUNTA?|COUNTBLANK|COUNTIFS?|MIN|MINA|MINIFS|MAX|MAXA|MAXIFS|PRODUCT)\s*\(/i;
+const RANGE_REFERENCE = /\$?[A-Z]{1,3}\$?\d+\s*:\s*\$?[A-Z]{1,3}\$?\d+|(?<![A-Z0-9_.])\$?[A-Z]{1,3}\s*:\s*\$?[A-Z]{1,3}(?![A-Z0-9_(])|(?<![A-Z0-9_.$])\$?\d+\s*:\s*\$?\d+(?![\d.])/i;
+const CELL_REFERENCE = /(?<![A-Z0-9_.!$])\$?([A-Z]{1,3})\$?(\d+)(?![\d(A-Z_])/gi;
+
+/** 0-based column index of column letters ("A" → 0, "AA" → 26). */
+function columnIndex(letters: string): number {
+  return letters.toUpperCase().split("").reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0) - 1;
+}
+
+/**
+ * Whether a formula in column `column` aggregates other rows — a total, subtotal
+ * or a link to another sheet — rather than computing a value for its own row.
+ *
+ *   SUM(E14:E40), SUBTOTAL(9,E:E), E14+E15+E16, 'Jan 2026'!E9   → aggregating (summary row)
+ *   A14+1 (a serial number), F2+E3 (a running balance), 120.25/2 → not aggregating
+ *
+ * Unknown formula text is treated as aggregating, so a row is never imported on a guess.
+ */
+export function isAggregatingFormula(formula: string, column: number): boolean {
+  const text = formula.replace(/"[^"]*"/g, "").trim();
+  if (!text) return true;
+  if (text.includes("!")) return true;
+  if (AGGREGATE_FUNCTION.test(text) || RANGE_REFERENCE.test(text)) return true;
+  let sameColumn = 0;
+  for (const m of text.matchAll(CELL_REFERENCE)) if (columnIndex(m[1]) === column) sameColumn++;
+  return sameColumn >= 2;
 }
 
 export function sheetRows(grid: SheetGrid): SheetRows {
@@ -45,7 +78,13 @@ export function sheetRows(grid: SheetGrid): SheetRows {
   const rows = grid.rows.map((r) => Array.from({ length: width }, (_, i) => cellText(r[i] ?? null)));
   // Drop fully empty trailing rows but keep row positions for provenance.
   while (rows.length && rows.at(-1)!.every((c) => c === "")) rows.pop();
-  return { name: grid.name, rows, summaryRowIndices: new Set(grid.formulaRows) };
+  if (!grid.formulas) return { name: grid.name, rows, summaryRowIndices: new Set(grid.formulaRows) };
+  const formulaCells = new Map<number, Map<number, string>>();
+  for (const [r, cols] of Object.entries(grid.formulas)) formulaCells.set(Number(r), new Map(Object.entries(cols).map(([c, f]) => [Number(c), f])));
+  // Formula rows without captured text stay summaries (conservative).
+  const summary = new Set(grid.formulaRows.filter((r) => !formulaCells.has(r)));
+  for (const [r, cols] of formulaCells) if ([...cols].some(([c, f]) => isAggregatingFormula(f, c))) summary.add(r);
+  return { name: grid.name, rows, summaryRowIndices: summary, formulaCells };
 }
 
 /** Sheets that look like transaction tables (a header row with date and amount-like columns). */
@@ -69,6 +108,23 @@ export interface HistoricalMapping {
   shareColumn: number | null;
   /** Amounts are all positive and the Type column decides money in or out. */
   signFromType: boolean;
+  /**
+   * Exact amounts the user confirmed for cells that are not a whole number of
+   * minor units (a formula such as =120.25/2 giving 60.125, or an Excel
+   * floating-point artefact such as 0.30000000000000004). Never rounded for the
+   * user: each confirmation must be within one minor unit of the cell's value.
+   */
+  confirmedAmounts?: ConfirmedAmount[];
+}
+
+export interface ConfirmedAmount {
+  sheet: string;
+  /** Excel row number (1-based, as shown in Excel). */
+  row: number;
+  /** The exact amount to use, as a decimal string in the cell's sign ("60.13", "-0.30"). */
+  amount: string;
+  /** The user's words. */
+  userStatement: string;
 }
 
 export interface LabelMaps {
@@ -177,6 +233,8 @@ const CATEGORY_TYPES: ReadonlySet<TransactionType> = new Set(["personal_expense"
 
 export interface SheetError extends RowError {
   sheet: string;
+  /** Excel row number (1-based), when the error concerns a row. */
+  excelRow?: number;
 }
 
 export interface TotalsCheck {
@@ -190,6 +248,12 @@ export interface TotalsCheck {
 export interface HistoricalRow extends DraftRow {
   sheet: string;
   accountId: string;
+  /** Excel row number (1-based). */
+  excelRow?: number;
+  /** The amount cell's formula, when a formula computed the amount. */
+  amountFormula?: string | null;
+  /** The user's confirmation, when the cell was not a whole number of minor units. */
+  amountConfirmation?: { cellValue: string; amount: string; userStatement: string } | null;
 }
 
 export interface HistoricalResult {
@@ -198,6 +262,24 @@ export interface HistoricalResult {
   summaryRows: number;
   totalsChecks: TotalsCheck[];
   months: string[];
+}
+
+/** A decimal string scaled to an integer at `scale` decimal places, or null when it is not a plain decimal. */
+function scaledDecimal(text: string, scale: number): bigint | null {
+  const m = /^([-+])?(\d+)(?:\.(\d+))?$/.exec(text.trim());
+  if (!m || (m[3] ?? "").length > scale) return null;
+  const value = BigInt(m[2] + (m[3] ?? "").padEnd(scale, "0"));
+  return m[1] === "-" ? -value : value;
+}
+
+const decimals = (text: string) => (/\.(\d+)$/.exec(text.trim())?.[1].length ?? 0);
+
+/** "0.30000000000000004" → "0.30" when the value is an Excel floating-point artefact of a whole number of minor units. Wording only — never used as an amount. */
+function floatArtefactOf(text: string, exponent: number): string | null {
+  const n = Number(text);
+  if (!Number.isFinite(n) || decimals(text) < 10) return null;
+  const scaled = n * 10 ** exponent;
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6 ? (Math.round(scaled) / 10 ** exponent).toFixed(exponent) : null;
 }
 
 export function applyHistoricalMapping(
@@ -213,19 +295,78 @@ export function applyHistoricalMapping(
   const defaultAccount = ctx.accounts.find((a) => a.id === ctx.defaultAccountId);
   if (!defaultAccount) throw new Error("Choose the default account for workbook rows.");
   const currency = defaultAccount.currency;
+  const exponent = minorUnitExponent(currency);
   const base = mapping.base;
-  const cellAt = (sheet: SheetRows, rowRef: number, col: number | null) => (col === null ? "" : (sheet.rows[base.headerRow + rowRef]?.[col] ?? "").trim());
+  const amountColumns = (base.amountMode === "debit_credit" ? [base.debitColumn, base.creditColumn] : [base.amountColumn]).filter((c): c is number => c !== null && c !== undefined);
+  const confirmations = mapping.confirmedAmounts ?? [];
+  const usedConfirmations = new Set<ConfirmedAmount>();
 
-  for (const sheet of sheets) {
+  for (const source of sheets) {
+    const excelRowOf = (rowRef: number) => base.headerRow + rowRef + 1;
+    // Apply the user's confirmed amounts to a copy of the rows; the workbook itself is never changed.
+    const rows = source.rows.map((r) => [...r]);
+    const confirmedAt = new Map<number, NonNullable<HistoricalRow["amountConfirmation"]>>();
+    for (const c of confirmations.filter((x) => x.sheet === source.name)) {
+      usedConfirmations.add(c);
+      const fail = (message: string) => errors.push({ sheet: source.name, rowRef: c.row - base.headerRow - 1, excelRow: c.row, message });
+      const index = c.row - 1;
+      const col = amountColumns.find((k) => (rows[index]?.[k] ?? "").trim());
+      if (index <= base.headerRow || index >= rows.length || col === undefined) {
+        fail(`Confirmed amount ${c.amount}: Excel row ${c.row} has no amount to confirm.`);
+        continue;
+      }
+      if (!c.userStatement.trim()) {
+        fail("A confirmed amount needs the user's words.");
+        continue;
+      }
+      const cellValue = rows[index][col].trim();
+      if (parseDecimalAmount(cellValue, currency, { decimalSeparator: base.decimalSeparator }).ok) {
+        fail(`The amount ${cellValue} is already exact; there is nothing to confirm (change it in review instead).`);
+        continue;
+      }
+      const scale = Math.max(decimals(cellValue), decimals(c.amount), exponent);
+      const original = scaledDecimal(cellValue, scale);
+      const confirmed = decimals(c.amount) <= exponent ? scaledDecimal(c.amount, scale) : null;
+      if (original === null || confirmed === null) {
+        fail(`Confirmed amount "${c.amount}" must be a plain decimal with at most ${exponent} decimal places (cell value ${cellValue}).`);
+        continue;
+      }
+      const diff = original > confirmed ? original - confirmed : confirmed - original;
+      if (diff >= 10n ** BigInt(scale - exponent)) {
+        fail(`Confirmed amount ${c.amount} differs from the cell value ${cellValue} by one ${currency} minor unit or more. A confirmation only settles precision; correct other amounts in review.`);
+        continue;
+      }
+      rows[index][col] = c.amount.trim();
+      confirmedAt.set(index, { cellValue, amount: c.amount.trim(), userStatement: c.userStatement });
+    }
+    const sheet: SheetRows = { ...source, rows };
+    const amountFormulaAt = (index: number) => {
+      const cols = source.formulaCells?.get(index);
+      const col = cols && amountColumns.find((k) => cols.has(k));
+      return col === undefined || !cols ? null : cols.get(col)!;
+    };
+    const cellAt = (rowRef: number, col: number | null) => (col === null ? "" : (sheet.rows[base.headerRow + rowRef]?.[col] ?? "").trim());
+
     const mapped = applyMapping(sheet.rows, mapping.signFromType ? { ...base, amountMode: "signed", positiveMeans: "money_in" } : base, currency, { summaryRowIndices: sheet.summaryRowIndices });
     summaryRows += mapped.summaryRows.length;
-    errors.push(...mapped.errors.map((e) => ({ ...e, sheet: sheet.name })));
+    for (const e of mapped.errors) {
+      const index = base.headerRow + e.rowRef;
+      const formula = amountFormulaAt(index);
+      let message = e.message;
+      if (/decimal places/.test(message)) {
+        const cellValue = amountColumns.map((k) => (sheet.rows[index]?.[k] ?? "").trim()).find(Boolean) ?? "";
+        const artefact = floatArtefactOf(cellValue, exponent);
+        message = `Amount ${cellValue}${formula ? ` is the result of the formula =${formula} and` : ""} is not a whole number of ${currency} minor units${artefact ? ` (it looks like an Excel floating-point artefact of ${artefact})` : ""}. MoneyBhai never rounds: ask the user for the exact amount and pass it in the mapping's confirmedAmounts (sheet "${sheet.name}", row ${excelRowOf(e.rowRef)}).`;
+      }
+      errors.push({ ...e, message, sheet: sheet.name, excelRow: excelRowOf(e.rowRef) });
+    }
 
     for (const draft of mapped.rows) {
-      const fail = (message: string) => errors.push({ rowRef: draft.rowRef, message, sheet: sheet.name });
-      const typeLabel = cellAt(sheet, draft.rowRef, mapping.typeColumn);
-      const categoryLabel = cellAt(sheet, draft.rowRef, mapping.categoryColumn);
-      const accountLabel = cellAt(sheet, draft.rowRef, mapping.accountColumn);
+      const excelRow = excelRowOf(draft.rowRef);
+      const fail = (message: string) => errors.push({ rowRef: draft.rowRef, excelRow, message, sheet: sheet.name });
+      const typeLabel = cellAt(draft.rowRef, mapping.typeColumn);
+      const categoryLabel = cellAt(draft.rowRef, mapping.categoryColumn);
+      const accountLabel = cellAt(draft.rowRef, mapping.accountColumn);
       const type = typeLabel ? (maps.types[typeLabel] ?? "") : "";
       const accountId = (accountLabel && maps.accounts[accountLabel]) || ctx.defaultAccountId;
       const account = ctx.accounts.find((a) => a.id === accountId);
@@ -247,7 +388,7 @@ export function applyHistoricalMapping(
       else if (!mapping.typeColumn && categoryId && amountMinor < 0) hint = { type: "personal_expense", categoryId, label: categoryLabel };
 
       let personalShareMinor: number | null = null;
-      const shareText = cellAt(sheet, draft.rowRef, mapping.shareColumn);
+      const shareText = cellAt(draft.rowRef, mapping.shareColumn);
       if (shareText) {
         const parsed = parseDecimalAmount(shareText, currency, { decimalSeparator: base.decimalSeparator });
         if (!parsed.ok) {
@@ -261,31 +402,42 @@ export function applyHistoricalMapping(
         }
         if (hint?.categoryId === "rent") personalShareMinor = share;
       }
-      out.push({ ...draft, amountMinor, hint, personalShareMinor, sheet: sheet.name, accountId });
+      const index = base.headerRow + draft.rowRef;
+      out.push({ ...draft, amountMinor, hint, personalShareMinor, sheet: sheet.name, accountId, excelRow, amountFormula: amountFormulaAt(index), amountConfirmation: confirmedAt.get(index) ?? null });
     }
 
     // Validate stated totals against the rows (raw amount column, as written in the sheet).
+    // Each user-confirmed amount may differ from its cell by less than one minor unit.
     if (base.amountMode === "signed" && base.amountColumn !== null) {
       const data = sheet.rows.slice(base.headerRow + 1);
       const valid = new Set(mapped.rows.map((r) => r.rowRef));
       const summary = new Set(mapped.summaryRows);
       let segment = 0;
       let total = 0;
+      let segmentConfirmed = 0;
+      let totalConfirmed = 0;
       data.forEach((cells, i) => {
         const rowRef = i + 1;
         const parsed = parseDecimalAmount(cells[base.amountColumn!] ?? "", currency, { decimalSeparator: base.decimalSeparator });
         if (!parsed.ok) return;
         if (summary.has(rowRef)) {
-          const ok = parsed.amountMinor === segment || parsed.amountMinor === total;
-          totalsChecks.push({ sheet: sheet.name, rowRef, statedMinor: parsed.amountMinor, computedMinor: parsed.amountMinor === total ? total : segment, ok });
+          const near = (sum: number, slack: number) => Math.abs(parsed.amountMinor - sum) <= slack;
+          const ok = near(segment, segmentConfirmed) || near(total, totalConfirmed);
+          totalsChecks.push({ sheet: sheet.name, rowRef, statedMinor: parsed.amountMinor, computedMinor: near(total, totalConfirmed) ? total : segment, ok });
           segment = 0;
+          segmentConfirmed = 0;
         } else if (valid.has(rowRef)) {
           segment += parsed.amountMinor;
           total += parsed.amountMinor;
+          if (confirmedAt.has(base.headerRow + rowRef)) {
+            segmentConfirmed++;
+            totalConfirmed++;
+          }
         }
       });
     }
   }
+  for (const c of confirmations) if (!usedConfirmations.has(c)) errors.push({ sheet: c.sheet, rowRef: 0, excelRow: c.row, message: `Confirmed amount for sheet "${c.sheet}" row ${c.row} does not match a sheet being imported.` });
   const months = [...new Set(out.map((r) => r.txnDate.slice(0, 7)))].sort();
   return { rows: out, errors, summaryRows, totalsChecks, months };
 }

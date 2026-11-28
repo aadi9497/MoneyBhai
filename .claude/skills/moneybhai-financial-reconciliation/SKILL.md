@@ -71,9 +71,11 @@ let them add, rename, redefine, merge, archive or nest categories. Write
 If they have a historical (e.g. preceding-month) workbook: `history --file X.xlsx`
 inspects it — which sheets are transaction tables, their headers, a suggested
 column mapping and label maps (types, categories, accounts, personal-share
-column). Review **every** role and label with the user (`--sheet`/`--sheets` to
+column), and transaction rows whose amount is a formula. Review **every** role and label with the user (`--sheet`/`--sheets` to
 choose sheets), then import with `--mapping --labels --default-account
---statement`. Imported months are **drafts**: run `preview --month M`, show it,
+--statement`. Amounts that are not a whole number of minor units are refused
+with their Excel row: ask the user for each exact amount and add it to the
+mapping's `confirmedAmounts` (never round for them). Imported months are **drafts**: run `preview --month M`, show it,
 and `approve` only on the user's explicit approval. A workbook produced by this
 skill is instead restored exactly (its months were approved before). The
 original file is never modified, and its own layout is not reproduced

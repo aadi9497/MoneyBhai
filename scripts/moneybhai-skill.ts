@@ -425,6 +425,12 @@ const commands: Record<string, () => Promise<void> | void> = {
       console.log(`${doc.name}: generic workbook.`);
       for (const sh of all) console.log(`  “${sh.name}”: ${sh.rows.length} rows · ${looksTabular(sh.rows) ? "transaction table" : "not a transaction table (summary or notes — not imported)"} · headers: ${(sh.rows[detectHeaderRow(sh.rows)] ?? []).filter(Boolean).join(" | ")}`);
       console.log(`Sheets that would be imported: ${sheets.map((x) => `“${x.name}”`).join(", ")} (choose others with --sheets "A,B").`);
+      const amountCols = [mapping.base.amountColumn, mapping.base.debitColumn, mapping.base.creditColumn].filter((c): c is number => c !== null);
+      const computed = sheets.flatMap((sh) => [...(sh.formulaCells ?? new Map<number, ReadonlyMap<number, string>>())].filter(([r, cols]) => r > mapping.base.headerRow && !sh.summaryRowIndices.has(r) && amountCols.some((c) => cols.has(c))).map(([r, cols]) => {
+        const c = amountCols.find((k) => cols.has(k))!;
+        return `“${sh.name}” Excel row ${r + 1}: =${cols.get(c)} → ${sh.rows[r]?.[c] ?? ""}`;
+      }));
+      if (computed.length) console.log(`Transaction rows whose amount is a formula (${computed.length}) — imported with the formula in their provenance; a result that is not a whole number of minor units needs the user's exact amount (confirmedAmounts):\n  ${computed.slice(0, 40).join("\n  ")}${computed.length > 40 ? `\n  … and ${computed.length - 40} more` : ""}`);
       console.log(`Suggested mapping and label maps written to ${dir}. Review EVERY column role and label (types, categories, accounts, personal-share column) with the user, then re-run with --mapping, --labels, --default-account and --statement.\nImported months become drafts: each needs a preview and the user's explicit approval. The original workbook is never edited (its own layout is not reproduced — pending).`);
       return;
     }
@@ -432,6 +438,8 @@ const commands: Record<string, () => Promise<void> | void> = {
     ws = out.ws;
     save(ws);
     console.log(`✔ Imported ${out.imported} rows from ${sheets.map((x) => `“${x.name}”`).join(", ")} as draft months: ${out.months.map((d) => `${d.month} (${d.openIssues} open items)`).join(", ") || "none"}.\nNothing is official yet: run preview for each month, show it, and approve only on the user's explicit approval.${out.errors.map((e) => `\n  ${e}`).join("")}`);
+    if (out.computedAmounts.length) console.log(`ℹ ${out.computedAmounts.length} amount(s) were computed by workbook formulas (kept; the formula is in each row's provenance):${out.computedAmounts.map((c) => `\n  “${c.sheet}” Excel row ${c.excelRow}: =${c.formula}`).join("")}`);
+    if (out.confirmedAmounts.length) console.log(`ℹ ${out.confirmedAmounts.length} amount(s) used as confirmed by the user:${out.confirmedAmounts.map((c) => `\n  “${c.sheet}” Excel row ${c.excelRow}: cell ${c.cellValue} → ${c.amount}`).join("")}`);
   },
 };
 
