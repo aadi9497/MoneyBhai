@@ -16,12 +16,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
-    "fixtures:generate": "node scripts/generate-demo-fixtures.ts",
+    "fixtures:generate": "node scripts/generate-demo-fixtures.ts && node scripts/generate-history-workbook.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "exceljs": "^4.4.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.83.0",
     "next": "16.4.6",
     "papaparse": "^5.7.1",

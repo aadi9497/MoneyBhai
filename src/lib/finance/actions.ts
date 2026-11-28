@@ -10,7 +10,7 @@ import { isCurrencyCode } from "@/lib/money";
 import type { DraftRow } from "./csv";
 import { fnv1a64, newId } from "./ids";
 import { normaliseMerchant } from "./normalise";
-import { buildMonthView, buildTxnViews, isLocked, ledgerEntry } from "./reconcile";
+import { buildMonthView, buildTxnViews, isLocked, ledgerEntry, MONTH_QUESTIONS } from "./reconcile";
 import { computeSplit, obligations, YOU, type SplitInput } from "./shared";
 import type {
   Account,
@@ -73,6 +73,8 @@ export interface ImportInput {
   rows: DraftRow[];
   balanceCheck: ImportBatch["balanceCheck"];
   mapping?: ColumnMapping;
+  /** Defaults to "csv". */
+  origin?: "csv" | "xlsx";
   now?: Date;
 }
 
@@ -104,6 +106,7 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
   let skippedDuplicate = 0;
   let skippedLockedMonth = 0;
   const lockedMonths = new Set<MonthKey>();
+  const housingShares: Record<string, number> = {};
 
   for (const row of input.rows) {
     const baseKey = transactionId(input.accountId, row, 0);
@@ -125,7 +128,7 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
       id,
       accountId: input.accountId,
       batchId,
-      origin: "csv",
+      origin: input.origin ?? "csv",
       fileFingerprint: input.fileFingerprint,
       fileName: input.fileName,
       rowRef: row.rowRef,
@@ -139,7 +142,9 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
       reference: row.reference,
       importedAt,
       note: null,
+      ...(row.hint ? { hint: row.hint } : {}),
     });
+    if (row.personalShareMinor != null) housingShares[id] = row.personalShareMinor;
   }
 
   const dates = input.rows.map((r) => r.txnDate).sort();
@@ -163,9 +168,59 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
     transactions: [...state.transactions, ...added],
     batches: [...state.batches, batch],
     mappings: input.mapping ? { ...state.mappings, [input.accountId]: input.mapping } : state.mappings,
+    resolutions: Object.keys(housingShares).length ? { ...state.resolutions, housingShares: { ...state.resolutions.housingShares, ...housingShares } } : state.resolutions,
   };
   next = audit(next, "import", `${input.fileName}: ${added.length} imported, ${skippedDuplicate} duplicates skipped, ${skippedLockedMonth} in closed months skipped.`, input.now);
   return { state: next, batch, alreadyImported: false, imported: added.length, skippedDuplicate, skippedLockedMonth, lockedMonths: [...lockedMonths] };
+}
+
+export interface WorkbookImportOutcome {
+  state: ProfileState;
+  imported: number;
+  skippedDuplicate: number;
+  skippedLockedMonth: number;
+  lockedMonths: MonthKey[];
+  alreadyImportedSheets: string[];
+  months: MonthKey[];
+}
+
+/**
+ * Import the rows of a historical workbook. Each sheet × account becomes an
+ * import batch with its own provenance (file fingerprint + sheet + row), and
+ * goes through the same duplicate and closed-month protection as statements.
+ */
+export function importHistoricalWorkbook(
+  state: ProfileState,
+  input: { fileName: string; fileFingerprint: string; rows: readonly (DraftRow & { sheet: string; accountId: string })[]; now?: Date },
+): WorkbookImportOutcome {
+  if (input.rows.length === 0) throw new FinanceError("No valid rows to import.");
+  const groups = new Map<string, { sheet: string; accountId: string; rows: DraftRow[] }>();
+  for (const row of input.rows) {
+    const key = `${row.sheet}\u0000${row.accountId}`;
+    if (!groups.has(key)) groups.set(key, { sheet: row.sheet, accountId: row.accountId, rows: [] });
+    groups.get(key)!.rows.push(row);
+  }
+  let next = state;
+  const result: Omit<WorkbookImportOutcome, "state" | "months"> = { imported: 0, skippedDuplicate: 0, skippedLockedMonth: 0, lockedMonths: [], alreadyImportedSheets: [] };
+  for (const group of groups.values()) {
+    const outcome = importStatement(next, {
+      accountId: group.accountId,
+      fileName: `${input.fileName} › ${group.sheet}`,
+      fileFingerprint: `${input.fileFingerprint}#${group.sheet}`,
+      rows: group.rows,
+      balanceCheck: "not_available",
+      origin: "xlsx",
+      now: input.now,
+    });
+    next = outcome.state;
+    result.imported += outcome.imported;
+    result.skippedDuplicate += outcome.skippedDuplicate;
+    result.skippedLockedMonth += outcome.skippedLockedMonth;
+    result.lockedMonths = [...new Set([...result.lockedMonths, ...outcome.lockedMonths])].sort();
+    if (outcome.alreadyImported && !result.alreadyImportedSheets.includes(group.sheet)) result.alreadyImportedSheets.push(group.sheet);
+  }
+  const months = [...new Set(input.rows.map((r) => monthKey(r.txnDate)))].filter((m) => !isLocked(state, m)).sort();
+  return { state: next, ...result, months };
 }
 
 export interface ManualTransactionInput {
@@ -536,6 +591,26 @@ export function approveMonth(state: ProfileState, month: MonthKey, note: string 
     reopenReason: null,
   };
   return audit({ ...state, closures: { ...state.closures, [month]: closure } }, "month_approved", `${month} v${version}`, now);
+}
+
+/**
+ * Explicit user confirmation after a historical workbook import: the workbook is
+ * the complete record for these months (statement coverage) and the month-end
+ * checks were already settled when the workbook was kept. Never applied automatically.
+ */
+export function confirmHistoricalMonths(state: ProfileState, months: readonly MonthKey[], now?: Date): ProfileState {
+  if (months.length === 0) throw new FinanceError("Choose at least one month.");
+  const coverage = { ...state.resolutions.coverage };
+  const questions = { ...state.resolutions.questions };
+  const note = "Confirmed by you during historical workbook import.";
+  for (const month of months) {
+    assertMonthOpen(state, month);
+    for (const account of state.accounts) {
+      if (!account.archived && account.requiresStatements && !coverage[`${month}|${account.id}`]) coverage[`${month}|${account.id}`] = "historical_workbook";
+    }
+    questions[month] = { ...Object.fromEntries(MONTH_QUESTIONS.map((q) => [q.id, { answer: "no" as const, note }])), ...questions[month] };
+  }
+  return audit(withResolutions(state, { coverage, questions }), "historical_months_confirmed", months.join(", "), now);
 }
 
 export function reopenMonth(state: ProfileState, month: MonthKey, reason: string, now?: Date): ProfileState {

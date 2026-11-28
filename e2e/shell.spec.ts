@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const ROUTES = ["/", "/transactions", "/import", "/review", "/review/approve", "/money-owed", "/settings", "/insights", "/reports", "/bills", "/ask", "/more"];
+const ROUTES = ["/", "/transactions", "/import", "/review", "/review/approve", "/money-owed", "/settings", "/insights", "/master-data", "/reports", "/bills", "/ask", "/more"];
 
 test("every screen loads without console errors or horizontal scrolling", async ({ page }) => {
   const errors: string[] = [];
@@ -23,7 +23,7 @@ test("unknown routes return a real 404", async ({ page }) => {
 });
 
 test("demo warning is always visible and later-phase screens are honest placeholders", async ({ page }) => {
-  await page.goto("/insights");
+  await page.goto("/bills");
   await expect(page.getByRole("note", { name: "Demonstration mode" })).toContainText("synthetic data only");
   await expect(page.getByText("Not available yet")).toBeVisible();
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
@@ -41,10 +41,11 @@ test("navigation works on this viewport", async ({ page, isMobile }) => {
       "Transactions",
       "Import Statements",
       "Review Centre",
-      /Insights/,
+      "Dashboards",
+      "Master Data",
       "Money Owed",
       /Bills/,
-      /Reports/,
+      "Reports",
       "Settings",
     ]);
   }

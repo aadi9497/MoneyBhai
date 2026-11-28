@@ -118,7 +118,7 @@ export interface SourceTransaction {
   accountId: string;
   /** null for manual entries */
   batchId: string | null;
-  origin: "csv" | "manual";
+  origin: "csv" | "xlsx" | "manual";
   /** File fingerprint + 1-based data row, or null for manual entries. */
   fileFingerprint: string | null;
   fileName: string | null;
@@ -134,6 +134,15 @@ export interface SourceTransaction {
   reference: string | null;
   importedAt: string;
   note: string | null;
+  /** Classification recorded in the user's own historical workbook (type and category columns). */
+  hint?: ClassificationHint | null;
+}
+
+export interface ClassificationHint {
+  type: TransactionType;
+  categoryId: string | null;
+  /** The workbook's original labels, e.g. "Expense / Groceries". */
+  label: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +172,7 @@ export type TransactionType =
 export type DecisionSource =
   | "correction"
   | "monthly_adjustment"
+  | "workbook"
   | "user_rule"
   | "profile_policy"
   | "merchant_rule"
@@ -274,7 +284,7 @@ export interface Resolutions {
   confirmedDates: Record<string, true>;
   notShared: Record<string, true>;
   /** key `${month}|${accountId}` */
-  coverage: Record<string, "no_activity">;
+  coverage: Record<string, "no_activity" | "historical_workbook">;
   questions: Record<MonthKey, Partial<Record<MonthQuestionId, MonthQuestionAnswer>>>;
 }
 
