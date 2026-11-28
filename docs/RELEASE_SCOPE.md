@@ -43,3 +43,10 @@ Ask Bhai assistant · external AI APIs · PWA and push notifications.
 | 2 | Dashboards, historical analysis, master ledger, Excel import/export, PDF reports | ✅ Done |
 | 3 | Onboarding, local profiles, bill checklist, backup and restore, Money Owed improvements | ⬜ |
 | 4 | UI refinement, regression tests, desktop and mobile verification, Vercel deployment, demo preparation | ⬜ |
+
+**Backend-first restructuring (owner instruction, 2026-11-28).** Before Phases 3–4, the
+reconciliation workflow is built backend-first as a Claude Code skill
+(`moneybhai-financial-reconciliation`, see [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md)).
+Backend-first Phase 1 (the skill) is done and awaits the owner's manual validation; later
+backend-first phases will be agreed with the owner. It uses no external API: Claude Code's
+own reasoning interprets documents during testing, and every figure is computed by the engine.

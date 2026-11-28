@@ -74,7 +74,7 @@ export interface ImportInput {
   balanceCheck: ImportBatch["balanceCheck"];
   mapping?: ColumnMapping;
   /** Defaults to "csv". */
-  origin?: "csv" | "xlsx";
+  origin?: "csv" | "xlsx" | "pdf" | "text";
   now?: Date;
 }
 
@@ -147,6 +147,8 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
       ...(row.bankType ? { bankType: row.bankType } : {}),
       ...(row.bankCategory ? { bankCategory: row.bankCategory } : {}),
       ...(row.memo ? { memo: row.memo } : {}),
+      ...(row.sourceRef ? { sourceRef: row.sourceRef } : {}),
+      ...(row.extractionMethod ? { extractionMethod: row.extractionMethod } : {}),
     });
     if (row.personalShareMinor != null) housingShares[id] = row.personalShareMinor;
   }

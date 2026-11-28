@@ -1,0 +1,536 @@
+/**
+ * Gates, questions and the complete itemised preview.
+ *
+ *  - Source collection gate: every account is complete / no_activity /
+ *    not_required, and the user confirmed nothing else is outstanding.
+ *  - Clarification gate: the six mandatory questions are answered, every
+ *    interpreter question is answered, and every generated
+ *    (transaction-specific) question is resolved by a user decision.
+ *  - Preview: every figure comes from the engine (src/lib/finance); this
+ *    module only arranges and validates it. Its hash binds an approval to
+ *    exactly what the user saw.
+ */
+import { answerMonthQuestion } from "@/lib/finance/actions";
+import { totalsFromEntries } from "@/lib/finance/analytics";
+import { fnv1a64 } from "@/lib/finance/ids";
+import { buildMonthView, buildTxnViews, ledgerEntry, type ReviewIssue, type TxnView } from "@/lib/finance/reconcile";
+import type { MonthKey, MonthQuestionId, TransactionType } from "@/lib/finance/types";
+import { TYPE_LABELS } from "@/lib/format";
+import { toDecimalString, money } from "@/lib/money";
+import type { ClarificationsInput } from "./schemas";
+import type { ClarificationItem, InventoryItem, Workspace } from "./types";
+import { SkillError, amountToMinor, recordDecision, reportingCategory, session } from "./workspace";
+
+const dec = (minor: number, currency: string) => toDecimalString(money(minor, currency));
+
+// ---------------------------------------------------------------------------
+// Clarifications
+// ---------------------------------------------------------------------------
+
+const ENGINE_QUESTION: Partial<Record<string, MonthQuestionId>> = {
+  "mandatory:shared": "shared",
+  "mandatory:reimbursements": "clarify",
+  "mandatory:other": "other",
+};
+
+export function recordClarifications(ws0: Workspace, month: MonthKey, input: ClarificationsInput, now: Date = new Date()): Workspace {
+  let ws = ws0;
+  const s = session(ws, month);
+  let items: ClarificationItem[] = [...s.clarifications];
+  for (const q of input.add) {
+    const id = `interpreter:${q.id}`;
+    if (items.some((i) => i.id === id)) throw new SkillError(`Question ${id} already exists.`);
+    items.push({ id, kind: "interpreter", question: q.question, txnIds: q.txnIds, answer: null, answeredAt: null });
+  }
+  for (const a of input.answers) {
+    const item = items.find((i) => i.id === a.id);
+    if (!item) throw new SkillError(`Unknown question "${a.id}". Open questions: ${items.filter((i) => !i.answer).map((i) => i.id).join(", ")}`);
+    let finalPersonalHousingMinor: number | null | undefined = item.finalPersonalHousingMinor;
+    if (a.id === "mandatory:housing") {
+      if (a.finalPersonalHousing === null) throw new SkillError('The housing answer needs finalPersonalHousing: the confirmed personal housing total for the month ("0.00" if none).');
+      finalPersonalHousingMinor = amountToMinor(a.finalPersonalHousing, ws.engine.profile.baseCurrency);
+    }
+    items = items.map((i) => (i.id === a.id ? { ...i, answer: a.answer, answeredAt: now.toISOString(), ...(finalPersonalHousingMinor !== undefined ? { finalPersonalHousingMinor } : {}) } : i));
+    ws = recordDecision(ws, { month, kind: "clarification", userStatement: a.answer, input: a, result: `Answered ${a.id}` }, now);
+  }
+  ws = { ...ws, months: { ...ws.months, [month]: { ...session(ws, month), clarifications: items } } };
+
+  // Mirror the mandatory answers into the engine's month-end checks.
+  const answered = (id: string) => items.find((i) => i.id === id)?.answer ?? null;
+  const label = (text: string) => (/^\s*(no|none|nothing|nope|n\/a)\b/i.test(text) ? ("no" as const) : ("yes_handled" as const));
+  let engine = ws.engine;
+  for (const [id, q] of Object.entries(ENGINE_QUESTION)) {
+    const text = answered(id);
+    if (text && !engine.resolutions.questions[month]?.[q!]) engine = answerMonthQuestion(engine, month, q!, { answer: label(text), note: text });
+  }
+  const sources = answered("mandatory:additional_sources");
+  const manual = answered("mandatory:manual_items");
+  if (sources && manual && !engine.resolutions.questions[month]?.missing) {
+    engine = answerMonthQuestion(engine, month, "missing", { answer: label(sources) === "no" && label(manual) === "no" ? "no" : "yes_handled", note: `${sources} / ${manual}` });
+  }
+  return { ...ws, engine };
+}
+
+// ---------------------------------------------------------------------------
+// Generated (transaction-specific) questions
+// ---------------------------------------------------------------------------
+
+export interface GeneratedQuestion {
+  id: string;
+  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate";
+  txnIds: string[];
+  question: string;
+  /** Decision kind(s) that resolve it. */
+  resolveWith: string;
+}
+
+const USER_SOURCES = new Set(["correction", "monthly_adjustment", "user_rule", "workbook"]);
+
+function describe(v: TxnView, currency: string) {
+  const amt = v.txn.amountMinor;
+  return `“${v.txn.description}” on ${v.txn.txnDate} (${amt < 0 ? "−" : "+"}${dec(Math.abs(amt), v.txn.currency)} ${v.txn.currency}${v.txn.currency !== currency ? ", foreign currency" : ""})`;
+}
+
+export function generatedQuestions(ws: Workspace, month: MonthKey, views: readonly TxnView[] = buildTxnViews(ws.engine)): GeneratedQuestion[] {
+  const engine = ws.engine;
+  const currency = engine.profile.baseCurrency;
+  const mv = buildMonthView(engine, month, views);
+  const byId = new Map(mv.transactions.map((v) => [v.txn.id, v]));
+  const catName = (id: string | null) => (id ? (engine.categories.find((c) => c.id === id)?.name ?? id) : "no category");
+  const out: GeneratedQuestion[] = [];
+  for (const issue of mv.issues) {
+    if (issue.kind === "question") continue; // the mandatory questions cover these
+    const v = issue.txnId ? byId.get(issue.txnId) : undefined;
+    const what = v ? describe(v, currency) : "";
+    const text: Record<string, [string, string]> = {
+      classify: [`What is ${what}? ${issue.reason}`, "classify / exclude / shared_expense / reimbursement"],
+      category: [`Which category does ${what} belong to?`, "classify"],
+      shared_details: [`${what} is marked shared: who shared it, and what is your exact personal share or the agreed split?`, "shared_expense"],
+      shared_suggestion: [`Was ${what} shared with anyone? If yes, with whom and what is your share?`, "shared_expense / not_shared"],
+      housing_share: [`${what} is a housing bill and you share your home: what is your final personal share of it this month?`, "housing_share"],
+      fx_rate: [`${what} is in ${v?.txn.currency}. What amount in ${currency} was actually charged? (No exchange rate is ever assumed.)`, "fx_amount"],
+      duplicate: [`${what} matches another transaction (same account, merchant and amount within 3 days). Are they the same payment or two separate ones?`, "duplicate"],
+      date: [`${what} only has a posting date. Is ${v?.txn.txnDate} the right transaction date for monthly reporting?`, "confirm_date"],
+      coverage: [`${issue.title}: ${issue.reason}`, "source --action no_activity (or extract the statement)"],
+    };
+    const [question, resolveWith] = text[issue.kind] ?? [issue.title, "classify"];
+    out.push({ id: issue.id, kind: issue.kind, txnIds: issue.txnId ? [issue.txnId] : [], question, resolveWith });
+  }
+
+  const suggestions = engine.suggestions ?? {};
+  for (const v of mv.transactions) {
+    const s = suggestions[v.txn.id];
+    if (!s || USER_SOURCES.has(v.classification.source) || v.effectiveType === "pending") continue;
+    if (v.classification.source !== "ai_suggestion" && (s.type !== v.classification.type || (s.categoryId ?? null) !== (v.classification.categoryId ?? null))) {
+      out.push({
+        id: `conflict:${v.txn.id}`,
+        kind: "interpretation_conflict",
+        txnIds: [v.txn.id],
+        question: `${describe(v, currency)}: the deterministic rule says ${TYPE_LABELS[v.classification.type]} / ${catName(v.classification.categoryId)} (${v.classification.reason.replace(/\.$/, "")}), but my reading says ${TYPE_LABELS[s.type]} / ${catName(s.categoryId)} (${s.reason.replace(/\.$/, "")}). Which is right?`,
+        resolveWith: "classify",
+      });
+    } else if (v.classification.source === "ai_suggestion" && s.confidence === "low") {
+      out.push({ id: `low:${v.txn.id}`, kind: "low_confidence", txnIds: [v.txn.id], question: `I am not confident about ${describe(v, currency)}: I read it as ${TYPE_LABELS[s.type]} / ${catName(s.categoryId)} because ${s.reason.replace(/\.$/, "")}. Is that right?`, resolveWith: "classify" });
+    }
+  }
+
+  // The same payment can appear in two overlapping documents with different wording (e.g. a CSV and a PDF).
+  const day = 86_400_000;
+  const imported = mv.transactions.filter((v) => v.txn.batchId && !v.excludedAsDuplicate);
+  for (let i = 0; i < imported.length; i++) {
+    for (let j = i + 1; j < imported.length; j++) {
+      const a = imported[i].txn;
+      const b = imported[j].txn;
+      if (a.accountId !== b.accountId || a.batchId === b.batchId || a.amountMinor !== b.amountMinor || a.currency !== b.currency) continue;
+      if (a.merchant === b.merchant) continue; // the engine's own duplicate check covers same-merchant pairs
+      if (Math.abs(Date.parse(a.txnDate) - Date.parse(b.txnDate)) > 3 * day) continue;
+      if (a.reference && b.reference && a.reference !== b.reference) continue;
+      const later = a.importedAt <= b.importedAt ? b : a;
+      if (engine.resolutions.duplicates[later.id]) continue;
+      out.push({ id: `xdup:${later.id}`, kind: "cross_document_duplicate", txnIds: [a.id, b.id], question: `“${a.description}” (${a.fileName}) and “${b.description}” (${b.fileName}) have the same account, amount and date range. Are they the same payment (exclude one) or separate payments (keep both)?`, resolveWith: "duplicate (on the later one)" });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Gates
+// ---------------------------------------------------------------------------
+
+export interface GateStatus {
+  sources: { ok: boolean; problems: string[] };
+  clarifications: { ok: boolean; unanswered: ClarificationItem[]; generated: GeneratedQuestion[] };
+  ready: boolean;
+}
+
+const OK_STATUSES: ReadonlySet<InventoryItem["status"]> = new Set(["complete", "no_activity", "not_required"]);
+
+export function gateStatus(ws: Workspace, month: MonthKey, views?: readonly TxnView[]): GateStatus {
+  const s = session(ws, month);
+  const problems: string[] = [];
+  const alias = (id: string) => ws.engine.accounts.find((a) => a.id === id)?.alias ?? id;
+  for (const account of ws.engine.accounts.filter((a) => !a.archived)) {
+    const item = s.inventory[account.id];
+    if (!item) problems.push(`${account.alias}: not in the inventory.`);
+    else if (!OK_STATUSES.has(item.status)) problems.push(`${alias(item.accountId)}: ${item.status}${item.note ? ` — ${item.note}` : ""}`);
+  }
+  if (!s.sourceGate) problems.push("The user has not yet confirmed that every financial source (including new accounts and supplementary transactions) has been supplied.");
+  const unanswered = s.clarifications.filter((c) => !c.answer);
+  const generated = generatedQuestions(ws, month, views);
+  const clarOk = unanswered.length === 0 && generated.length === 0;
+  return { sources: { ok: problems.length === 0, problems }, clarifications: { ok: clarOk, unanswered, generated }, ready: problems.length === 0 && clarOk };
+}
+
+// ---------------------------------------------------------------------------
+// Preview
+// ---------------------------------------------------------------------------
+
+export type DecisionLayer = "user_decision" | "user_historical_workbook" | "deterministic_rule" | "llm_interpretation_provisional" | "unresolved";
+
+/** Decision layer of a ledger line. A shared-expense split is always the user's decision. */
+export const layerOfEntry = (e: { decisionSource: string; sharedExpenseId: string | null }): DecisionLayer => (e.sharedExpenseId ? "user_decision" : layerOf(e.decisionSource));
+
+export const layerOf = (source: string): DecisionLayer =>
+  source === "correction" || source === "monthly_adjustment" || source === "user_rule"
+    ? "user_decision"
+    : source === "workbook"
+      ? "user_historical_workbook"
+      : source === "ai_suggestion"
+        ? "llm_interpretation_provisional"
+        : source === "pending"
+          ? "unresolved"
+          : "deterministic_rule";
+
+export interface PreviewRow {
+  txnId: string;
+  date: string;
+  account: string;
+  description: string;
+  type: TransactionType;
+  typeLabel: string;
+  categoryId: string | null;
+  category: string | null;
+  originalAmount: string;
+  originalCurrency: string;
+  baseAmountMinor: number | null;
+  expenseMinor: number;
+  incomeMinor: number;
+  investmentMinor: number;
+  otherReceivedMinor: number;
+  otherSentMinor: number;
+  rewardsMinor: number;
+  decisionSource: string;
+  layer: DecisionLayer;
+  reason: string;
+  provenance: string;
+  note: string | null;
+}
+
+export interface PreviewCheck {
+  check: string;
+  expected: string;
+  actual: string;
+  ok: boolean;
+  unit: "money" | "count" | "percent";
+}
+
+export interface Preview {
+  month: MonthKey;
+  profile: string;
+  currency: string;
+  generatedAt: string;
+  hash: string;
+  status: string;
+  gates: GateStatus;
+  coverage: { account: string; accountId: string; status: string; documents: string[]; period: string | null; note: string | null; userStatement: string | null }[];
+  income: PreviewRow[];
+  expensesByCategory: { categoryId: string; name: string; reportsUnder: string; totalMinor: number; rows: PreviewRow[] }[];
+  categoryTotals: { categoryId: string; name: string; totalMinor: number; subcategories: { categoryId: string; name: string; totalMinor: number }[] }[];
+  refunds: PreviewRow[];
+  shared: { sharedExpenseId: string; description: string; date: string; paidBy: string; totalMinor: number; userShareMinor: number; participants: { name: string; shareMinor: number }[]; method: string }[];
+  otherReceived: PreviewRow[];
+  otherSent: PreviewRow[];
+  investments: { contributions: PreviewRow[]; withdrawals: PreviewRow[]; netMinor: number };
+  rewards: PreviewRow[];
+  neutral: PreviewRow[];
+  exclusions: PreviewRow[];
+  unresolved: PreviewRow[];
+  outsideMonth: { document: string; sourceRef: string; date: string; description: string; amount: string }[];
+  totals: {
+    incomeMinor: number;
+    expensesMinor: number;
+    netSavingsMinor: number;
+    savingsRatePercent: number | null;
+    investmentsMinor: number;
+    otherReceivedMinor: number;
+    otherSentMinor: number;
+    rewardsMinor: number;
+    transactionCount: number;
+  };
+  layers: Record<DecisionLayer, number>;
+  validation: PreviewCheck[];
+  readyForApproval: boolean;
+}
+
+const NEUTRAL: ReadonlySet<TransactionType> = new Set(["credit_card_repayment", "internal_transfer", "international_self_transfer", "cash_withdrawal"]);
+
+/** Savings rate in basis points with exact integer rounding (half away from zero). */
+export function savingsRateBasisPoints(netMinor: number, incomeMinor: number): number | null {
+  if (incomeMinor <= 0) return null;
+  const n = BigInt(netMinor) * 10000n;
+  const d = BigInt(incomeMinor);
+  const q = n / d;
+  const r = n % d;
+  const twice = (r < 0n ? -r : r) * 2n;
+  return Number(twice >= d ? q + (n < 0n ? -1n : 1n) : q);
+}
+
+export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Date()): Preview {
+  const engine = ws.engine;
+  const cur = engine.profile.baseCurrency;
+  const views = buildTxnViews(engine);
+  const mv = buildMonthView(engine, month, views);
+  const s = session(ws, month);
+  const gates = gateStatus(ws, month, views);
+  const accounts = new Map(engine.accounts.map((a) => [a.id, a.alias]));
+  const catName = (id: string | null) => (id ? (engine.categories.find((c) => c.id === id)?.name ?? id) : null);
+
+  const rowOf = (v: TxnView): PreviewRow => {
+    const e = ledgerEntry(v);
+    const t = v.txn;
+    return {
+      txnId: t.id,
+      date: t.txnDate,
+      account: accounts.get(t.accountId) ?? t.accountId,
+      description: t.description,
+      type: e.type,
+      typeLabel: TYPE_LABELS[e.type],
+      categoryId: e.categoryId,
+      category: catName(e.categoryId),
+      originalAmount: toDecimalString(money(t.amountMinor, t.currency)),
+      originalCurrency: t.currency,
+      baseAmountMinor: v.baseAmountMinor,
+      expenseMinor: e.expenseMinor,
+      incomeMinor: e.incomeMinor,
+      investmentMinor: e.investmentMinor,
+      otherReceivedMinor: e.otherReceivedMinor,
+      otherSentMinor: e.otherSentMinor,
+      rewardsMinor: e.rewardsMinor,
+      decisionSource: e.sharedExpenseId ? "shared_expense" : e.decisionSource,
+      layer: layerOfEntry(e),
+      reason: [e.sharedExpenseId ? `Shared expense you described: only your share counts.` : e.reason, v.housingShareMinor !== null ? "Personal housing share confirmed by you." : null, t.currency !== cur && v.baseAmountMinor !== null ? `${cur} amount confirmed by you.` : null].filter(Boolean).join(" "),
+      provenance: t.origin === "manual" ? `Manual entry — ${t.sourceRef ?? "user"}` : `${t.fileName ?? "file"}, ${t.sourceRef ?? `row ${t.rowRef}`} (${t.extractionMethod ?? t.origin}, sha256 ${t.fileFingerprint?.slice(0, 12) ?? "?"})`,
+      note: t.note,
+    };
+  };
+  const rows = mv.transactions.map(rowOf);
+  const byType = (pred: (r: PreviewRow) => boolean) => rows.filter(pred);
+
+  const expenseRows = rows.filter((r) => r.expenseMinor !== 0 && r.type !== "merchant_refund");
+  const refunds = rows.filter((r) => r.type === "merchant_refund");
+  const catIds = [...new Set(rows.filter((r) => r.expenseMinor !== 0 && r.categoryId).map((r) => r.categoryId!))];
+  const expensesByCategory = catIds
+    .map((id) => {
+      const list = rows.filter((r) => r.categoryId === id && r.expenseMinor !== 0);
+      return { categoryId: id, name: catName(id)!, reportsUnder: catName(reportingCategory(ws, id))!, totalMinor: list.reduce((a, r) => a + r.expenseMinor, 0), rows: list };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const topIds = [...new Set(catIds.map((id) => reportingCategory(ws, id)))];
+  const categoryTotals = topIds
+    .map((top) => {
+      const parts = expensesByCategory.filter((c) => reportingCategory(ws, c.categoryId) === top);
+      return {
+        categoryId: top,
+        name: catName(top)!,
+        totalMinor: parts.reduce((a, c) => a + c.totalMinor, 0),
+        subcategories: parts.filter((c) => c.categoryId !== top).map((c) => ({ categoryId: c.categoryId, name: c.name, totalMinor: c.totalMinor })),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  void expenseRows;
+
+  const monthShared = engine.sharedExpenses.filter((x) => x.date.startsWith(month));
+  const t = mv.draftTotals;
+  const entries = mv.transactions.map(ledgerEntry);
+  const independent = totalsFromEntries(entries, cur);
+  const bp = savingsRateBasisPoints(t.netSavingsMinor, t.incomeMinor);
+  const check = (name: string, expected: string | number, actual: string | number, unit: PreviewCheck["unit"] = "money"): PreviewCheck => ({ check: name, expected: String(expected), actual: String(actual), ok: String(expected) === String(actual), unit });
+  const validation: PreviewCheck[] = [
+    check("Category totals sum to total personal expenditure", t.expensesMinor, categoryTotals.reduce((a, c) => a + c.totalMinor, 0)),
+    check("Itemised expense rows sum to total personal expenditure (independent recomputation)", t.expensesMinor, independent.expensesMinor),
+    check("Itemised income rows sum to total income", t.incomeMinor, independent.incomeMinor),
+    check("Itemised investment rows sum to net investments", t.investmentsMinor, independent.investmentsMinor),
+    check("Net savings = income − personal expenditure", t.incomeMinor - t.expensesMinor, t.netSavingsMinor),
+    check("Savings rate = net savings ÷ income (2 dp, exact rounding)", bp === null ? "n/a" : (bp / 100).toFixed(2), t.savingsRatePercent === null ? "n/a" : t.savingsRatePercent.toFixed(2), "percent"),
+    check("Every transaction counts in at most one bucket", 0, entries.filter((e) => [e.expenseMinor, e.incomeMinor, e.investmentMinor, e.otherReceivedMinor || e.otherSentMinor, e.rewardsMinor].filter((x) => x !== 0).length > 1).length, "count"),
+    check("Card repayments and own-account transfers add no income or spending", 0, entries.filter((e) => (e.type === "credit_card_repayment" || e.type === "internal_transfer" || e.type === "international_self_transfer") && (e.expenseMinor || e.incomeMinor || e.investmentMinor || e.otherReceivedMinor || e.otherSentMinor)).length, "count"),
+    check("Shared expenses: your share + others' shares = total (never double-counted)", 0, monthShared.filter((x) => x.userShareMinor + x.participants.reduce((a, p) => a + p.shareMinor, 0) !== x.totalMinor).length, "count"),
+    check("Shared expenses count only your share", monthShared.reduce((a, x) => a + x.userShareMinor, 0), entries.filter((e) => e.type === "shared_expense").reduce((a, e) => a + e.expenseMinor, 0)),
+    check(
+      "Reimbursements equal the receivables they settle (not income, not reducing expenses again)",
+      engine.settlements.filter((x) => x.txnId && entries.some((e) => e.txnId === x.txnId && e.type === "reimbursement")).reduce((a, x) => a + x.amountMinor, 0),
+      entries.filter((e) => e.type === "reimbursement").reduce((a, e) => a + e.otherReceivedMinor, 0),
+    ),
+    check("Transaction IDs are unique", entries.length, new Set(entries.map((e) => e.txnId)).size, "count"),
+  ];
+  const housing = s.clarifications.find((c) => c.id === "mandatory:housing");
+  if (housing?.finalPersonalHousingMinor != null) {
+    const rent = categoryTotals.find((c) => c.categoryId === "rent")?.totalMinor ?? 0;
+    validation.push(check("Rent (housing) total = the final personal housing amount you confirmed", housing.finalPersonalHousingMinor, rent));
+  }
+
+  const layers: Record<DecisionLayer, number> = { user_decision: 0, user_historical_workbook: 0, deterministic_rule: 0, llm_interpretation_provisional: 0, unresolved: 0 };
+  for (const r of rows) layers[r.layer]++;
+
+  const coverage = Object.values(s.inventory).map((i) => ({
+    account: accounts.get(i.accountId) ?? i.accountId,
+    accountId: i.accountId,
+    status: i.status,
+    documents: i.documentIds.map((id) => {
+      const d = ws.documents.find((x) => x.id === id);
+      return d ? `${d.fileName}${d.sheet ? ` › ${d.sheet}` : ""} (${d.extractionMethod}, ${d.imported} imported, ${d.skippedDuplicate} duplicate)` : id;
+    }),
+    period: i.coverageStart ? `${i.coverageStart} – ${i.coverageEnd}` : null,
+    note: i.note,
+    userStatement: i.userStatement,
+  }));
+  const outsideMonth = ws.documents.filter((d) => d.month === month).flatMap((d) => d.outsideMonthRows.map((r) => ({ document: d.fileName, sourceRef: r.sourceRef, date: r.txnDate, description: r.description, amount: `${toDecimalString(money(r.amountMinor, r.currency))} ${r.currency}` })));
+
+  const totals = {
+    incomeMinor: t.incomeMinor,
+    expensesMinor: t.expensesMinor,
+    netSavingsMinor: t.netSavingsMinor,
+    savingsRatePercent: t.savingsRatePercent,
+    investmentsMinor: t.investmentsMinor,
+    otherReceivedMinor: t.otherReceivedMinor,
+    otherSentMinor: t.otherSentMinor,
+    rewardsMinor: t.rewardsMinor,
+    transactionCount: t.transactionCount,
+  };
+  const hashBasis = {
+    month,
+    rows: rows.map((r) => [r.txnId, r.type, r.categoryId, r.baseAmountMinor, r.expenseMinor, r.incomeMinor, r.investmentMinor, r.otherReceivedMinor, r.otherSentMinor, r.rewardsMinor, r.decisionSource]),
+    totals,
+    coverage: coverage.map((c) => [c.accountId, c.status, c.documents.length, c.userStatement]),
+    shared: monthShared.map((x) => [x.id, x.totalMinor, x.userShareMinor, x.participants]),
+    clarifications: s.clarifications.map((c) => [c.id, c.answer]),
+    sourceGate: s.sourceGate?.userStatement ?? null,
+  };
+  const ready = mv.ready && gates.ready && validation.every((v) => v.ok);
+  return {
+    month,
+    profile: engine.profile.name,
+    currency: cur,
+    generatedAt: now.toISOString(),
+    hash: fnv1a64(JSON.stringify(hashBasis)),
+    status: mv.status,
+    gates,
+    coverage,
+    income: byType((r) => r.incomeMinor !== 0),
+    expensesByCategory,
+    categoryTotals,
+    refunds,
+    shared: monthShared.map((x) => ({ sharedExpenseId: x.id, description: x.description, date: x.date, paidBy: x.paidBy, totalMinor: x.totalMinor, userShareMinor: x.userShareMinor, participants: x.participants, method: x.splitMethod })),
+    otherReceived: byType((r) => r.otherReceivedMinor !== 0),
+    otherSent: byType((r) => r.otherSentMinor !== 0),
+    investments: { contributions: byType((r) => r.investmentMinor > 0), withdrawals: byType((r) => r.investmentMinor < 0), netMinor: t.investmentsMinor },
+    rewards: byType((r) => r.rewardsMinor !== 0),
+    neutral: byType((r) => NEUTRAL.has(r.type) && r.expenseMinor === 0),
+    exclusions: byType((r) => r.type === "excluded" || r.type === "informational"),
+    unresolved: byType((r) => r.type === "pending"),
+    outsideMonth,
+    totals,
+    layers,
+    validation,
+    readyForApproval: ready,
+  };
+}
+
+/** Record that a preview was presented to the user (its hash is what an approval must reference). */
+export function recordPreview(ws: Workspace, preview: Preview): Workspace {
+  const s = session(ws, preview.month);
+  const version = (s.previews.at(-1)?.version ?? 0) + 1;
+  return { ...ws, months: { ...ws.months, [preview.month]: { ...s, previews: [...s.previews, { version, hash: preview.hash, generatedAt: preview.generatedAt, readyForApproval: preview.readyForApproval }] } } };
+}
+
+// ---------------------------------------------------------------------------
+// Markdown rendering (what the user reads)
+// ---------------------------------------------------------------------------
+
+export function renderPreviewMarkdown(p: Preview, version?: number): string {
+  const c = p.currency;
+  const m = (minor: number) => dec(minor, c);
+  const lines: string[] = [];
+  const table = (head: string[], body: (string | number)[][]) => {
+    if (!body.length) return lines.push("_None._", "");
+    lines.push(`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...body.map((r) => `| ${r.map((x) => String(x).replace(/\|/g, "\\|")).join(" | ")} |`), "");
+  };
+  const txRows = (rows: PreviewRow[], value: (r: PreviewRow) => number) => rows.map((r) => [r.date, r.description, r.account, r.category ?? "—", m(value(r)), r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]);
+  const head = ["Date", "Description", "Account", "Category", `Amount (${c})`, "Type", "Decided by", "ID"];
+
+  lines.push(`# Preview — ${p.profile} — ${p.month}${version ? ` (preview v${version})` : ""}`, "");
+  lines.push(`Status: **${p.readyForApproval ? "ready for your approval" : "not ready — see open items"}** · Preview hash \`${p.hash}\` · Generated ${p.generatedAt}`, "");
+  lines.push("> Draft figures. Nothing is official until you explicitly approve this complete preview.", "");
+
+  lines.push("## Totals", "");
+  table(["Measure", `Amount (${c})`], [
+    ["Total income", m(p.totals.incomeMinor)],
+    ["Total personal expenditure", m(p.totals.expensesMinor)],
+    ["Net savings (income − expenditure)", m(p.totals.netSavingsMinor)],
+    ["Savings rate", p.totals.savingsRatePercent === null ? "— (no positive income)" : `${p.totals.savingsRatePercent.toFixed(2)}%`],
+    ["Investments (net, tracked separately)", m(p.totals.investmentsMinor)],
+    ["Other money received", m(p.totals.otherReceivedMinor)],
+    ["Other money sent", m(p.totals.otherSentMinor)],
+    ["Rewards / cashback (separate)", m(p.totals.rewardsMinor)],
+  ]);
+  lines.push("## Category totals", "");
+  table(["Category", `Total (${c})`, "Subcategories"], p.categoryTotals.map((x) => [x.name, m(x.totalMinor), x.subcategories.map((s) => `${s.name} ${m(s.totalMinor)}`).join("; ") || "—"]));
+
+  lines.push("## Financial source coverage", "");
+  table(["Account", "Status", "Period", "Documents", "Note"], p.coverage.map((x) => [x.account, x.status, x.period ?? "—", x.documents.join("; ") || "—", [x.note, x.userStatement ? `User: “${x.userStatement}”` : null].filter(Boolean).join(" ") || "—"]));
+
+  lines.push("## Income", "");
+  table(head, txRows(p.income, (r) => r.incomeMinor));
+  lines.push("## Expenses by category", "");
+  for (const cat of p.expensesByCategory) {
+    lines.push(`### ${cat.name}${cat.reportsUnder !== cat.name ? ` (reports under ${cat.reportsUnder})` : ""} — ${m(cat.totalMinor)} ${c}`, "");
+    table(head, txRows(cat.rows, (r) => r.expenseMinor));
+  }
+  lines.push("## Refunds (negative expenses in their original category)", "");
+  table(head, txRows(p.refunds, (r) => r.expenseMinor));
+  lines.push("## Shared-expense adjustments", "");
+  table(["Date", "Description", "Paid by", `Total (${c})`, `Your share (${c})`, "Others", "Method"], p.shared.map((x) => [x.date, x.description, x.paidBy, m(x.totalMinor), m(x.userShareMinor), x.participants.map((pp) => `${pp.name} ${m(pp.shareMinor)}`).join("; "), x.method]));
+  lines.push("## Other money received", "");
+  table(head, txRows(p.otherReceived, (r) => r.otherReceivedMinor));
+  lines.push("## Other money sent", "");
+  table(head, txRows(p.otherSent, (r) => r.otherSentMinor));
+  lines.push(`## Investments (net ${m(p.investments.netMinor)} ${c})`, "");
+  table(head, txRows([...p.investments.contributions, ...p.investments.withdrawals], (r) => r.investmentMinor));
+  lines.push("## Rewards and cashback", "");
+  table(head, txRows(p.rewards, (r) => r.rewardsMinor));
+  lines.push("## Transfers and card repayments (not income or spending)", "");
+  table(["Date", "Description", "Account", "Original amount", "Type", "Decided by", "ID"], p.neutral.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]));
+  lines.push("## Exclusions and reasons", "");
+  table(["Date", "Description", "Account", "Original amount", "Reason", "ID"], p.exclusions.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.reason, r.txnId]));
+  if (p.unresolved.length) {
+    lines.push("## Unresolved (blocks approval)", "");
+    table(["Date", "Description", "Account", `Amount`, "Why", "ID"], p.unresolved.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.reason, r.txnId]));
+  }
+  if (p.outsideMonth.length) {
+    lines.push(`## Rows dated outside ${p.month} (not counted here)`, "");
+    table(["Document", "Where", "Date", "Description", "Amount"], p.outsideMonth.map((r) => [r.document, r.sourceRef, r.date, r.description, r.amount]));
+  }
+  lines.push("## How each line was decided", "");
+  table(["Layer", "Transactions"], Object.entries(p.layers).map(([k, v]) => [k.replace(/_/g, " "), v]));
+  lines.push("## Validation", "");
+  const shown = (v: PreviewCheck, x: string) => (v.unit === "money" && /^-?\d+$/.test(x) ? m(Number(x)) : x);
+  table(["Check", "Expected", "Actual", "Result"], p.validation.map((v) => [v.check, shown(v, v.expected), shown(v, v.actual), v.ok ? "PASS" : "FAIL"]));
+  if (!p.gates.ready) {
+    lines.push("## Open items before approval", "");
+    for (const x of p.gates.sources.problems) lines.push(`- Source: ${x}`);
+    for (const x of p.gates.clarifications.unanswered) lines.push(`- Question (${x.id}): ${x.question}`);
+    for (const x of p.gates.clarifications.generated) lines.push(`- ${x.id}: ${x.question}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}

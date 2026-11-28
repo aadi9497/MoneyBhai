@@ -1,0 +1,38 @@
+{
+  "_note": "Computed by hand from the synthetic documents and the scenario answers, independently of the engine. Amounts are decimal strings in INR unless stated.",
+  "currency": "INR",
+  "documents": {
+    "lotus-bank-savings-2026-09.csv": { "rows": 15, "imported": 15, "balanceCheck": "passed", "layout": "debit_credit", "dateFormat": "DD/MM/YYYY" },
+    "lotus-bank-savings-2026-09-15-to-30.csv": { "rows": 9, "imported": 0, "skippedDuplicate": 9 },
+    "orbit-credit-card-2026-09.xlsx": { "rows": 13, "imported": 12, "outsideMonth": 1, "layout": "unsigned_direction" },
+    "wanderlust-travel-card-2026-09.pdf": { "lines": 14, "rows": 5, "totalMoneyOut": "355.90", "totalMoneyIn": "480.00", "closingBalance": "124.10" }
+  },
+  "history": {
+    "2026-07": { "income": "185000.00", "expenses": "36920.40", "investments": "15000.00", "savingsRatePercent": 80.04 },
+    "2026-08": { "income": "185000.00", "expenses": "35520.25", "investments": "15000.00", "savingsRatePercent": 80.80 }
+  },
+  "2026-09": {
+    "transactions": 33,
+    "income": "185412.50",
+    "expenses": "94704.75",
+    "netSavings": "90707.75",
+    "savingsRatePercent": 48.92,
+    "investments": "15000.00",
+    "otherReceived": "31400.00",
+    "otherSent": "0.00",
+    "rewards": "250.00",
+    "categories": { "food": "6710.00", "transport": "3422.00", "shopping": "23213.00", "household": "3630.75", "rent": "31600.00", "miscellaneous": "26129.00" },
+    "subcategories": { "healthcare": "2680.00" },
+    "receivables": "1400.00",
+    "payables": "300.00"
+  },
+  "2026-09-v2-after-reopen": {
+    "_change": "The user reopened September: the movie share is 450.00 instead of 300.00.",
+    "expenses": "94854.75",
+    "netSavings": "90557.75",
+    "savingsRatePercent": 48.84,
+    "miscellaneous": "26279.00",
+    "payables": "450.00"
+  },
+  "lifetime-after-2026-09-v1": { "income": "555412.50", "expenses": "167145.40", "netSavings": "388267.10", "investments": "45000.00" }
+}

@@ -16,6 +16,7 @@ import { monthKey } from "@/lib/dates";
 import type {
   Account,
   Classification,
+  ClassificationSuggestion,
   Correction,
   FinancialRule,
   MonthlyAdjustment,
@@ -31,6 +32,8 @@ export interface ClassificationContext {
   rules: readonly FinancialRule[];
   /** Approved merchant → category history learned from closed months. */
   learned?: ReadonlyMap<string, string>;
+  /** Provisional interpreter (e.g. LLM) suggestions by transaction ID — precedence 6. */
+  suggestions?: Readonly<Record<string, ClassificationSuggestion>>;
 }
 
 const fromCorrection = (c: Correction, source: Classification["source"], ruleId: string | null, reason: string): Classification => ({
@@ -205,7 +208,11 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
     }
   }
 
-  // 6. Optional AI recommendation — no provider is configured in Phase 1.
+  // 6. Optional interpreter recommendation (provisional until the user approves the month).
+  const suggestion = ctx.suggestions?.[txn.id];
+  if (suggestion) {
+    return { type: suggestion.type, categoryId: suggestion.categoryId, incomeSourceId: suggestion.incomeSourceId, source: "ai_suggestion", ruleId: null, reason: `Suggested (${suggestion.confidence} confidence, ${suggestion.by}): ${suggestion.reason}` };
+  }
   // 7. Pending clarification
   return pending(txn.amountMinor > 0 ? "Unrecognised incoming money — what is it?" : "Unrecognised merchant — choose a category.");
 }

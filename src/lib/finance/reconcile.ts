@@ -127,6 +127,7 @@ export function classificationContext(state: ProfileState): ClassificationContex
     monthlyAdjustments: state.monthlyAdjustments,
     rules: state.rules,
     learned: learnedCategories(state),
+    suggestions: state.suggestions,
   };
 }
 

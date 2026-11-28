@@ -1,0 +1,29 @@
+{
+  "profile": {
+    "id": "alex-synthetic",
+    "alias": "Alex (synthetic)",
+    "country": "IN",
+    "baseCurrency": "INR",
+    "timezone": "Asia/Kolkata",
+    "sharedHousing": true,
+    "cashPolicy": "withdrawal_expense",
+    "sharedExpenseQuestionThreshold": null
+  },
+  "accounts": [
+    { "id": "lotus-savings", "alias": "Lotus Bank Savings", "kind": "bank", "currency": "INR", "institution": "Lotus Bank (fictional)", "last4": "4417", "documentTypes": ["CSV statement"] },
+    { "id": "orbit-card", "alias": "Orbit Rewards Credit Card", "kind": "credit_card", "currency": "INR", "institution": "Orbit Bank (fictional)", "last4": "9021", "documentTypes": ["XLSX statement"] },
+    { "id": "wanderlust-usd", "alias": "Wanderlust USD Travel Card", "kind": "forex_card", "currency": "USD", "institution": "Wanderlust (fictional)", "last4": "7788", "documentTypes": ["PDF statement"] },
+    { "id": "brightfund", "alias": "BrightFund Mutual Fund", "kind": "investment", "currency": "INR", "institution": "BrightFund (fictional)", "last4": null, "documentTypes": [], "requiresStatements": false, "note": "Monthly SIP is paid from Lotus Bank Savings." }
+  ],
+  "incomeSources": [
+    { "id": "salary-northwind", "name": "Salary - Northwind Analytics", "kind": "salary", "keywords": ["NORTHWIND ANALYTICS"] }
+  ],
+  "categories": [
+    { "op": "add", "id": "healthcare", "name": "Healthcare", "description": "Doctors, clinics, pharmacies and medicines.", "parentId": "miscellaneous", "userStatement": "Track healthcare as its own subcategory under Miscellaneous." }
+  ],
+  "rules": [
+    { "text": "Streamflix is always a Miscellaneous subscription.", "userStatement": "Streamflix is always a subscription under Miscellaneous.", "structured": { "name": "Streamflix → Miscellaneous", "conditions": { "descriptionContains": "STREAMFLIX", "direction": "money_out" }, "action": { "type": "personal_expense", "categoryId": "miscellaneous", "incomeSourceId": null }, "priority": 100, "effectiveFrom": "2026-01" } },
+    { "text": "Gifts I buy for family count as Shopping.", "userStatement": "Gifts for family go under Shopping.", "structured": null }
+  ],
+  "userStatement": "I'm Alex, based in India, reporting in INR (Asia/Kolkata). Accounts: Lotus Bank savings, Orbit credit card, a Wanderlust USD travel card and a BrightFund SIP paid from savings. I share my flat with Ananya. Cash withdrawals count as spending."
+}

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "MoneyBhai — AI-powered personal finance manager (hybrid local + cloud).",
+  "description": "MoneyBhai \u2014 AI-powered personal finance manager (hybrid local + cloud).",
   "engines": {
     "node": ">=22.12"
   },
@@ -17,6 +17,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
     "fixtures:generate": "node scripts/generate-demo-fixtures.ts && node scripts/generate-history-workbook.ts",
+    "skill": "tsx scripts/moneybhai-skill.ts",
+    "skill:fixtures": "tsx scripts/generate-skill-fixtures.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e"
   },
   "dependencies": {
@@ -47,7 +49,9 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",
+    "pdfjs-dist": "^6.5.438",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

@@ -180,3 +180,7 @@ next-env.d.ts
 /real-statements/
 *.moneybhai-backup
 *.moneybhai-backup.json
+
+# MoneyBhai reconciliation skill: local workspaces hold real financial records — never commit them
+moneybhai-workspace/
+moneybhai-workspaces/

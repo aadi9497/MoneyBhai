@@ -1,6 +1,19 @@
 # Project status
 
-_Last updated: Correction 1 (statement interpretation) · branch `claude/tender-bell-skt25j`_
+_Last updated: Backend-first Phase 1 (reconciliation skill) · branch `claude/backend-first-reconciliation-skill`_
+
+## Backend-first Phase 1 — reconciliation skill ✅ (awaiting the owner's manual validation)
+
+The owner restructured the sequence to build the backend first. The
+`moneybhai-financial-reconciliation` Claude Code skill is implemented: onboarding,
+source inventory and collection gate, CSV/XLSX/text-PDF/manual extraction with
+evidence validation, provisional LLM classification, the mandatory clarification
+gate, a complete itemised preview, a hash-bound explicit approval gate, five JSON
+outputs and a validated consolidated workbook, historical workbook import and
+exact restore. The frontend is unchanged. Details, invocation and actual test
+results: [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md). Tests: lint ✅ ·
+typecheck ✅ · unit 129/129 ✅ · build ✅ · Playwright 18/18 ✅.
+
 
 ## Done
 

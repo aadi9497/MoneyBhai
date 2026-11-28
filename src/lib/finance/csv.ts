@@ -198,6 +198,9 @@ export interface DraftRow {
   hint?: import("./types").ClassificationHint | null;
   /** Historical workbooks: the user's recorded personal share of a housing bill. */
   personalShareMinor?: number | null;
+  /** Provenance: where in the document the row came from and how it was extracted. */
+  sourceRef?: string | null;
+  extractionMethod?: string | null;
 }
 
 const SUMMARY_WORDS = "grand\\s+total|sub-?\\s?totals?|totals?|sum|net\\s+total|opening\\s+balance|closing\\s+balance|balance\\s+(?:b\\/f|c\\/f|brought\\s+forward|carried\\s+forward)";

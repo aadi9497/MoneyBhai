@@ -71,7 +71,8 @@ export interface Profile {
   /** Food/Household purchases at or above this amount are suggested as possible shared expenses. */
   sharedExpenseSuggestionMinor: number;
   incomeSources: IncomeSource[];
-  isDemo: true;
+  /** True for synthetic demo profiles; false for profiles created through the reconciliation skill. */
+  isDemo: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +138,7 @@ export interface SourceTransaction {
   accountId: string;
   /** null for manual entries */
   batchId: string | null;
-  origin: "csv" | "xlsx" | "manual";
+  origin: "csv" | "xlsx" | "pdf" | "text" | "manual";
   /** File fingerprint + 1-based data row, or null for manual entries. */
   fileFingerprint: string | null;
   fileName: string | null;
@@ -161,6 +162,24 @@ export interface SourceTransaction {
   bankType?: string | null;
   bankCategory?: string | null;
   memo?: string | null;
+  /** Human-readable location of the source evidence, e.g. "page 2, line 14" or "sheet Oct, row 7". */
+  sourceRef?: string | null;
+  /** How the row was extracted (provenance), e.g. "tabular_mapping", "llm_interpreted_evidence_validated". */
+  extractionMethod?: string | null;
+}
+
+/**
+ * A provisional classification proposed by an interpreter (an LLM, or any
+ * future provider). Precedence 6: it never overrides a user correction,
+ * monthly adjustment, workbook classification, user rule, profile policy or
+ * learned/known merchant, and it only becomes official when the user approves
+ * the month's complete preview.
+ */
+export interface ClassificationSuggestion extends Correction {
+  reason: string;
+  confidence: "high" | "medium" | "low";
+  /** Who proposed it, e.g. "claude-code-session". */
+  by: string;
 }
 
 export interface ClassificationHint {
@@ -395,6 +414,8 @@ export interface ProfileState {
   settlements: Settlement[];
   closures: Record<MonthKey, MonthClosure>;
   audit: AuditEvent[];
+  /** Provisional interpreter suggestions by transaction ID (precedence 6). Optional for backward compatibility. */
+  suggestions?: Record<string, ClassificationSuggestion>;
 }
 
 export interface AppState {

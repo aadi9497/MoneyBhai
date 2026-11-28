@@ -8,6 +8,7 @@ reminders.
 1. `docs/RELEASE_SCOPE.md` — **authoritative for what to build now** (v1.0 hackathon scope). Do not work on anything it defers to v2.0.
 2. `docs/PROJECT_STATUS.md` — what is done, key files, test results, remaining tasks.
 3. `docs/PRODUCT_SPEC.md` — Master Prompt v4.0; authoritative for financial business rules.
+4. `docs/RECONCILIATION_SKILL.md` — backend-first Phase 1: the `moneybhai-financial-reconciliation` skill (`.claude/skills/`), its library (`src/lib/reconciliation/`) and CLI (`npm run skill`).
 
 Work one phase at a time and stop when the phase is done.
 
@@ -49,6 +50,8 @@ npm test                   # Vitest unit + acceptance tests
 npm run build              # production build
 npm run test:e2e           # Playwright (desktop + mobile Chromium); needs a build first
 npm run fixtures:generate  # regenerate synthetic fixtures (deterministic)
+npm run skill -- help      # reconciliation skill CLI (workspace defaults to ./moneybhai-workspace, git-ignored)
+npm run skill:fixtures     # regenerate the skill's synthetic documents (deterministic)
 npm run verify             # all of the above in order
 ```
 
