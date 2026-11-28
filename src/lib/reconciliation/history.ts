@@ -21,7 +21,7 @@ import type { DecisionSource, LedgerEntry, MonthKey, SourceTransaction, Transact
 import { minorUnitExponent } from "@/lib/money";
 import { TRANSACTION_TYPES } from "./schemas";
 import type { Workspace } from "./types";
-import { MASTER_DATA_COLUMNS, monthSheetName, toMinorExact } from "./workbook";
+import { DATE_BASIS_LABELS, MASTER_DATA_COLUMNS, OPTIONAL_MASTER_DATA_COLUMNS, monthSheetName, toMinorExact } from "./workbook";
 import { SkillError, ensureMonth, recordDecision } from "./workspace";
 
 export function isMoneyBhaiWorkbook(sheets: readonly SheetGrid[]): boolean {
@@ -55,7 +55,7 @@ export function restoreMoneyBhaiWorkbook(ws0: Workspace, input: { fileName: stri
   };
   const amountHeader = header.find((h) => h.startsWith("Amount ("));
   if (amountHeader && amountHeader !== `Amount (${cur})`) throw new SkillError(`The workbook is in ${amountHeader.slice(8, 11)}, but this profile's base currency is ${cur}. Currencies are never converted.`);
-  for (const col of MASTER_DATA_COLUMNS) if (!header.includes(col) && col !== "Amount") throw new SkillError(`Master Data is missing column “${col}”; the workbook cannot be restored safely.`);
+  for (const col of MASTER_DATA_COLUMNS) if (!header.includes(col) && col !== "Amount" && !OPTIONAL_MASTER_DATA_COLUMNS.has(col)) throw new SkillError(`Master Data is missing column “${col}”; the workbook cannot be restored safely.`);
 
   const num = (v: CellValue, currency = cur, e = exp) => (typeof v === "number" ? toMinorExact(v, currency, e) : 0);
   const accountMap = input.accountMap ?? {};
@@ -104,6 +104,11 @@ export function restoreMoneyBhaiWorkbook(ws0: Workspace, input: { fileName: stri
       decisionSource: (cellText(at(row, "Decision source")) || "workbook") as DecisionSource,
       reason: cellText(at(row, "Reason")),
       note: cellText(at(row, "Note")) || null,
+      reportedSentMinor: num(at(row, "Reported sent (informational)")),
+      reportedReceivedMinor: num(at(row, "Reported received (informational)")),
+      personalShareMinor: typeof at(row, "Personal amount") === "number" ? num(at(row, "Personal amount")) : null,
+      adjustmentReason: cellText(at(row, "Adjustment reason")) || null,
+      dateSource: (Object.entries(DATE_BASIS_LABELS).find(([, label]) => label === cellText(at(row, "Date basis")))?.[0] as LedgerEntry["dateSource"]) ?? "transaction",
     };
     const txn: SourceTransaction = {
       id: txnId,
@@ -125,6 +130,7 @@ export function restoreMoneyBhaiWorkbook(ws0: Workspace, input: { fileName: stri
       note: entry.note,
       sourceRef: `sheet "Master Data", line ${i + 2} (originally: ${cellText(at(row, "Provenance")) || "unknown"})`,
       extractionMethod: "moneybhai_workbook_restore",
+      ...(entry.dateSource === "assigned" || entry.dateSource === "posting" ? { dateSource: entry.dateSource } : {}),
     };
     const version = Number(cellText(at(row, "Approved version"))) || 1;
     if (!byMonth.has(month)) byMonth.set(month, []);

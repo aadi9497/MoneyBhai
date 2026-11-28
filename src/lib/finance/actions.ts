@@ -24,6 +24,7 @@ import type {
   MonthQuestionAnswer,
   MonthQuestionId,
   MonthScopedRecords,
+  MovementReport,
   Profile,
   ProfileState,
   Settlement,
@@ -237,6 +238,8 @@ export interface ManualTransactionInput {
   amountMinor: number;
   currency: string;
   note?: string | null;
+  /** "assigned": the date is an accounting date the user assigned because the actual payment date is unknown. */
+  dateSource?: "transaction" | "assigned";
   now?: Date;
 }
 
@@ -265,8 +268,9 @@ export function addManualTransaction(state: ProfileState, input: ManualTransacti
     reference: null,
     importedAt: nowIso(input.now),
     note: input.note?.trim() || null,
+    ...(input.dateSource === "assigned" ? { dateSource: "assigned" as const } : {}),
   };
-  return audit({ ...state, transactions: [...state.transactions, txn] }, "manual_entry", `${txn.description} on ${txn.txnDate}`, input.now);
+  return audit({ ...state, transactions: [...state.transactions, txn] }, "manual_entry", `${txn.description} on ${txn.txnDate}${input.dateSource === "assigned" ? " (assigned accounting date)" : ""}`, input.now);
 }
 
 export function deleteManualTransaction(state: ProfileState, txnId: string): ProfileState {
@@ -364,6 +368,54 @@ export function setHousingShare(state: ProfileState, txnId: string, shareMinor: 
   if (txn.currency !== state.profile.baseCurrency) throw new FinanceError("Confirm the base-currency amount first.");
   if (shareMinor > Math.abs(txn.amountMinor)) throw new FinanceError("Your share cannot be more than the bill.");
   return audit(withResolutions(state, { housingShares: { ...state.resolutions.housingShares, [txnId]: shareMinor } }), "housing_share", `${txn.description}: ${shareMinor}`);
+}
+
+/**
+ * The user's exact personal amount for one expense (not housing — housing bills
+ * use setHousingShare). Only this amount counts as expenditure; the original
+ * transaction and amount stay untouched. No counterparty, receivable, payable
+ * or settlement is created or needed.
+ */
+export function setPersonalShare(state: ProfileState, txnId: string, shareMinor: number, reason: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (!Number.isSafeInteger(shareMinor) || shareMinor < 0) throw new FinanceError("Enter your personal amount (zero or more).");
+  if (txn.amountMinor >= 0) throw new FinanceError("A personal amount applies only to money paid out.");
+  const fx = state.resolutions.fxBaseAmounts[txnId];
+  const paidMinor = txn.currency === state.profile.baseCurrency ? -txn.amountMinor : fx?.baseAmountMinor;
+  if (paidMinor === undefined) throw new FinanceError("Confirm the base-currency amount first.");
+  if (shareMinor > paidMinor) throw new FinanceError("Your personal amount cannot be more than the amount paid.");
+  if (state.sharedExpenses.some((s) => s.txnId === txnId)) throw new FinanceError("This transaction has a shared-expense split; remove it before recording a personal amount.");
+  if (state.resolutions.housingShares[txnId] !== undefined) throw new FinanceError("This is a housing bill with a housing share; change the housing share instead.");
+  if (!reason.trim()) throw new FinanceError("Give the reason for the adjustment.");
+  const personalShares = { ...(state.resolutions.personalShares ?? {}), [txnId]: { shareMinor, reason: reason.trim() } };
+  return audit(withResolutions(state, { personalShares }), "personal_share", `${txn.description}: ${shareMinor} (${reason.trim()})`);
+}
+
+export function clearPersonalShare(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  const personalShares = { ...(state.resolutions.personalShares ?? {}) };
+  if (!(txnId in personalShares)) throw new FinanceError("This transaction has no personal amount to remove.");
+  delete personalShares[txnId];
+  return audit(withResolutions(state, { personalShares }), "personal_share_removed", txn.description);
+}
+
+/**
+ * Reporting attribute: list the transaction in Other Entries as money sent or
+ * received as well as under its disposition (e.g. a payment to a person that is
+ * a personal expense). It never changes expenditure, income or any total that
+ * feeds net savings. `null` removes it.
+ */
+export function setMovementReport(state: ProfileState, txnId: string, report: MovementReport | null): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (report === "sent" && txn.amountMinor >= 0) throw new FinanceError("Only money paid out can be reported as money sent.");
+  if (report === "received" && txn.amountMinor <= 0) throw new FinanceError("Only money coming in can be reported as money received.");
+  const movementReports = { ...(state.resolutions.movementReports ?? {}) };
+  if (report) movementReports[txnId] = report;
+  else delete movementReports[txnId];
+  return audit(withResolutions(state, { movementReports }), "movement_report", `${txn.description}: ${report ?? "removed"}`);
 }
 
 export function setFxBaseAmount(state: ProfileState, txnId: string, baseAmountMinor: number, note: string): ProfileState {
@@ -643,6 +695,8 @@ export function captureMonthRecords(state: ProfileState, month: MonthKey): Month
     questions: r.questions[month] ?? null,
     sharedExpenses: state.sharedExpenses.filter((x) => monthKey(x.date) === month),
     settlements: state.settlements.filter((x) => monthKey(x.date) === month),
+    ...(r.personalShares ? { personalShares: pick(r.personalShares) } : {}),
+    ...(r.movementReports ? { movementReports: pick(r.movementReports) } : {}),
   });
 }
 
@@ -672,6 +726,9 @@ function restoreMonthRecords(state: ProfileState, month: MonthKey, base: MonthSc
       notShared: { ...drop(r.notShared), ...base.notShared },
       coverage: { ...Object.fromEntries(Object.entries(r.coverage).filter(([k]) => !k.startsWith(`${month}|`))), ...base.coverage },
       questions,
+      // Optional maps are only present when this profile has used them, so a cancelled revision restores the state exactly.
+      ...(r.personalShares || base.personalShares ? { personalShares: { ...drop(r.personalShares), ...(base.personalShares ?? {}) } } : {}),
+      ...(r.movementReports || base.movementReports ? { movementReports: { ...drop(r.movementReports), ...(base.movementReports ?? {}) } } : {}),
     },
     sharedExpenses: [...state.sharedExpenses.filter((x) => !inMonth(x.date)), ...base.sharedExpenses],
     settlements: [...state.settlements.filter((x) => !inMonth(x.date)), ...base.settlements],

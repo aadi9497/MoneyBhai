@@ -29,7 +29,7 @@ export interface OfficialEntry extends LedgerEntry {
   extractionMethod: string | null;
   provenance: string;
   /** Amounts the user confirmed for this entry (never estimated). */
-  userConfirmed: ("base_currency_amount" | "housing_personal_share")[];
+  userConfirmed: ("base_currency_amount" | "housing_personal_share" | "personal_share" | "other_entries_report" | "assigned_accounting_date")[];
 }
 
 export interface OfficialMonth {
@@ -95,7 +95,13 @@ export function buildOfficialModel(ws: Workspace, generatedAt: Date = new Date()
         fileFingerprint: t?.fileFingerprint ?? null,
         sourceRef: t?.sourceRef ?? null,
         extractionMethod: t?.extractionMethod ?? (t ? t.origin : null),
-        userConfirmed: [...(engine.resolutions.fxBaseAmounts[e.txnId] ? (["base_currency_amount"] as const) : []), ...(engine.resolutions.housingShares[e.txnId] !== undefined ? (["housing_personal_share"] as const) : [])],
+        userConfirmed: [
+          ...(engine.resolutions.fxBaseAmounts[e.txnId] ? (["base_currency_amount"] as const) : []),
+          ...(engine.resolutions.housingShares[e.txnId] !== undefined ? (["housing_personal_share"] as const) : []),
+          ...(e.personalShareMinor != null && engine.resolutions.housingShares[e.txnId] === undefined ? (["personal_share"] as const) : []),
+          ...(e.reportedSentMinor || e.reportedReceivedMinor ? (["other_entries_report"] as const) : []),
+          ...(e.dateSource === "assigned" ? (["assigned_accounting_date"] as const) : []),
+        ],
         provenance: !t ? "" : t.origin === "manual" ? `Manual entry — ${t.sourceRef ?? "user"}` : `${t.fileName ?? "file"}, ${t.sourceRef ?? `row ${t.rowRef}`} (${t.extractionMethod ?? t.origin}, sha256 ${t.fileFingerprint?.slice(0, 12) ?? "?"})`,
       };
     });
@@ -143,6 +149,8 @@ export function buildOfficialModel(ws: Workspace, generatedAt: Date = new Date()
   validation.push(check("Income sheet total = lifetime income", lifetime.incomeMinor, ledger.filter((e) => e.incomeMinor !== 0).reduce((a, e) => a + e.incomeMinor, 0)));
   validation.push(check("Monthly sheets total = lifetime expenditure", lifetime.expensesMinor, months.reduce((a, m) => a + m.entries.reduce((s, e) => s + e.expenseMinor, 0), 0)));
   validation.push(check("Master Data rows = approved entries", months.reduce((a, m) => a + m.entries.length, 0), ledger.length, "count"));
+  validation.push(check("Other Entries – Sent = Master Data (money sent + informational reports)", lifetime.otherEntriesSentMinor ?? lifetime.otherSentMinor, fromLedger.otherEntriesSentMinor ?? fromLedger.otherSentMinor));
+  validation.push(check("Other Entries – Received = Master Data (money received + informational reports)", lifetime.otherEntriesReceivedMinor ?? lifetime.otherReceivedMinor, fromLedger.otherEntriesReceivedMinor ?? fromLedger.otherReceivedMinor));
 
   return {
     generatedAt: generatedAt.toISOString(),

@@ -74,6 +74,9 @@ Mandatory IDs: `mandatory:additional_sources`, `mandatory:housing` (needs `final
 | `classify` | `txnId`, `classification {type, categoryId, incomeSourceId}`, `scope` this/month/permanent, `confirmPermanent`, `note` |
 | `exclude` | `txnId`, `reason` |
 | `housing_share` | `txnId`, `personalShare` |
+| `personal_share` | `txnId`, `personalShare`, `reason` (default “Original expense adjusted to your final personal share”) — the user's exact final personal amount for one non-housing expense. Only it counts; the original stays as evidence. **No participant, receivable, payable or settlement** |
+| `remove_personal_share` | `txnId` |
+| `report_movement` | `txnId`, `report` sent/received/null — reporting attribute: also list the transaction in Other Entries (e.g. an expense paid to a person). Never changes expenditure or income; counted once, under its disposition |
 | `fx_amount` | `txnId`, `baseAmount` (what the user was charged in base currency), `note` |
 | `duplicate` | `txnId` (the later one), `decision` keep/exclude |
 | `confirm_date` | `txnId` (posting date accepted) |
@@ -81,7 +84,7 @@ Mandatory IDs: `mandatory:additional_sources`, `mandatory:housing` (needs `final
 | `shared_expense` | `ref`, `txnId` (null if someone else paid), `date`, `description`, `categoryId`, `paidBy` ("you" or a name), `total` (when someone else paid), `split {method: equal/exact/percentage/weights/personal_share, others[], values[], personalShare}` |
 | `reimbursement` | `txnId` (money received), `allocations [{expense: {ref}|{txnId}, participant, amount}]` — must equal the amount received |
 | `settlement` | `expense`, `participant`, `settlement` collected/paid/waived, `amount`, `date`, `txnId`, `note` |
-| `manual_entry` | `accountId`, `date`, `description`, `direction`, `amount`, `currency`, `classification`, `baseAmount`, `evidence`, `notDuplicateConfirmed` |
+| `manual_entry` | `accountId`, `date`, `description`, `direction`, `amount`, `currency`, `classification`, `baseAmount`, `evidence`, `notDuplicateConfirmed`, `dateBasis` actual/assigned (`assigned` = an accounting date the user assigned because the payment date is unknown; shown everywhere as “assigned accounting date”, never as a verified transaction date) |
 | `link_fee` | `txnId` (the fee), `purchaseTxnId` — the fee follows that purchase's category |
 | `consolidate` | `txnIds` (2+, same month), `description`, `accountId`, `date`, `classification`, `confirmConsolidation: true` |
 | `remove_consolidation` | `txnId` of the consolidated transaction |
@@ -118,6 +121,6 @@ All share a header: `schemaVersion, kind, producedBy, generatedAt, profileId, cu
 |---|---|
 | `profile.json` | profile, accounts (with institution, document types), income sources, categories (definition, parent, merged into) |
 | `rulebook.json` | precedence, category definitions, natural-language rules (with enforcement), engine rules, monthly adjustments, policies |
-| `transactions.json` | every approved ledger entry: type, category, reporting category, original and base amounts, contributions (expense/income/investment/other received/other sent/rewards), decision source and **layer**, reason, user-confirmed amounts, provenance (file, SHA-256, page/line or sheet/line, extraction method), version |
+| `transactions.json` | every approved ledger entry: type, category, reporting category, original and base amounts, contributions (expense/income/investment/other received/other sent/rewards), informational Other Entries amounts (`reportedSentMinor`/`reportedReceivedMinor`), `personalShareMinor` + `adjustmentReason`, `dateSource` (transaction/posting/assigned), decision source and **layer**, reason, user-confirmed amounts, provenance (file, SHA-256, page/line or sheet/line, extraction method), version |
 | `reconciliation.json` | per month: status, official version, revision in progress, cancelled revisions, closure versions, approvals (statement + preview hash), reopenings, source inventory, source gate, documents, clarifications, user decisions, interpretations, shared expenses, settlements, exclusions, validation; outstanding receivables/payables |
 | `analytics.json` | per-month totals (with `revisionInProgress`), investment contributions/withdrawals, category totals, years, lifetime, category matrix, trend (cumulative savings), validation |

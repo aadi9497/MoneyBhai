@@ -27,8 +27,12 @@ export const MASTER_DATA_COLUMNS = [
   "Date", "Month", "Approved version", "Account", "Account ID", "Description", "Merchant", "Type", "Type code", "Category", "Category ID", "Reports under",
   "Amount", "Original currency", "Original amount", "Expense", "Income", "Investment", "Other received", "Other sent", "Rewards",
   "Decision source", "Decision layer", "Reason", "Note", "Provenance", "Shared expense ID", "Transaction ID",
+  "Date basis", "Reported sent (informational)", "Reported received (informational)", "Personal amount", "Adjustment reason",
 ] as const;
-const MD_MONEY = [12, 15, 16, 17, 18, 19, 20];
+/** Columns added after the first release: a MoneyBhai workbook without them is still restored (they default to empty). */
+export const OPTIONAL_MASTER_DATA_COLUMNS: ReadonlySet<string> = new Set(["Date basis", "Reported sent (informational)", "Reported received (informational)", "Personal amount", "Adjustment reason"]);
+const MD_MONEY = [12, 15, 16, 17, 18, 19, 20, 29, 30, 31];
+export const DATE_BASIS_LABELS = { transaction: "Transaction date", posting: "Posting date (confirmed by you)", assigned: "Assigned accounting date (not a verified transaction date)" } as const;
 
 const BRAND = "FF047857";
 const BRAND_LIGHT = "FFECFDF5";
@@ -138,10 +142,10 @@ export async function buildConsolidatedWorkbook(ws: Workspace, model: OfficialMo
     const t = m.totals;
     const delta = prevExp === null ? null : n(t.expensesMinor - prevExp);
     prevExp = t.expensesMinor;
-    return [monthSheetName(m.month), m.version, n(t.incomeMinor), n(t.expensesMinor), n(t.netSavingsMinor), rate(t.savingsRatePercent), n(t.investmentsMinor), n(t.otherReceivedMinor), n(t.otherSentMinor), n(t.rewardsMinor), n(model.trend[i].cumulativeSavingsMinor), delta, t.transactionCount] as CellInput[];
+    return [monthSheetName(m.month), m.version, n(t.incomeMinor), n(t.expensesMinor), n(t.netSavingsMinor), rate(t.savingsRatePercent), n(t.investmentsMinor), n(t.otherEntriesReceivedMinor ?? t.otherReceivedMinor), n(t.otherEntriesSentMinor ?? t.otherSentMinor), n(t.rewardsMinor), n(model.trend[i].cumulativeSavingsMinor), delta, t.transactionCount] as CellInput[];
   });
   const monthStart = r;
-  r = table(ov, r, ["Month", "Approved version", "Income", "Personal expenditure", "Net savings", "Savings rate", "Investments", "Other received", "Other sent", "Rewards", "Cumulative savings", "Expenditure change vs previous month", "Transactions"], monthRows, [2, 3, 4, 6, 7, 8, 9], { percentCols: [5] });
+  r = table(ov, r, ["Month", "Approved version", "Income", "Personal expenditure", "Net savings", "Savings rate", "Investments", "Other Entries – Received", "Other Entries – Sent", "Rewards", "Cumulative savings", "Expenditure change vs previous month", "Transactions"], monthRows, [2, 3, 4, 6, 7, 8, 9], { percentCols: [5] });
   for (let i = 0; i < monthRows.length; i++) {
     ov.getCell(`K${monthStart + 1 + i}`).numFmt = numFmt;
     ov.getCell(`L${monthStart + 1 + i}`).numFmt = numFmt;
@@ -161,8 +165,9 @@ export async function buildConsolidatedWorkbook(ws: Workspace, model: OfficialMo
     n(e.baseAmountMinor), e.originalCurrency, Number(toDecimalString(money(e.originalAmountMinor, e.originalCurrency))),
     n(e.expenseMinor), n(e.incomeMinor), n(e.investmentMinor), n(e.otherReceivedMinor), n(e.otherSentMinor), n(e.rewardsMinor),
     e.decisionSource, e.layer, e.reason, e.note, e.provenance, e.sharedExpenseId, e.txnId,
+    DATE_BASIS_LABELS[e.dateSource ?? "transaction"], n(e.reportedSentMinor ?? 0), n(e.reportedReceivedMinor ?? 0), e.personalShareMinor == null ? null : n(e.personalShareMinor), e.adjustmentReason ?? null,
   ];
-  table(md, 1, MASTER_DATA_COLUMNS.map((c) => (c === "Amount" ? `Amount (${cur})` : c)), model.ledger.map(mdRow), MD_MONEY, { filter: true, widths: [12, 9, 9, 20, 16, 34, 24, 18, 18, 15, 14, 15, 14, 10, 12, 12, 12, 12, 12, 12, 10, 16, 22, 48, 30, 48, 18, 22] });
+  table(md, 1, MASTER_DATA_COLUMNS.map((c) => (c === "Amount" ? `Amount (${cur})` : c)), model.ledger.map(mdRow), MD_MONEY, { filter: true, widths: [12, 9, 9, 20, 16, 34, 24, 18, 18, 15, 14, 15, 14, 10, 12, 12, 12, 12, 12, 12, 10, 16, 22, 48, 30, 48, 18, 22, 26, 14, 14, 14, 40] });
 
   // ---- Income --------------------------------------------------------------
   const inc = wb.addWorksheet("Income", { views: [{ state: "frozen", ySplit: 1 }] });
@@ -173,10 +178,18 @@ export async function buildConsolidatedWorkbook(ws: Workspace, model: OfficialMo
   table(
     other,
     1,
-    ["Date", "Month", "Description", "Type", "Account", `Amount (${cur})`, "Investment", "Other received", "Other sent", "Rewards", "Reason", "Source", "Transaction ID"],
-    model.ledger.filter((e) => e.expenseMinor === 0 && e.incomeMinor === 0).map((e) => [dateOf(e.date), e.month, e.description, e.typeLabel, e.accountName, n(e.baseAmountMinor), n(e.investmentMinor), n(e.otherReceivedMinor), n(e.otherSentMinor), n(e.rewardsMinor), e.reason, e.provenance, e.txnId]),
+    ["Date", "Month", "Description", "Type", "Account", `Amount (${cur})`, "Investment", "Received", "Sent", "Rewards", "Also counted as", "Reason", "Source", "Transaction ID"],
+    // Entries that are neither expense nor income, plus expense- or income-bearing payments the user also reports as money sent/received (informational; counted once, under their disposition).
+    model.ledger
+      .filter((e) => (e.expenseMinor === 0 && e.incomeMinor === 0) || e.reportedSentMinor || e.reportedReceivedMinor)
+      .map((e) => [
+        dateOf(e.date), e.month, e.description, e.typeLabel, e.accountName, n(e.baseAmountMinor), n(e.investmentMinor),
+        n(e.otherReceivedMinor + (e.reportedReceivedMinor ?? 0)), n(e.otherSentMinor + (e.reportedSentMinor ?? 0)), n(e.rewardsMinor),
+        e.reportedSentMinor || e.reportedReceivedMinor ? `${e.typeLabel}${e.categoryName ? ` / ${e.categoryName}` : ""} — counted once in ${e.expenseMinor ? "expenditure" : "income"}` : null,
+        e.reason, e.provenance, e.txnId,
+      ]),
     [5, 6, 7, 8, 9],
-    { filter: true, widths: [12, 9, 36, 24, 20, 14, 12, 14, 12, 10, 50, 48, 22] },
+    { filter: true, widths: [12, 9, 36, 24, 20, 14, 12, 14, 12, 10, 40, 50, 48, 22] },
   );
 
   // ---- Rulebook ------------------------------------------------------------
@@ -277,6 +290,20 @@ export async function validateConsolidatedWorkbook(bytes: Uint8Array, model: Off
     add("Master Data expenditure = lifetime expenditure", model.lifetime.expensesMinor, sums.Expense);
     add("Master Data income = lifetime income", model.lifetime.incomeMinor, sums.Income);
     add("Master Data investments = lifetime investments", model.lifetime.investmentsMinor, sums.Investment);
+  }
+  const other = wb.getWorksheet("Other Entries");
+  if (other) {
+    const header = (other.getRow(1).values as unknown[]).slice(1).map(String);
+    const col = (name: string) => header.indexOf(name) + 1;
+    let sent = 0;
+    let received = 0;
+    other.eachRow((row, i) => {
+      if (i === 1 || !row.getCell(col("Transaction ID")).value) return;
+      sent += minorOf(row.getCell(col("Sent")).value);
+      received += minorOf(row.getCell(col("Received")).value);
+    });
+    add("Other Entries sheet: Sent = lifetime Other Entries – Sent", model.lifetime.otherEntriesSentMinor ?? model.lifetime.otherSentMinor, sent);
+    add("Other Entries sheet: Received = lifetime Other Entries – Received", model.lifetime.otherEntriesReceivedMinor ?? model.lifetime.otherReceivedMinor, received);
   }
   const inc = wb.getWorksheet("Income");
   if (inc) {

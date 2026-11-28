@@ -13,7 +13,7 @@
 import { answerMonthQuestion } from "@/lib/finance/actions";
 import { totalsFromEntries } from "@/lib/finance/analytics";
 import { fnv1a64 } from "@/lib/finance/ids";
-import { buildMonthView, buildTxnViews, ledgerEntry, type ReviewIssue, type TxnView } from "@/lib/finance/reconcile";
+import { buildMonthView, buildTxnViews, ledgerEntry, movementReportApplies, personalShareApplies, type ReviewIssue, type TxnView } from "@/lib/finance/reconcile";
 import type { MonthKey, MonthQuestionId, TransactionType } from "@/lib/finance/types";
 import { TYPE_LABELS } from "@/lib/format";
 import { toDecimalString, money } from "@/lib/money";
@@ -240,6 +240,14 @@ export interface PreviewRow {
   otherReceivedMinor: number;
   otherSentMinor: number;
   rewardsMinor: number;
+  /** Informational Other Entries amounts (the disposition is elsewhere, e.g. an expense paid to a person). */
+  reportedSentMinor: number;
+  reportedReceivedMinor: number;
+  /** The user's exact personal amount when it replaced the original (housing or personal share). */
+  personalShareMinor: number | null;
+  adjustmentReason: string | null;
+  /** How the date was established: document transaction date, confirmed posting date, or an assigned accounting date. */
+  dateSource: "transaction" | "posting" | "assigned";
   decisionSource: string;
   layer: DecisionLayer;
   reason: string;
@@ -269,6 +277,10 @@ export interface Preview {
   categoryTotals: { categoryId: string; name: string; totalMinor: number; subcategories: { categoryId: string; name: string; totalMinor: number }[] }[];
   refunds: PreviewRow[];
   shared: { sharedExpenseId: string; description: string; date: string; paidBy: string; totalMinor: number; userShareMinor: number; participants: { name: string; shareMinor: number }[]; method: string }[];
+  /** Expenses counted at the user's exact personal amount instead of the original (housing shares and personal shares). No receivable or payable is implied. */
+  personalShares: { txnId: string; date: string; description: string; category: string | null; kind: "housing" | "personal"; originalMinor: number; personalMinor: number; reason: string }[];
+  /** Entry counts by section (a transaction reported in Other Entries is also counted under its disposition). */
+  counts: { expenseEntries: number; refundEntries: number; incomeEntries: number; otherEntriesReceived: number; otherEntriesSent: number; transfers: number; investments: number; rewards: number; exclusions: number; adjustments: number; transactions: number };
   otherReceived: PreviewRow[];
   otherSent: PreviewRow[];
   investments: { contributions: PreviewRow[]; withdrawals: PreviewRow[]; netMinor: number };
@@ -289,6 +301,11 @@ export interface Preview {
     otherSentMinor: number;
     rewardsMinor: number;
     transactionCount: number;
+    /** Other Entries totals: money sent/received dispositions plus informational reports of transactions counted elsewhere. */
+    otherEntriesSentMinor: number;
+    otherEntriesReceivedMinor: number;
+    reportedSentMinor: number;
+    reportedReceivedMinor: number;
   };
   layers: Record<DecisionLayer, number>;
   validation: PreviewCheck[];
@@ -341,9 +358,23 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
       otherReceivedMinor: e.otherReceivedMinor,
       otherSentMinor: e.otherSentMinor,
       rewardsMinor: e.rewardsMinor,
+      reportedSentMinor: e.reportedSentMinor ?? 0,
+      reportedReceivedMinor: e.reportedReceivedMinor ?? 0,
+      personalShareMinor: e.personalShareMinor ?? null,
+      adjustmentReason: e.adjustmentReason ?? null,
+      dateSource: e.dateSource ?? "transaction",
       decisionSource: e.sharedExpenseId ? "shared_expense" : e.decisionSource,
       layer: layerOfEntry(e),
-      reason: [e.sharedExpenseId ? `Shared expense you described: only your share counts.` : e.reason, v.housingShareMinor !== null ? "Personal housing share confirmed by you." : null, t.currency !== cur && v.baseAmountMinor !== null ? `${cur} amount confirmed by you.` : null].filter(Boolean).join(" "),
+      reason: [
+        e.sharedExpenseId ? `Shared expense you described: only your share counts.` : e.reason,
+        v.housingShareMinor !== null ? "Personal housing share confirmed by you." : null,
+        personalShareApplies(v) ? `${v.personalShare!.reason}: your personal amount ${dec(v.personalShare!.shareMinor, cur)} ${cur} counts (original ${dec(-(v.baseAmountMinor ?? 0), cur)} ${cur}).` : null,
+        movementReportApplies(v) ? `Also listed in Other Entries as money ${v.movementReport} (counted once, under ${TYPE_LABELS[e.type]}).` : null,
+        e.dateSource === "assigned" ? "Assigned accounting date (no verified transaction date)." : null,
+        t.currency !== cur && v.baseAmountMinor !== null ? `${cur} amount confirmed by you.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
       provenance: t.origin === "manual" ? `Manual entry — ${t.sourceRef ?? "user"}` : `${t.fileName ?? "file"}, ${t.sourceRef ?? `row ${t.rowRef}`} (${t.extractionMethod ?? t.origin}, sha256 ${t.fileFingerprint?.slice(0, 12) ?? "?"})`,
       note: t.note,
     };
@@ -380,8 +411,8 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
   const sections = {
     income: byType((r) => r.incomeMinor !== 0),
     expenses: rows.filter((r) => r.expenseMinor !== 0),
-    otherReceived: byType((r) => r.otherReceivedMinor !== 0),
-    otherSent: byType((r) => r.otherSentMinor !== 0),
+    otherReceived: byType((r) => r.otherReceivedMinor !== 0 || r.reportedReceivedMinor !== 0),
+    otherSent: byType((r) => r.otherSentMinor !== 0 || r.reportedSentMinor !== 0),
     investments: byType((r) => r.investmentMinor !== 0),
     rewards: byType((r) => r.rewardsMinor !== 0),
     neutral: byType((r) => NEUTRAL.has(r.type) && r.expenseMinor === 0),
@@ -397,6 +428,9 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     const orig = `${dec(Math.abs(t.amountMinor), t.currency)} ${t.currency}`;
     const corr = engine.corrections[t.id];
     if (v.housingShareMinor !== null) add("Housing personal amount", `${orig} → ${dec(v.housingShareMinor, cur)} ${cur} counted (confirmed by you this month)`);
+    if (personalShareApplies(v)) add("Personal amount", `${orig} → ${dec(v.personalShare!.shareMinor, cur)} ${cur} counted — ${v.personalShare!.reason}. The original transaction is kept; no receivable or payable is created.`);
+    if (movementReportApplies(v)) add("Also in Other Entries", `Listed as money ${v.movementReport} (${orig}); counted once in totals, under ${TYPE_LABELS[v.effectiveType]}${v.classification.categoryId ? ` / ${catName(v.classification.categoryId)}` : ""}`);
+    if (t.dateSource === "assigned") add("Assigned accounting date", `${t.txnDate} assigned on your instruction because the actual payment date is unknown — not a verified transaction date`);
     if (t.currency !== cur && v.baseAmountMinor !== null) add("Base-currency amount", `${orig} → ${dec(Math.abs(v.baseAmountMinor), cur)} ${cur} (amount you confirmed; no rate assumed)`);
     if (v.sharedExpense) add("Shared split", `${dec(v.sharedExpense.totalMinor, cur)} total → your share ${dec(v.sharedExpense.userShareMinor, cur)} ${cur} (${v.sharedExpense.splitMethod})`);
     const dupe = engine.resolutions.duplicates[t.id];
@@ -431,6 +465,10 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
       engine.settlements.filter((x) => x.txnId && entries.some((e) => e.txnId === x.txnId && e.type === "reimbursement")).reduce((a, x) => a + x.amountMinor, 0),
       entries.filter((e) => e.type === "reimbursement").reduce((a, e) => a + e.otherReceivedMinor, 0),
     ),
+    check("Other Entries – Sent = money sent + payments also reported as sent (informational; not in expenditure)", t.otherSentMinor + (t.reportedSentMinor ?? 0), (independent.otherSentMinor) + (independent.reportedSentMinor ?? 0)),
+    check("Other Entries – Received = money received + receipts also reported as received", t.otherReceivedMinor + (t.reportedReceivedMinor ?? 0), independent.otherReceivedMinor + (independent.reportedReceivedMinor ?? 0)),
+    check("Payments reported in Other Entries count at most once in expenditure", 0, entries.filter((e) => (e.reportedSentMinor || e.reportedReceivedMinor) && (e.otherSentMinor || e.otherReceivedMinor)).length, "count"),
+    check("Personal amounts never exceed the original amount", 0, entries.filter((e) => e.personalShareMinor != null && e.personalShareMinor > Math.abs(e.baseAmountMinor)).length, "count"),
     check("Transaction IDs are unique", entries.length, new Set(entries.map((e) => e.txnId)).size, "count"),
     check("Every transaction appears in the itemised preview (counted, neutral, excluded or unresolved)", rows.length, new Set([...shown, ...unresolved.map((r) => r.txnId)]).size, "count"),
   ];
@@ -467,10 +505,39 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     otherSentMinor: t.otherSentMinor,
     rewardsMinor: t.rewardsMinor,
     transactionCount: t.transactionCount,
+    otherEntriesSentMinor: t.otherSentMinor + (t.reportedSentMinor ?? 0),
+    otherEntriesReceivedMinor: t.otherReceivedMinor + (t.reportedReceivedMinor ?? 0),
+    reportedSentMinor: t.reportedSentMinor ?? 0,
+    reportedReceivedMinor: t.reportedReceivedMinor ?? 0,
+  };
+  const personalShares: Preview["personalShares"] = mv.transactions
+    .filter((v) => (v.housingShareMinor !== null && v.contribution.expenseMinor !== 0) || personalShareApplies(v))
+    .map((v) => ({
+      txnId: v.txn.id,
+      date: v.txn.txnDate,
+      description: v.txn.description,
+      category: catName(v.classification.categoryId),
+      kind: v.housingShareMinor !== null ? ("housing" as const) : ("personal" as const),
+      originalMinor: -(v.baseAmountMinor ?? 0),
+      personalMinor: v.housingShareMinor ?? v.personalShare!.shareMinor,
+      reason: v.housingShareMinor !== null ? "Original bill replaced by your confirmed personal housing amount" : v.personalShare!.reason,
+    }));
+  const counts: Preview["counts"] = {
+    expenseEntries: rows.filter((r) => r.expenseMinor !== 0 && r.type !== "merchant_refund").length,
+    refundEntries: refunds.length,
+    incomeEntries: sections.income.length,
+    otherEntriesReceived: sections.otherReceived.length,
+    otherEntriesSent: sections.otherSent.length,
+    transfers: sections.neutral.length,
+    investments: sections.investments.length,
+    rewards: sections.rewards.length,
+    exclusions: sections.exclusions.length,
+    adjustments: adjustments.length,
+    transactions: rows.length,
   };
   const hashBasis = {
     month,
-    rows: rows.map((r) => [r.txnId, r.type, r.categoryId, r.baseAmountMinor, r.expenseMinor, r.incomeMinor, r.investmentMinor, r.otherReceivedMinor, r.otherSentMinor, r.rewardsMinor, r.decisionSource]),
+    rows: rows.map((r) => [r.txnId, r.type, r.categoryId, r.baseAmountMinor, r.expenseMinor, r.incomeMinor, r.investmentMinor, r.otherReceivedMinor, r.otherSentMinor, r.rewardsMinor, r.decisionSource, r.reportedSentMinor, r.reportedReceivedMinor, r.personalShareMinor, r.dateSource, r.reason]),
     totals,
     coverage: coverage.map((c) => [c.accountId, c.status, c.documents.length, c.userStatement]),
     shared: monthShared.map((x) => [x.id, x.totalMinor, x.userShareMinor, x.participants]),
@@ -485,7 +552,7 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
         fromVersion: officialVersion.version,
         startedAt: closure.revision?.startedAt ?? closure.reopenedAt ?? "",
         reason: closure.revision?.reason ?? closure.reopenReason ?? "",
-        official: (({ incomeMinor, expensesMinor, netSavingsMinor, savingsRatePercent, investmentsMinor, otherReceivedMinor, otherSentMinor, rewardsMinor, transactionCount }) => ({ incomeMinor, expensesMinor, netSavingsMinor, savingsRatePercent, investmentsMinor, otherReceivedMinor, otherSentMinor, rewardsMinor, transactionCount }))(officialVersion.totals),
+        official: (({ incomeMinor, expensesMinor, netSavingsMinor, savingsRatePercent, investmentsMinor, otherReceivedMinor, otherSentMinor, rewardsMinor, transactionCount, reportedSentMinor = 0, reportedReceivedMinor = 0 }) => ({ incomeMinor, expensesMinor, netSavingsMinor, savingsRatePercent, investmentsMinor, otherReceivedMinor, otherSentMinor, rewardsMinor, transactionCount, reportedSentMinor, reportedReceivedMinor, otherEntriesSentMinor: otherSentMinor + reportedSentMinor, otherEntriesReceivedMinor: otherReceivedMinor + reportedReceivedMinor }))(officialVersion.totals),
       }
     : null;
   return {
@@ -502,6 +569,8 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     categoryTotals,
     refunds,
     shared: monthShared.map((x) => ({ sharedExpenseId: x.id, description: x.description, date: x.date, paidBy: x.paidBy, totalMinor: x.totalMinor, userShareMinor: x.userShareMinor, participants: x.participants, method: x.splitMethod })),
+    personalShares,
+    counts,
     otherReceived: sections.otherReceived,
     otherSent: sections.otherSent,
     investments: { contributions: byType((r) => r.investmentMinor > 0), withdrawals: byType((r) => r.investmentMinor < 0), netMinor: t.investmentsMinor },
@@ -538,7 +607,16 @@ export function renderPreviewMarkdown(p: Preview, version?: number): string {
     if (!body.length) return lines.push("_None._", "");
     lines.push(`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...body.map((r) => `| ${r.map((x) => String(x).replace(/\|/g, "\\|")).join(" | ")} |`), "");
   };
-  const txRows = (rows: PreviewRow[], value: (r: PreviewRow) => number) => rows.map((r) => [r.date, r.description, r.account, r.category ?? "—", m(value(r)), r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]);
+  const dateCell = (r: PreviewRow) => (r.dateSource === "assigned" ? `${r.date} (assigned accounting date)` : r.dateSource === "posting" ? `${r.date} (posting date)` : r.date);
+  const txRows = (rows: PreviewRow[], value: (r: PreviewRow) => number) => rows.map((r) => [dateCell(r), r.description, r.account, r.category ?? "—", m(value(r)), r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]);
+  const movementRows = (rows: PreviewRow[], dir: "sent" | "received") =>
+    rows.map((r) => {
+      const disposition = dir === "sent" ? r.otherSentMinor : r.otherReceivedMinor;
+      const reported = dir === "sent" ? r.reportedSentMinor : r.reportedReceivedMinor;
+      const how = disposition !== 0 ? `${r.typeLabel} (Other Entries only)` : `Also counted as ${r.typeLabel}${r.category ? ` / ${r.category}` : ""} — ${m(r.expenseMinor || r.incomeMinor)} in totals`;
+      return [dateCell(r), r.description, r.account, m(disposition !== 0 ? disposition : reported), how, r.layer.replace(/_/g, " "), r.txnId];
+    });
+  const movementHead = ["Date", "Description", "Account", `Amount (${c})`, "Disposition", "Decided by", "ID"];
   const head = ["Date", "Description", "Account", "Category", `Amount (${c})`, "Type", "Decided by", "ID"];
 
   lines.push(`# Preview — ${p.profile} — ${p.month}${version ? ` (preview v${version})` : ""}`, "");
@@ -563,8 +641,8 @@ export function renderPreviewMarkdown(p: Preview, version?: number): string {
     ["Net savings (income − expenditure)", m(p.totals.netSavingsMinor)],
     ["Savings rate", p.totals.savingsRatePercent === null ? "— (no positive income)" : `${p.totals.savingsRatePercent.toFixed(2)}%`],
     ["Investments (net, tracked separately)", m(p.totals.investmentsMinor)],
-    ["Other money received", m(p.totals.otherReceivedMinor)],
-    ["Other money sent", m(p.totals.otherSentMinor)],
+    ["Other Entries – Received", `${m(p.totals.otherEntriesReceivedMinor)}${p.totals.reportedReceivedMinor ? ` (of which ${m(p.totals.reportedReceivedMinor)} also counted under income or refunds)` : ""}`],
+    ["Other Entries – Sent", `${m(p.totals.otherEntriesSentMinor)}${p.totals.reportedSentMinor ? ` (of which ${m(p.totals.reportedSentMinor)} also counted as expenses — counted once in expenditure)` : ""}`],
     ["Rewards / cashback (separate)", m(p.totals.rewardsMinor)],
   ]);
   lines.push("## Category totals", "");
@@ -584,16 +662,18 @@ export function renderPreviewMarkdown(p: Preview, version?: number): string {
   table(head, txRows(p.refunds, (r) => r.expenseMinor));
   lines.push("## Shared-expense adjustments", "");
   table(["Date", "Description", "Paid by", `Total (${c})`, `Your share (${c})`, "Others", "Method"], p.shared.map((x) => [x.date, x.description, x.paidBy, m(x.totalMinor), m(x.userShareMinor), x.participants.map((pp) => `${pp.name} ${m(pp.shareMinor)}`).join("; "), x.method]));
-  lines.push("## Other money received", "");
-  table(head, txRows(p.otherReceived, (r) => r.otherReceivedMinor));
-  lines.push("## Other money sent", "");
-  table(head, txRows(p.otherSent, (r) => r.otherSentMinor));
+  lines.push("## Personal-share adjustments (your exact personal amount counts; no money owed is created)", "");
+  table(["Date", "Description", "Category", `Original (${c})`, `Counted (${c})`, `Not counted (${c})`, "Reason", "ID"], p.personalShares.map((x) => [x.date, x.description, x.category ?? "—", m(x.originalMinor), m(x.personalMinor), m(x.originalMinor - x.personalMinor), x.reason, x.txnId]));
+  lines.push(`## Other Entries – Received (${m(p.totals.otherEntriesReceivedMinor)} ${c})`, "");
+  table(movementHead, movementRows(p.otherReceived, "received"));
+  lines.push(`## Other Entries – Sent (${m(p.totals.otherEntriesSentMinor)} ${c})`, "");
+  table(movementHead, movementRows(p.otherSent, "sent"));
   lines.push(`## Investments (net ${m(p.investments.netMinor)} ${c})`, "");
   table(head, txRows([...p.investments.contributions, ...p.investments.withdrawals], (r) => r.investmentMinor));
   lines.push("## Rewards and cashback", "");
   table(head, txRows(p.rewards, (r) => r.rewardsMinor));
   lines.push("## Transfers and card repayments (not income or spending)", "");
-  table(["Date", "Description", "Account", "Original amount", "Type", "Decided by", "ID"], p.neutral.map((r) => [r.date, r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]));
+  table(["Date", "Description", "Account", "Original amount", "Type", "Decided by", "ID"], p.neutral.map((r) => [dateCell(r), r.description, r.account, `${r.originalAmount} ${r.originalCurrency}`, r.typeLabel, r.layer.replace(/_/g, " "), r.txnId]));
   lines.push("## Adjustments (what changed from the documents, and who decided)", "");
   table(["Date", "Description", "Adjustment", "Detail", "ID"], p.adjustments.map((a) => [a.date, a.description, a.kind, a.detail, a.txnId]));
   lines.push("## Exclusions and reasons", "");
@@ -606,6 +686,21 @@ export function renderPreviewMarkdown(p: Preview, version?: number): string {
     lines.push(`## Rows dated outside ${p.month} (not counted here)`, "");
     table(["Document", "Where", "Date", "Description", "Amount"], p.outsideMonth.map((r) => [r.document, r.sourceRef, r.date, r.description, r.amount]));
   }
+  lines.push("## Entry counts", "");
+  const k = p.counts;
+  table(["Section", "Entries"], [
+    ["Expense entries (excluding refunds)", k.expenseEntries],
+    ["Refund entries", k.refundEntries],
+    ["Income entries", k.incomeEntries],
+    ["Other Entries – Received", k.otherEntriesReceived],
+    ["Other Entries – Sent", k.otherEntriesSent],
+    ["Transfers and card repayments", k.transfers],
+    ["Investment entries", k.investments],
+    ["Rewards entries", k.rewards],
+    ["Exclusions", k.exclusions],
+    ["Adjustments recorded", k.adjustments],
+    ["Transactions in the month (each counted once in totals)", k.transactions],
+  ]);
   lines.push("## How each line was decided", "");
   table(["Layer", "Transactions"], Object.entries(p.layers).map(([k, v]) => [k.replace(/_/g, " "), v]));
   lines.push("## Validation", "");

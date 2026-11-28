@@ -7,9 +7,9 @@ from the same approved ledger as the JSON outputs. Written only after approval
 ## Sheets — exactly these, in this order
 
 1. **Overview** — key figures (total income, personal expenditure, net savings, savings rate, net investments, approved months, transactions); monthly summary and trend (income, expenditure, net savings, savings rate, investments, other received/sent, rewards, cumulative savings, change vs previous month, transactions) with formula totals; category matrix (reporting categories × months, formula totals); validation checks.
-2. **Master Data** — every approved entry. Columns: Date, Month, Approved version, Account, Account ID, Description, Merchant, Type, Type code, Category, Category ID, Reports under, Amount (base), Original currency, Original amount, Expense, Income, Investment, Other received, Other sent, Rewards, Decision source, Decision layer, Reason, Note, Provenance, Shared expense ID, Transaction ID. The codes and IDs make the workbook restorable exactly.
+2. **Master Data** — every approved entry. Columns: Date, Month, Approved version, Account, Account ID, Description, Merchant, Type, Type code, Category, Category ID, Reports under, Amount (base), Original currency, Original amount, Expense, Income, Investment, Other received, Other sent, Rewards, Decision source, Decision layer, Reason, Note, Provenance, Shared expense ID, Transaction ID, Date basis, Reported sent (informational), Reported received (informational), Personal amount, Adjustment reason. The codes and IDs make the workbook restorable exactly (workbooks without the last five columns still restore).
 3. **Income** — income entries.
-4. **Other Entries** — entries that are neither expense nor income (transfers, repayments, investments, other money, rewards, exclusions).
+4. **Other Entries** — entries that are neither expense nor income (transfers, repayments, investments, other money, rewards, exclusions), plus expense- or income-bearing payments the user reports as money sent/received (“Also counted as” says where they count, once). Received/Sent columns total the Other Entries figures.
 5. **Rulebook** — categories (definition, parent, status, merged into), rules in the user's words with how each is applied, policies.
 6. **One sheet per approved month**, named like `Sep 2026` — itemised expenses (formula total), category totals, month summary.
 

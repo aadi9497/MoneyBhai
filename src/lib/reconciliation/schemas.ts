@@ -176,6 +176,25 @@ export const decisionInput = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("exclude"), txnId: z.string(), reason: z.string().trim().min(1), userStatement: statement }),
   z.object({ kind: z.literal("housing_share"), txnId: z.string(), personalShare: amount, userStatement: statement }),
+  /**
+   * The user's exact final personal amount for one non-housing expense. Only
+   * this amount counts; the original stays as evidence. No participant,
+   * receivable, payable or settlement is involved.
+   */
+  z.object({
+    kind: z.literal("personal_share"),
+    txnId: z.string(),
+    personalShare: amount,
+    reason: z.string().trim().min(1).default("Original expense adjusted to your final personal share"),
+    userStatement: statement,
+  }),
+  z.object({ kind: z.literal("remove_personal_share"), txnId: z.string(), userStatement: statement }),
+  /**
+   * Reporting attribute: also list the transaction in Other Entries as money
+   * sent or received (e.g. an expense paid to a person). Never changes
+   * expenditure or income. `null` removes it.
+   */
+  z.object({ kind: z.literal("report_movement"), txnId: z.string(), report: z.enum(["sent", "received"]).nullable(), userStatement: statement }),
   z.object({ kind: z.literal("fx_amount"), txnId: z.string(), baseAmount: amount, note: z.string().default(""), userStatement: statement }),
   z.object({ kind: z.literal("duplicate"), txnId: z.string(), decision: z.enum(["keep", "exclude"]), userStatement: statement }),
   z.object({ kind: z.literal("confirm_date"), txnId: z.string(), userStatement: statement }),
@@ -235,6 +254,8 @@ export const decisionInput = z.discriminatedUnion("kind", [
     note: z.string().nullable().default(null),
     /** Required when a transaction with the same amount exists within 3 days on any account (the user confirmed it is a separate payment). */
     notDuplicateConfirmed: z.boolean().default(false),
+    /** "assigned": the user did not give the payment date; `date` is an accounting date assigned on their instruction (e.g. month-end), never presented as a verified transaction date. */
+    dateBasis: z.enum(["actual", "assigned"]).default("actual"),
     userStatement: statement,
   }),
   z.object({

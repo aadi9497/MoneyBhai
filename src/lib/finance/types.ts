@@ -156,8 +156,13 @@ export interface SourceTransaction {
   note: string | null;
   /** Classification recorded in the user's own historical workbook (type and category columns). */
   hint?: ClassificationHint | null;
-  /** Which statement date became txnDate ("posting" only when the user confirmed it). */
-  dateSource?: "transaction" | "posting";
+  /**
+   * Which date became txnDate: the document's transaction date, its posting
+   * date ("posting" only when the user confirmed it), or an accounting date
+   * assigned on the user's instruction because the actual date is unknown
+   * ("assigned" — never presented as a verified transaction date).
+   */
+  dateSource?: "transaction" | "posting" | "assigned";
   /** Bank-provided transaction type, category and memo, kept verbatim. */
   bankType?: string | null;
   bankCategory?: string | null;
@@ -330,7 +335,29 @@ export interface Resolutions {
   /** key `${month}|${accountId}` */
   coverage: Record<string, "no_activity" | "historical_workbook">;
   questions: Record<MonthKey, Partial<Record<MonthQuestionId, MonthQuestionAnswer>>>;
+  /**
+   * Exact personal amounts the user confirmed for individual expenses (not
+   * housing): only this amount counts as expenditure; the original transaction
+   * and amount are kept. No counterparty, receivable or payable is created.
+   * Optional for backward compatibility.
+   */
+  personalShares?: Record<string, PersonalShare>;
+  /**
+   * Reporting attribute, separate from the financial disposition: the
+   * transaction is also listed in Other Entries as money sent or received
+   * (e.g. a payment to a person that is also a personal expense). It never
+   * changes expenditure, income or any other bucket. Optional for backward compatibility.
+   */
+  movementReports?: Record<string, MovementReport>;
 }
+
+export interface PersonalShare {
+  shareMinor: number;
+  /** Why the amount was adjusted, in the user's terms. */
+  reason: string;
+}
+
+export type MovementReport = "sent" | "received";
 
 export interface LedgerEntry {
   txnId: string;
@@ -355,6 +382,15 @@ export interface LedgerEntry {
   decisionSource: DecisionSource;
   reason: string;
   note: string | null;
+  /** Informational Other Entries amounts for a transaction whose disposition is elsewhere (e.g. an expense paid to a person). Never part of expenditure or income. */
+  reportedSentMinor?: number;
+  reportedReceivedMinor?: number;
+  /** The user's exact personal amount when it replaced the original amount (housing or personal share). */
+  personalShareMinor?: number | null;
+  /** Why the counted amount differs from the original (e.g. "Original expense adjusted to your final personal share"). */
+  adjustmentReason?: string | null;
+  /** How the date was established (see SourceTransaction.dateSource). */
+  dateSource?: "transaction" | "posting" | "assigned";
 }
 
 export interface MonthTotals {
@@ -370,6 +406,12 @@ export interface MonthTotals {
   otherSentMinor: number;
   rewardsMinor: number;
   transactionCount: number;
+  /** Informational money-movement amounts of transactions counted elsewhere (see LedgerEntry.reportedSentMinor). Optional for snapshots made before they existed. */
+  reportedSentMinor?: number;
+  reportedReceivedMinor?: number;
+  /** Other Entries totals: money sent/received dispositions plus the informational reports. Never part of net savings. */
+  otherEntriesSentMinor?: number;
+  otherEntriesReceivedMinor?: number;
 }
 
 export interface ApprovalVersion {
@@ -399,6 +441,8 @@ export interface MonthScopedRecords {
   questions: Partial<Record<MonthQuestionId, MonthQuestionAnswer>> | null;
   sharedExpenses: SharedExpense[];
   settlements: Settlement[];
+  personalShares?: Record<string, PersonalShare>;
+  movementReports?: Record<string, MovementReport>;
 }
 
 /** An editable draft revision of an approved month. The latest approved version stays official until the revision is approved. */

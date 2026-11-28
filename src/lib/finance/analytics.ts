@@ -34,6 +34,8 @@ export function totalsFromEntries(entries: readonly LedgerEntry[], currency: str
   let received = 0;
   let sent = 0;
   let rewards = 0;
+  let reportedSent = 0;
+  let reportedReceived = 0;
   for (const e of entries) {
     if (e.expenseMinor !== 0 && e.categoryId) byCategory[e.categoryId] = (byCategory[e.categoryId] ?? 0) + e.expenseMinor;
     expenses += e.expenseMinor;
@@ -42,22 +44,31 @@ export function totalsFromEntries(entries: readonly LedgerEntry[], currency: str
     received += e.otherReceivedMinor;
     sent += e.otherSentMinor;
     rewards += e.rewardsMinor;
+    reportedSent += e.reportedSentMinor ?? 0;
+    reportedReceived += e.reportedReceivedMinor ?? 0;
   }
-  return finishTotals({ currency, incomeMinor: income, expensesMinor: expenses, expensesByCategory: byCategory, investmentsMinor: investments, otherReceivedMinor: received, otherSentMinor: sent, rewardsMinor: rewards, transactionCount: entries.length });
+  return finishTotals({ currency, incomeMinor: income, expensesMinor: expenses, expensesByCategory: byCategory, investmentsMinor: investments, otherReceivedMinor: received, otherSentMinor: sent, rewardsMinor: rewards, transactionCount: entries.length, reportedSentMinor: reportedSent, reportedReceivedMinor: reportedReceived });
 }
 
-function finishTotals(t: Omit<MonthTotals, "netSavingsMinor" | "savingsRatePercent">): MonthTotals {
+function finishTotals(t: Omit<MonthTotals, "netSavingsMinor" | "savingsRatePercent" | "otherEntriesSentMinor" | "otherEntriesReceivedMinor">): MonthTotals {
   const net = t.incomeMinor - t.expensesMinor;
   const rate = percentageOf(money(net, t.currency), money(t.incomeMinor, t.currency));
-  return { ...t, netSavingsMinor: net, savingsRatePercent: rate === null ? null : Math.round(rate * 100) / 100 };
+  // Other Entries = money sent/received dispositions + informational reports of transactions counted elsewhere. Never part of net savings.
+  return {
+    ...t,
+    netSavingsMinor: net,
+    savingsRatePercent: rate === null ? null : Math.round(rate * 100) / 100,
+    otherEntriesSentMinor: t.otherSentMinor + (t.reportedSentMinor ?? 0),
+    otherEntriesReceivedMinor: t.otherReceivedMinor + (t.reportedReceivedMinor ?? 0),
+  };
 }
 
 export function sumTotals(list: readonly MonthTotals[], currency: string): MonthTotals {
   const byCategory: Record<string, number> = {};
-  const acc = { incomeMinor: 0, expensesMinor: 0, investmentsMinor: 0, otherReceivedMinor: 0, otherSentMinor: 0, rewardsMinor: 0, transactionCount: 0 };
+  const acc = { incomeMinor: 0, expensesMinor: 0, investmentsMinor: 0, otherReceivedMinor: 0, otherSentMinor: 0, rewardsMinor: 0, transactionCount: 0, reportedSentMinor: 0, reportedReceivedMinor: 0 };
   for (const t of list) {
     if (t.currency !== currency) throw new Error(`Cannot combine ${t.currency} totals with ${currency}.`);
-    for (const key of Object.keys(acc) as (keyof typeof acc)[]) acc[key] += t[key];
+    for (const key of Object.keys(acc) as (keyof typeof acc)[]) acc[key] += t[key] ?? 0;
     for (const [id, v] of Object.entries(t.expensesByCategory)) if (v !== 0) byCategory[id] = (byCategory[id] ?? 0) + v;
   }
   return finishTotals({ currency, ...acc, expensesByCategory: byCategory });

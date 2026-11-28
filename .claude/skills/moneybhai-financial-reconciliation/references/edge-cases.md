@@ -19,7 +19,9 @@
 | Shared housing | Ask the final personal share for each housing bill and the month's total (`finalPersonalHousing`); the preview checks Rent equals it. A flatmate's transfer is `money_received`. |
 | Shared expense, user paid | `shared_expense` with the exact split the user states; reimbursements later settle receivables. |
 | Someone else paid | `shared_expense` with `txnId: null`, `paidBy: <name>`, `total`; only the user's share counts; a payable is created. |
-| User gives their final share | `split.method: personal_share` — used as given, never divided again. |
+| User gives their final share (no money owed) | `personal_share` decision — used exactly as given; no participant or receivable. Only when the user wants the others' part tracked as owed: `shared_expense` with `split.method: personal_share`. |
+| Expense paid to a person, also to appear under Sent | Classify by purpose, then `report_movement sent`. Counted once in expenditure; listed in both sections. |
+| Manual item without a date | Ask; if the user says to use a month-end (or other) accounting date, `dateBasis: assigned`. |
 | Reimbursement larger than owed | Refused. Ask what the extra is and classify it separately. |
 | Cash purchases (withdrawal policy) | Already counted at withdrawal; do not add them. |
 | Refund in a later month | Negative expense in its own month, original category. |

@@ -192,7 +192,8 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
 export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationContext): Classification {
   // 1. Explicit transaction correction
   const correction = ctx.corrections[txn.id];
-  if (correction) return fromCorrection(correction, "correction", null, "Your correction for this transaction.");
+  // The user's own reason is kept with the decision (never replaced by generic wording).
+  if (correction) return fromCorrection(correction, "correction", null, correction.note ? `${correction.type === "excluded" ? "Excluded by you" : "Your correction"}: ${correction.note}` : "Your correction for this transaction.");
 
   // 2. Approved monthly adjustment
   const month = monthKey(txn.txnDate);

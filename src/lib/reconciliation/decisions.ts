@@ -5,6 +5,7 @@
  * audit trail; this module only translates the skill's JSON contract.
  */
 import { monthKey } from "@/lib/dates";
+import { money, toDecimalString } from "@/lib/money";
 import {
   FinanceError,
   addManualTransaction,
@@ -18,8 +19,11 @@ import {
   markNotShared,
   recordSettlement,
   resolveDuplicate,
+  clearPersonalShare,
   setFxBaseAmount,
   setHousingShare,
+  setMovementReport,
+  setPersonalShare,
   updateProfile,
 } from "@/lib/finance/actions";
 import { newId } from "@/lib/finance/ids";
@@ -188,6 +192,29 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         result = `${txn.description}: personal housing share ${d.personalShare} ${base}`;
         break;
       }
+      case "personal_share": {
+        const txn = txnOf(engine, d.txnId);
+        month = monthKey(txn.txnDate);
+        const view = buildTxnViews(engine).find((v) => v.txn.id === txn.id)!;
+        if (view.classification.categoryId === "rent") throw new SkillError(`“${txn.description}” is a housing bill: record its personal amount with housing_share.`);
+        engine = setPersonalShare(engine, d.txnId, amountToMinor(d.personalShare, base), d.reason);
+        result = `${txn.description}: ${toDecimalString(money(-txn.amountMinor, txn.currency))} ${txn.currency} → personal amount ${d.personalShare} ${base} (${d.reason}); no receivable or payable created`;
+        break;
+      }
+      case "remove_personal_share": {
+        const txn = txnOf(engine, d.txnId);
+        month = monthKey(txn.txnDate);
+        engine = clearPersonalShare(engine, d.txnId);
+        result = `${txn.description}: personal amount removed`;
+        break;
+      }
+      case "report_movement": {
+        const txn = txnOf(engine, d.txnId);
+        month = monthKey(txn.txnDate);
+        engine = setMovementReport(engine, d.txnId, d.report);
+        result = `${txn.description}: ${d.report ? `also reported in Other Entries as money ${d.report} (expenditure and income unchanged)` : "Other Entries report removed"}`;
+        break;
+      }
       case "fx_amount": {
         const txn = txnOf(engine, d.txnId);
         month = monthKey(txn.txnDate);
@@ -268,7 +295,7 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         }
         if (d.classification) validateClassification(engine, correctionOf(d.classification));
         month = monthKey(d.date);
-        engine = addManualTransaction(engine, { accountId: d.accountId, date: d.date, description: d.description, amountMinor: signed, currency, note: [d.note, `Source: ${d.evidence}`, `User: “${d.userStatement}”`].filter(Boolean).join(" · "), now });
+        engine = addManualTransaction(engine, { accountId: d.accountId, date: d.date, description: d.description, amountMinor: signed, currency, note: [d.dateBasis === "assigned" ? "Assigned accounting date (no verified transaction date)" : null, d.note, `Source: ${d.evidence}`, `User: “${d.userStatement}”`].filter(Boolean).join(" · "), dateSource: d.dateBasis === "assigned" ? "assigned" : "transaction", now });
         const created = engine.transactions.at(-1)!;
         engine = { ...engine, transactions: engine.transactions.map((t) => (t.id === created.id ? { ...t, sourceRef: d.evidence, extractionMethod: "user_statement" } : t)) };
         if (d.baseAmount) engine = setFxBaseAmount(engine, created.id, amountToMinor(d.baseAmount, base), `Confirmed by user: “${d.userStatement}”`);
@@ -300,7 +327,8 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         if (new Set(parts.map((p) => p.t.id)).size !== parts.length) throw new SkillError("A transaction is listed twice.");
         for (const { t, v } of parts) {
           if (v.baseAmountMinor === null) throw new SkillError(`Confirm the ${base} amount of “${t.description}” first.`);
-          if (v.sharedExpense || engine.settlements.some((x) => x.txnId === t.id) || v.housingShareMinor !== null) throw new SkillError(`“${t.description}” has a split, settlement or housing share; remove it before consolidating.`);
+          if (v.sharedExpense || engine.settlements.some((x) => x.txnId === t.id) || v.housingShareMinor !== null || v.personalShare) throw new SkillError(`“${t.description}” has a split, settlement, housing share or personal amount; remove it before consolidating.`);
+          if (v.movementReport) throw new SkillError(`“${t.description}” is reported in Other Entries; remove the report (report_movement null) before consolidating.`);
           if (v.effectiveType === "excluded" || v.excludedAsDuplicate) throw new SkillError(`“${t.description}” is already excluded.`);
           if (t.extractionMethod === "user_authorised_consolidation") throw new SkillError(`“${t.description}” is itself a consolidation.`);
         }

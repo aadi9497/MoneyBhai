@@ -22,7 +22,7 @@ decides which expense bucket. Every transaction contributes to at most one bucke
 | `merchant_refund` | Negative expense in the original category, on the refund date |
 | `income` | Income — only user-designated income sources match automatically |
 | `reimbursement` | Other money received; settles receivables; never income; never reduces expenses again |
-| `money_sent` / `money_received` / `loan_principal` | Other money sent / received |
+| `money_sent` / `money_received` / `loan_principal` | Other money sent / received (dispositions) |
 | `cashback_reward` | Rewards (separate); does not reduce spending |
 | `credit_card_repayment`, `internal_transfer`, `international_self_transfer` | Nothing — money moving between the user's own accounts |
 | `investment` | Investments, tracked separately (contributions positive, withdrawals negative); not an expense |
@@ -58,6 +58,9 @@ decides which expense bucket. Every transaction contributes to at most one bucke
 | Situation | Rule |
 |---|---|
 | Housing | Every housing bill (Rent and any Rent subcategory, e.g. utilities) needs the user's final personal amount **every month**, whether or not the home is shared. Nothing is carried over or assumed from earlier months. The month's confirmed total must equal the Rent total. |
+| Personal amount (not housing) | `personal_share`: the user's exact final personal amount replaces the original amount in expenditure. The original transaction and amount are kept; no participant, receivable, payable or settlement is created. Use `shared_expense` only when the user wants money owed tracked. |
+| Payment to a person that is also an expense | Disposition and reporting are separate: classify it by purpose (e.g. Miscellaneous expense) and `report_movement sent` lists it in Other Entries – Sent as well. Other Entries – Sent = money sent + these reports; expenditure counts it once. Own-account and NRE/NRO transfers are never reported as Sent. |
+| Unknown payment dates | A manual entry with `dateBasis: assigned` uses an accounting date the user chose (e.g. month-end) and is marked as such in every output. |
 | Merchant refund | Money back from a merchant for a purchase: negative expense in the purchase's category (from the user's history, then known merchants; otherwise asked). |
 | Credit-balance refund | A card or account paying out its own credit balance (e.g. an overpaid card refunding to the bank): asked, normally recorded as a transfer between own accounts on both sides — never a merchant refund, never income. |
 | Rewards and promotional credits | Cashback, rewards, points redemptions, statement and promotional credits: rewards bucket, spending unchanged. Only if the user says a credit refunds a specific purchase is it recorded as that merchant's refund. |

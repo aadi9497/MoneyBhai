@@ -124,6 +124,12 @@ months and the preview checks Rent equals the total. Ask about fees the tools
 could not tie to a purchase (`link_fee`), money returned from investments,
 credit-balance refunds and promotional credits as the questions list them.
 
+When the user gives a **final personal amount** for a non-housing expense and
+no one owes anything, use `personal_share` (no participants, no receivable).
+When a payment to a person is an expense **and** should appear under Other
+Entries – Sent, classify it by purpose and add `report_movement`. Manual items
+without a known date use `dateBasis: "assigned"` only on the user's word.
+
 Record answers verbatim with `clarify --input answers.json` (the housing answer
 needs `finalPersonalHousing`), and turn each answer into decisions
 (`decide --input decisions.json`): housing shares, splits, reimbursements,

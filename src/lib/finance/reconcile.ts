@@ -16,6 +16,8 @@ import type {
   MonthKey,
   MonthQuestionId,
   MonthTotals,
+  MovementReport,
+  PersonalShare,
   ProfileState,
   SharedExpense,
   SourceTransaction,
@@ -30,6 +32,9 @@ export interface Contribution {
   otherReceivedMinor: number;
   otherSentMinor: number;
   rewardsMinor: number;
+  /** Informational Other Entries amounts (a reporting attribute, not a bucket): never part of expenditure, income or net savings. */
+  reportedSentMinor?: number;
+  reportedReceivedMinor?: number;
 }
 
 const ZERO: Contribution = {
@@ -40,6 +45,8 @@ const ZERO: Contribution = {
   otherReceivedMinor: 0,
   otherSentMinor: 0,
   rewardsMinor: 0,
+  reportedSentMinor: 0,
+  reportedReceivedMinor: 0,
 };
 
 export type IssueKind =
@@ -77,6 +84,10 @@ export interface TxnView {
   contribution: Contribution;
   sharedExpense: SharedExpense | null;
   housingShareMinor: number | null;
+  /** The user's exact personal amount for a non-housing expense (no counterparty, no receivable). */
+  personalShare: PersonalShare | null;
+  /** Reporting attribute: also listed in Other Entries as money sent/received. */
+  movementReport: MovementReport | null;
   excludedAsDuplicate: boolean;
   locked: boolean;
 }
@@ -143,7 +154,29 @@ const NO_FX_NEEDED: ReadonlySet<TransactionType> = new Set([
   "pending",
 ]);
 
+/** Dispositions that may also be listed in Other Entries as money sent/received (a reporting attribute). */
+const MOVEMENT_REPORTABLE: ReadonlySet<TransactionType> = new Set(["personal_expense", "shared_expense", "merchant_refund", "loan_interest_fees", "cash_withdrawal", "income"]);
+
+/** Whether a recorded movement report applies to this view (right direction, a reportable disposition, not already other money). */
+export function movementReportApplies(view: Pick<TxnView, "movementReport" | "effectiveType" | "baseAmountMinor" | "excludedAsDuplicate">): boolean {
+  const { movementReport: report, baseAmountMinor: base } = view;
+  if (!report || base === null || base === 0 || view.excludedAsDuplicate || !MOVEMENT_REPORTABLE.has(view.effectiveType)) return false;
+  return report === "sent" ? base < 0 : base > 0;
+}
+
+/** Whether a recorded personal share applies (a personal expense paid out, not housing — housing uses its own share). */
+export function personalShareApplies(view: Pick<TxnView, "personalShare" | "effectiveType" | "baseAmountMinor" | "housingShareMinor" | "excludedAsDuplicate">): boolean {
+  return !!view.personalShare && view.effectiveType === "personal_expense" && view.housingShareMinor === null && view.baseAmountMinor !== null && view.baseAmountMinor < 0 && !view.excludedAsDuplicate;
+}
+
 function contributionFor(view: Omit<TxnView, "contribution">, state: ProfileState): Contribution {
+  const base = dispositionFor(view, state);
+  if (!movementReportApplies(view)) return base;
+  const amount = Math.abs(view.baseAmountMinor!);
+  return view.movementReport === "sent" ? { ...base, reportedSentMinor: amount } : { ...base, reportedReceivedMinor: amount };
+}
+
+function dispositionFor(view: Omit<TxnView, "contribution">, state: ProfileState): Contribution {
   const { effectiveType: type, baseAmountMinor: base, classification } = view;
   if (base === null || view.excludedAsDuplicate) return ZERO;
   const out = Math.max(-base, 0);
@@ -151,7 +184,7 @@ function contributionFor(view: Omit<TxnView, "contribution">, state: ProfileStat
   switch (type) {
     case "personal_expense": {
       if (!classification.categoryId) return ZERO;
-      const expense = view.housingShareMinor !== null ? view.housingShareMinor : -base;
+      const expense = view.housingShareMinor !== null ? view.housingShareMinor : personalShareApplies(view) ? view.personalShare!.shareMinor : -base;
       return { ...ZERO, expenseMinor: expense, categoryId: classification.categoryId };
     }
     case "shared_expense":
@@ -259,9 +292,13 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
           otherReceivedMinor: approved.otherReceivedMinor,
           otherSentMinor: approved.otherSentMinor,
           rewardsMinor: approved.rewardsMinor,
+          reportedSentMinor: approved.reportedSentMinor ?? 0,
+          reportedReceivedMinor: approved.reportedReceivedMinor ?? 0,
         },
         sharedExpense: state.sharedExpenses.find((s) => s.id === approved.sharedExpenseId) ?? null,
         housingShareMinor: state.resolutions.housingShares[txn.id] ?? null,
+        personalShare: state.resolutions.personalShares?.[txn.id] ?? null,
+        movementReport: approved.reportedSentMinor ? "sent" : approved.reportedReceivedMinor ? "received" : null,
         excludedAsDuplicate: state.resolutions.duplicates[txn.id] === "exclude",
         locked: true,
       };
@@ -280,6 +317,8 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
       baseAmountMinor,
       sharedExpense,
       housingShareMinor: housing ?? null,
+      personalShare: state.resolutions.personalShares?.[txn.id] ?? null,
+      movementReport: state.resolutions.movementReports?.[txn.id] ?? null,
       excludedAsDuplicate: state.resolutions.duplicates[txn.id] === "exclude",
       locked: isLocked(state, month),
     };
@@ -314,6 +353,12 @@ function issuesForTxn(view: TxnView, state: ProfileState, all: readonly SourceTr
   }
   if (txn.currency !== state.profile.baseCurrency && !NO_FX_NEEDED.has(effectiveType) && view.baseAmountMinor === null) {
     add("fx_rate", `Confirm ${state.profile.baseCurrency} amount`, `This ${txn.currency} transaction has no ${state.profile.baseCurrency} settlement amount. Enter the amount you were charged — MoneyBhai never invents exchange rates.`);
+  }
+  if (view.personalShare && !personalShareApplies(view)) {
+    add("classify", "Personal amount cannot apply", `You recorded a personal amount for this transaction, but it is now ${view.housingShareMinor !== null ? "a housing bill with its own housing share" : `classified as ${effectiveType.replace(/_/g, " ")}`}. Remove the personal amount or reclassify it as a personal expense.`);
+  }
+  if (view.movementReport && !movementReportApplies(view)) {
+    add("classify", "Other Entries report cannot apply", `This transaction is marked to appear in Other Entries as money ${view.movementReport}, but its direction or classification (${effectiveType.replace(/_/g, " ")}) does not allow it. Remove the report or correct the classification.`);
   }
   const outflow = txn.amountMinor < 0;
   if (
@@ -387,6 +432,8 @@ export function totalsFor(entries: readonly { contribution: Contribution }[], cu
   let received = 0;
   let sent = 0;
   let rewards = 0;
+  let reportedSent = 0;
+  let reportedReceived = 0;
   for (const { contribution: c } of entries) {
     if (c.categoryId) byCategory[c.categoryId] = (byCategory[c.categoryId] ?? 0) + c.expenseMinor;
     expenses += c.expenseMinor;
@@ -395,6 +442,8 @@ export function totalsFor(entries: readonly { contribution: Contribution }[], cu
     received += c.otherReceivedMinor;
     sent += c.otherSentMinor;
     rewards += c.rewardsMinor;
+    reportedSent += c.reportedSentMinor ?? 0;
+    reportedReceived += c.reportedReceivedMinor ?? 0;
   }
   const net = income - expenses;
   const rate = percentageOf(money(net, currency), money(income, currency));
@@ -410,6 +459,10 @@ export function totalsFor(entries: readonly { contribution: Contribution }[], cu
     otherSentMinor: sent,
     rewardsMinor: rewards,
     transactionCount: count,
+    reportedSentMinor: reportedSent,
+    reportedReceivedMinor: reportedReceived,
+    otherEntriesSentMinor: sent + reportedSent,
+    otherEntriesReceivedMinor: received + reportedReceived,
   };
 }
 
@@ -438,6 +491,16 @@ export function ledgerEntry(view: TxnView): LedgerEntry {
     decisionSource: view.classification.source,
     reason: view.excludedAsDuplicate ? "Excluded as a duplicate by you." : view.classification.reason,
     note: view.txn.note,
+    reportedSentMinor: c.reportedSentMinor ?? 0,
+    reportedReceivedMinor: c.reportedReceivedMinor ?? 0,
+    personalShareMinor: view.housingShareMinor !== null && c.expenseMinor !== 0 ? view.housingShareMinor : personalShareApplies(view) ? view.personalShare!.shareMinor : null,
+    adjustmentReason:
+      view.housingShareMinor !== null && c.expenseMinor !== 0
+        ? "Original bill replaced by your confirmed personal housing amount"
+        : personalShareApplies(view)
+          ? view.personalShare!.reason
+          : null,
+    dateSource: view.txn.dateSource ?? (view.txn.dateUncertain ? "posting" : "transaction"),
   };
 }
 
