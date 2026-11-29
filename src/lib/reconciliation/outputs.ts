@@ -105,7 +105,8 @@ export function buildOfficialModel(ws: Workspace, generatedAt: Date = new Date()
         provenance: !t ? "" : t.origin === "manual" ? `Manual entry — ${t.sourceRef ?? "user"}` : `${t.fileName ?? "file"}, ${t.sourceRef ?? `row ${t.rowRef}`} (${t.extractionMethod ?? t.origin}, sha256 ${t.fileFingerprint?.slice(0, 12) ?? "?"})`,
       };
     });
-    const byTop = new Map<string, number>();
+    // Every active top-level category is reported (0 when unused), plus any category the approved entries use.
+    const byTop = new Map<string, number>(engine.categories.filter((c) => !c.archived && !ws.categoryMeta[c.id]?.parentId && !ws.categoryMeta[c.id]?.mergedInto).map((c) => [c.id, 0]));
     for (const e of entries) if (e.expenseMinor !== 0 && e.reportsUnderId) byTop.set(e.reportsUnderId, (byTop.get(e.reportsUnderId) ?? 0) + e.expenseMinor);
     return {
       month: f.month,

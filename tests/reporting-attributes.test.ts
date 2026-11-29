@@ -182,6 +182,9 @@ describe("reasons, components and dates in every output", () => {
     expect(model.validation.filter((v) => !v.ok)).toEqual([]);
     const sep = model.months[0];
     expect(sep.totals).toMatchObject({ otherEntriesSentMinor: 5200, reportedSentMinor: 4000, otherSentMinor: 1200 });
+    // Every active category is reported, including those with no spending.
+    expect(sep.categoryTotals.map((c) => c.categoryId).sort()).toEqual(["food", "household", "miscellaneous", "rent", "shopping", "transport"]);
+    expect(model.matrix.rows.find((r) => r.categoryId === "rent")).toMatchObject({ totalMinor: 0 });
     const tx = buildOutputs(ws, model)["transactions.json"] as { entries: { description: string; reason: string; reportedSentMinor: number; personalShareMinor: number | null; dateSource: string; userConfirmed: string[] }[] };
     const byDesc = (d: string) => tx.entries.find((e) => e.description.startsWith(d))!;
     expect(byDesc("BLUE HERON CAFE")).toMatchObject({ personalShareMinor: 825, userConfirmed: ["personal_share"] });
