@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, Upload } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { LoadingState } from "@/components/finance/bits";
@@ -126,6 +127,11 @@ export function SettingsScreen() {
                 if (!f) return;
                 try { setConfirm({ restore: JSON.parse(await f.text()) }); } catch { setError("This file is not valid JSON."); }
               }} />
+            </div>
+            <div className="space-y-2 rounded-xl border border-dashed border-line p-3">
+              <p className="font-medium">Import historical financial workbook</p>
+              <p className="text-ink-muted">Bring in your own Excel tracker (any layout): your history, categories and the way you classify money. Read on this device only; reviewed and approved by you.</p>
+              <Link href="/migrate" className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-surface-muted">Import historical financial workbook</Link>
             </div>
             <HistoryImport />
             <p className="text-ink-muted">A backup holds every profile on this device: settings, imported transactions, decisions and approved months. Original statement files are not included.</p>

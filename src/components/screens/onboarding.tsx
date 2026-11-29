@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -51,7 +52,7 @@ interface AccountRow { alias: string; kind: (typeof ACCOUNT_KINDS)[number]; curr
 interface IncomeRow { name: string; kind: (typeof INCOME_KINDS)[number][0]; keywords: string }
 interface CategoryRow { name: string; definition: string; parentId: string }
 
-export function OnboardingScreen() {
+export function OnboardingScreen({ afterCreate = "/reconcile", intro }: { afterCreate?: string; intro?: string } = {}) {
   const { startPersonal, startDemo, app } = useFinance();
   const router = useRouter();
   const currencies = useMemo(() => supported("currency"), []);
@@ -100,12 +101,13 @@ export function OnboardingScreen() {
     if (!parsed.success) return setError(parsed.error.issues.slice(0, 4).map((i) => `${i.path.join(" › ")}: ${i.message}`).join(" · "));
     const err = startPersonal(parsed.data, month);
     if (err) return setError(err);
-    router.push("/reconcile");
+    router.push(afterCreate);
   };
 
   return (
     <>
-      <PageHeader title="Start My Finances" description="Tell MoneyBhai about your own circumstances. Only answer what applies to you — you can add accounts, income sources and categories later.">
+      <PageHeader title="Start My Finances" description={intro ?? "Tell MoneyBhai about your own circumstances. Only answer what applies to you — you can add accounts, income sources and categories later."}>
+        {afterCreate === "/reconcile" && <Link href="/migrate" className="inline-flex h-10 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-muted">Import existing finances</Link>}
         <Button variant="secondary" onClick={() => { startDemo(); router.push("/reconcile"); }}>{app.demoIds.length ? "Open the demo" : "Explore Demo"}</Button>
       </PageHeader>
       <div className="space-y-4">

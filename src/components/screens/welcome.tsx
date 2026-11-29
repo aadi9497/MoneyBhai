@@ -26,6 +26,9 @@ export function Welcome() {
           <Link href="/start" className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800">
             Start My Finances
           </Link>
+          <Link href="/migrate" className="inline-flex h-10 items-center justify-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-muted">
+            Import existing finances
+          </Link>
         </Card>
         <Card className="flex flex-col gap-3 p-5">
           <span className="flex size-10 items-center justify-center rounded-xl bg-caution-50 text-caution-800">

@@ -75,5 +75,5 @@ Owner-directed restructuring (2026-11-28). Details: [RECONCILIATION_SKILL.md](RE
 | All Transactions, Rulebook, Settings | ✅ | `screens/` |
 | Backup/restore, MoneyBhai workbook restore | ✅ | Settings |
 | Optional AI wired with owner access code; local mode by default | ✅ | `/api/ai`, `RemoteAiRunner` |
-| Generic historical workbook mapping in the app | ⬜ | CLI only (`npm run skill -- history`) |
+| Generic historical workbook mapping in the app | ✅ | `/migrate` wizard — [HISTORICAL_MIGRATION.md](HISTORICAL_MIGRATION.md) |
 | Vercel deployment | ⬜ | Awaits the owner ([DEPLOYMENT.md](DEPLOYMENT.md)) |

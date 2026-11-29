@@ -14,7 +14,7 @@ function Content({ children }: { children: ReactNode }) {
   const { ready, ws } = useFinance();
   const pathname = usePathname();
   if (!ready) return <LoadingState />;
-  if (!ws && pathname !== "/start") return <Welcome />;
+  if (!ws && pathname !== "/start" && pathname !== "/migrate") return <Welcome />;
   return <>{children}</>;
 }
 

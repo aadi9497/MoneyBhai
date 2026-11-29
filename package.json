@@ -21,7 +21,8 @@
     "skill:fixtures": "tsx scripts/generate-skill-fixtures.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e",
     "ai:instructions": "tsx scripts/generate-ai-instructions.ts",
-    "ai:live-check": "tsx scripts/ai-live-check.ts"
+    "ai:live-check": "tsx scripts/ai-live-check.ts",
+    "fixtures:migration": "tsx scripts/generate-migration-fixtures.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

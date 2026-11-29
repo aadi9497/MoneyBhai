@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
+import { classificationSources } from "@/lib/app/migration";
 import { aiAvailability, aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import type { TxnView } from "@/lib/finance/reconcile";
@@ -57,6 +58,15 @@ const plain = (text: string) =>
 function AiGuidance({ text }: { text: string | null }) {
   if (!text) return null;
   return <p className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-muted" data-testid="ai-guidance"><Bot className="mr-1 inline size-3.5" aria-hidden />{text}</p>;
+}
+
+/** Where each transaction's classification came from (imported rules, learned patterns, generic rules, you, or still open). */
+function SourcesSummary({ month }: { month: string }) {
+  const { ws } = useFinance();
+  const c = classificationSources(ws!, month);
+  if (!c.total) return null;
+  const parts: [number, string][] = [[c.importedRule, "your imported rules"], [c.learnedPattern, "your learned patterns"], [c.otherUserRule, "your other rules"], [c.merchantMemory, "merchant memory from approved months"], [c.generic, "MoneyBhai's generic rules"], [c.yourDecision, "your decisions"], [c.aiSuggestion, "AI suggestions"], [c.needsYou, "need you"]];
+  return <p className="text-xs text-ink-muted" data-testid="classification-sources">Classified by: {parts.filter(([n]) => n > 0).map(([n, l]) => `${n} ${l}`).join(" · ")}.</p>;
 }
 
 export function SourcesStage({ month }: { month: string }) {
@@ -236,6 +246,7 @@ export function ClassifyStage({ month }: { month: string }) {
         {monthViews.length} transactions · {questions.length === 0 ? "nothing left to decide" : `${questions.length} item(s) need you`}. Your corrections and rules apply first, then MoneyBhai&apos;s deterministic rules{demo && ai?.configured ? ", then optional AI suggestions" : ""}; anything still unclear is asked here.
         {provisional > 0 && ` ${provisional} AI suggestion(s) are provisional until you approve the month.`}
       </p>
+      <SourcesSummary month={month} />
       {demo && ai?.configured && !aiAvailability(ws!, month, "classify").allowed && <AiGuidance text={aiAvailability(ws!, month, "classify").reason} />}
       {demo && ai?.configured && aiAvailability(ws!, month, "classify").allowed && (
         <div className="flex flex-wrap items-center gap-2">

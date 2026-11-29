@@ -95,6 +95,7 @@ export function OverviewScreen() {
         <Button variant="secondary" onClick={pdf} disabled={!!busy} data-testid="download-pdf">{busy === "pdf" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileText className="size-4" aria-hidden />} PDF report</Button>
       </PageHeader>
       <ErrorNote message={error} />
+      <p className="-mt-3 mb-3 text-xs text-ink-muted">Downloads use MoneyBhai&apos;s standard workbook and report format (an imported workbook&apos;s own layout is not reproduced; it is never changed).</p>
       {model.revisionMonths.length > 0 && <p className="mb-3 rounded-lg bg-caution-50 px-3 py-2 text-sm text-caution-800">Revision in progress for {model.revisionMonths.map((m) => fmtMonth(m)).join(", ")} — the approved version is shown until you approve the revision.</p>}
       <Card className="mb-4">
         <CardContent className="grid gap-2 pt-4 sm:grid-cols-5">

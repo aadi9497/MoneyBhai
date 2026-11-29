@@ -1,0 +1,105 @@
+# Historical workbook migration
+
+For people who already keep their finances in Excel. MoneyBhai imports their
+history, their categories and the way they classify money, and then applies
+that understanding to the next months they reconcile from statements.
+
+**Entry points**
+- "Import existing finances" on the Welcome screen and the Start page. A new user first creates a profile, then continues to the import.
+- Settings → Your data → "Import historical financial workbook".
+
+Both open the same wizard at `/migrate`, which is not a tab; the app still has five tabs. Restoring a MoneyBhai-exported workbook is a separate action (Settings → Your data → "Restore months from a MoneyBhai workbook").
+
+## Privacy
+
+- The workbook is read **in the browser** (ExcelJS reads the stored cell values; macros and external links are never run).
+- It is never uploaded and never sent to any AI provider. The whole flow works with no API key.
+- The original file is never changed. Every adjustment (derived columns, rows left out, confirmed amounts) is applied to copies and recorded in the import statement.
+
+## The wizard
+
+1. **Workbook.** Choose an `.xlsx` file. A MoneyBhai export is redirected to the restore action.
+2. **Sheets.** Each sheet is shown with its shape (table, text or summary), date range, columns, categories, summary or formula rows, and any currency mentioned. The user sets its role:
+   - expenses (and refunds);
+   - income;
+   - Other Entries;
+   - written rules;
+   - category list;
+   - skip.
+
+   Summary and calculation sheets are suggested as "skip". Sheet names and column positions are never assumed: tables are recognised from header words or from the values themselves (dates and amounts).
+3. **Columns.** There is one mapping per header layout. The user can correct every proposed column: date, description, a single amount or separate debit and credit columns, type, category, subcategory and account.
+   - **Signs and ambiguous dates are never guessed.** The user must choose what a positive amount means, unless a Type column decides the direction. When the dates fit more than one format, the user must choose the format.
+4. **Labels.** Each workbook label is shown with its row count:
+   - **Types.** Labels map to MoneyBhai types, or to "let MoneyBhai ask". In sheets without a type column, a label is derived from each row's direction and category (for example "Money in: Pets › Food"), so a refund or a salary in an expense ledger can be told apart.
+   - **Accounts.** Labels map to existing accounts, to a new account, or to the default account.
+5. **Categories.** Each category is kept as the user's own, mapped to an existing category, or nested as a subcategory. Only exact names are suggested as matches, so nobody is forced into the six defaults.
+   - Names must be unique, so a subcategory whose name exists elsewhere becomes "Food (Pets)". The preview shows the final names before anything is created.
+   - Rent and Miscellaneous keep their protected roles.
+6. **Check and import (nothing written yet).** This step shows:
+   - transactions per month, with money in and money out;
+   - total and summary rows excluded;
+   - amounts computed by formulas, kept with the formula as provenance;
+   - the workbook's own totals compared with the imported rows (mismatches are shown, never balanced with an invented row);
+   - unreadable rows, which the user can leave out with a reason;
+   - fractional-cent cells, which need the exact amount. A floating-point artefact such as `0.30000000000000004` is recognised but still confirmed, and a confirmation may only settle precision, never change the value;
+   - overlaps: approved months are never overwritten, and months reconciled from statements are refused.
+
+   **Import as draft months** uses the existing `importGenericHistory` (one call per layout). Re-importing the same file adds nothing.
+
+   **Categories and rules only** creates the categories and offers rules without creating any financial records.
+7. **Review and approve.** This step shows an itemised summary per historical month:
+   - transactions, income and personal expenditure;
+   - net savings and investments;
+   - Other Entries;
+   - category subtotals;
+   - open items.
+
+   Corrections use the normal Monthly Reconciliation screens for that month. Monthly questionnaires are not repeated for history, but housing rows need the user's explicit confirmation that the recorded amount was their personal amount (or an exact share). The selected months are then approved in one batch with the user's words, through the existing hash-bound approval. Historical months stay marked as "Historical import".
+8. **Rules.**
+   - **Written rules.** Each rule is shown with its original text and its sheet and row; the user can confirm, edit or reject it. Only a plain "X is Category" becomes an automatic rule. Anything conditional or unclear is kept as guidance in the user's words.
+   - **Learned patterns** come from approved records (or, for category-only migration, the mapped rows). A pattern needs:
+     - at least two supporting records;
+     - at least 80% agreement;
+     - a learnable type (expense, refund, income, investment, cash, fees or credits).
+
+     Transfers, money sent or received, reimbursements, shared or excluded items, and rows with personal or housing amounts are never learned. Each proposal shows its pattern, type, category, support, consistency, conflicts and examples. The user can edit the matching text and must choose an income source for income rules.
+   - Nothing is activated without approval, and approved rules apply to this profile only.
+   - The month after the latest approved month is suggested next; the user can pick another.
+
+## Next month
+
+Approved categories and rules apply through the existing rule engine; user rules take precedence over generic rules. The Transactions step shows where each classification came from:
+- imported rules;
+- learned patterns;
+- the user's other rules;
+- merchant memory from approved months;
+- generic rules;
+- the user's own decisions;
+- AI;
+- still open.
+
+Every mandatory monthly question is still asked, including a fresh housing amount, and no amount is carried forward.
+
+## Supported structures (tested with synthetic workbooks)
+
+| Structure | Example (`fixtures/synthetic/migration/`) |
+|---|---|
+| One sheet per month, with a title row, serial-number formulas, a Total row, positive expenses, negative refunds and a "Paid via" column | `classic-tracker-2026-06-to-08.xlsx` |
+| A separate Income sheet (positive amounts) | same file |
+| An Other Entries sheet whose Type column decides the direction (Sent, Received, Transfer, Investment) | same file |
+| A written rules sheet | same file |
+| One ledger sheet with Debit and Credit columns, Bucket and Sub-bucket, card labels and income credits mixed in | `custom-ledger-2026-04-to-05.xlsx` |
+| Notes, and pivot or summary sheets (skipped) | same file |
+
+Regenerate the fixtures with `npm run fixtures:migration`.
+
+## Limits (v1.0)
+
+- Excel `.xlsx` only (not `.xls`, `.xlsm` or CSV workbooks). One currency per profile; sheets in another currency are not converted.
+- Formula results are the values Excel stored. A formula without a stored result is reported as an unreadable row (leave it out or fix it in Excel), never recalculated.
+- Each layout has one mapping. Rows within a sheet cannot be given different signs other than through a Type column or debit and credit columns.
+- A stated total is compared only for single-amount layouts. A stated total that is itself fractional (for example 1749.915) cannot be compared, and is listed only as a summary row.
+- The original workbook's layout, formatting, formulas and charts are not reproduced. Exports use MoneyBhai's standard workbook and PDF.
+- Rule learning is deliberately conservative. A merchant described differently in the workbook and in the bank statement needs its matching text edited before approval.
+- MoneyBhai's existing merchant memory (exact merchant → category from approved months) also applies to new statements. It is shown separately in the classification summary.
