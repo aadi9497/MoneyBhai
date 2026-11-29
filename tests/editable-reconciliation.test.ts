@@ -2,6 +2,7 @@
  * Reconciliation state, editing and approval defects (PR #7 acceptance findings), at library level.
  * Synthetic data only; no AI provider or network is involved.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HOUSING_STATEMENT, ambiguousWorkbook, classicTrackerWorkbook } from "../scripts/generate-migration-fixtures";
 import { upgradeApp } from "@/lib/app/state";
@@ -301,5 +302,42 @@ describe("Answers, edits, previews and blockers", () => {
     ws = decide(ws, { kind: "remove_housing_share", txnId: landlord.id });
     expect(housingModel(ws, "2026-09").items[0].status).toBe("not_applied");
     expect(view(ws, manual.id).housingShareMinor).toBe(825);
+  });
+});
+
+describe("Historical drafts saved by an earlier version (frozen fixture from commit d38fc3d)", () => {
+  const legacy = () => upgradeApp(JSON.parse(readFileSync("fixtures/synthetic/migration/legacy-historical-drafts.app.json", "utf8"))).workspaces.legacy;
+  const kinds = (ws: Workspace, m: string) => generatedQuestions(ws, m).map((q) => q.kind).sort();
+
+  it("Decide → category → Save takes precedence, persists, and every remaining item is resolvable; the month becomes approvable", () => {
+    let ws = legacy();
+    const approvedBefore = JSON.stringify(ws.engine.closures["2025-09"]);
+    const ids = ws.engine.transactions.map((t) => t.id);
+    expect(kinds(ws, "2025-10")).toEqual(["category", "cross_document_duplicate", "housing_confirm"]);
+    const corner = txn(ws, "Corner store");
+    expect(view(ws, corner.id).classification).toMatchObject({ source: "workbook", categoryId: null });
+    ws = decide(ws, { kind: "classify", txnId: corner.id, classification: { type: "personal_expense", categoryId: "household", incomeSourceId: null } });
+    // The manual classification wins over the workbook row, the item leaves the list and the totals update.
+    expect(view(ws, corner.id).classification).toMatchObject({ source: "correction", categoryId: "household" });
+    expect(kinds(ws, "2025-10")).toEqual(["cross_document_duplicate", "housing_confirm"]);
+    expect(buildPreview(ws, "2025-10", NOW).categoryTotals.find((c) => c.categoryId === "household")!.totalMinor).toBe(2315);
+    // Persisted: a save and reload (JSON round trip) keeps it; IDs never change.
+    ws = upgradeApp({ schemaVersion: 2, activeId: "legacy", workspaces: { legacy: JSON.parse(JSON.stringify(ws)) }, demoIds: [] }).workspaces.legacy;
+    expect(view(ws, corner.id).classification.categoryId).toBe("household");
+    expect(ws.engine.transactions.map((t) => t.id)).toEqual(ids);
+    // The root cause: a classification can never answer "same payment in two sheets?" or "possible duplicate".
+    const xdup = generatedQuestions(ws, "2025-10").find((q) => q.kind === "cross_document_duplicate")!;
+    for (const id of xdup.txnIds) ws = decide(ws, { kind: "classify", txnId: id, classification: { type: "personal_expense", categoryId: "food", incomeSourceId: null } });
+    expect(kinds(ws, "2025-10")).toContain("cross_document_duplicate");
+    ws = decide(ws, { kind: "clear_correction", txnId: xdup.txnIds[0] }, { kind: "clear_correction", txnId: xdup.txnIds[1] });
+    // Answered with the decision it actually needs:
+    ws = decide(ws, { kind: "duplicate", txnId: xdup.id.slice("xdup:".length), decision: "keep" }, { kind: "housing_share", txnId: txn(ws, "Rent - Oak St", "2025-10").id, personalShare: "1500.00" });
+    expect(kinds(ws, "2025-10")).toEqual([]);
+    const cafe = generatedQuestions(ws, "2025-11").find((q) => q.kind === "duplicate")!;
+    ws = decide(ws, { kind: "duplicate", txnId: cafe.txnIds[0], decision: "keep" }, { kind: "housing_share", txnId: txn(ws, "Rent - Oak St", "2025-11").id, personalShare: "1500.00" });
+    expect(historicalMonths(ws, NOW).filter((m) => !m.approved).every((m) => m.ready && m.blockers.length === 0)).toBe(true);
+    ws = approveHistoricalMonths(ws, ["2025-10", "2025-11"], "Yes, I approve October and November 2025 as final.", NOW);
+    expect(JSON.stringify(ws.engine.closures["2025-09"])).toBe(approvedBefore);
+    expect(ws.engine.closures["2025-10"].state).toBe("approved");
   });
 });

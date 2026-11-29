@@ -132,6 +132,11 @@ Nothing decided before approval is final. In Monthly Reconciliation (historical 
 5. The housing answer was only a total, cross-checked against the Rent category. A housing payment made by transfer, or in another category, showed Rent as 0.00, and the answer could not be changed.
 6. Edited answers were not reflected in the engine's month-end checks.
 7. Updates made in quick succession could overwrite each other.
+8. **"Decide → category → Save" did not clear a historical row** (found after `518d79b`). The classification was saved and took precedence. However, the row was listed for a question a classification cannot answer:
+   - **"Same payment in two documents?"** Two rows on different sheets of the workbook with the same account and amount within 3 days, such as an Other Entries row and a month-sheet row.
+   - **"Possible duplicate"**: the same merchant and amount within 3 days.
+
+   Decide opened only the classification editor, so the item stayed listed and the month could not be approved. Now the editor lists every open item for the transaction and answers these directly (separate payments, or the same payment — leave out the later one), and Transactions offers the same buttons. After a save, the editor stays open while anything is still open for that transaction. Existing drafts need no migration: the earlier decisions are kept, and the remaining items can now be answered. It is covered by a frozen fixture of state saved by the previous version (`fixtures/synthetic/migration/legacy-historical-drafts.app.json`) in unit and Playwright tests.
 
 ## Supported structures (tested with synthetic workbooks)
 

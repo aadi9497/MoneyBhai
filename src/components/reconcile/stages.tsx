@@ -331,6 +331,15 @@ export function ClassifyStage({ month, onGo }: { month: string; onGo?: (step: "d
                           <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "duplicate", txnId: v.txn.id, decision: "exclude", userStatement: said(`${v.txn.description} on ${v.txn.txnDate} is a duplicate`) }]))}>Duplicate — leave out</Button>
                         </>
                       )}
+                      {q.kind === "cross_document_duplicate" && (() => {
+                        const later = views.find((x) => x.txn.id === q.id.slice("xdup:".length));
+                        return later ? (
+                          <>
+                            <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "duplicate", txnId: later.txn.id, decision: "keep", userStatement: said(`${later.txn.description} on ${later.txn.txnDate} is a separate payment`) }]))}>Separate payments</Button>
+                            <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "duplicate", txnId: later.txn.id, decision: "exclude", userStatement: said(`${later.txn.description} on ${later.txn.txnDate} is the same payment`) }]))}>Same payment — leave out the later one</Button>
+                          </>
+                        ) : null;
+                      })()}
                       {q.kind === "shared_suggestion" && v && <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "not_shared", txnId: v.txn.id, userStatement: said(`${v.txn.description} on ${v.txn.txnDate} was mine alone, not shared`) }]))}>Not shared</Button>}
                       {q.kind === "date" && v && <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "confirm_date", txnId: v.txn.id, userStatement: said(`${v.txn.txnDate} is the right date for ${v.txn.description}`) }]))}>Date is right</Button>}
                       {(q.kind === "housing_item" || q.kind === "housing_unmatched") && onGo && <Button size="sm" variant="secondary" onClick={() => onGo("questions", "mandatory:housing")}>Edit housing amounts</Button>}

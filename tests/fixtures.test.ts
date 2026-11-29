@@ -69,7 +69,8 @@ describe("synthetic fixtures", () => {
   it("contain no real-looking private identifiers", () => {
     for (const path of [...listFiles(FIXTURES), ...listFiles(join(process.cwd(), "public", "samples"))]) {
       const text = readFileSync(path, "utf8");
-      expect(text, path).not.toMatch(/\b\d{12,19}\b/); // card / account numbers
+      // card / account numbers (Number.MAX_SAFE_INTEGER is the app's own "no threshold" value in saved browser state)
+      expect(text.replaceAll(String(Number.MAX_SAFE_INTEGER), ""), path).not.toMatch(/\b\d{12,19}\b/);
       expect(text, path).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/); // email addresses
       expect(text, path).not.toMatch(/\b\d{3}-\d{2}-\d{4}\b/); // national ID patterns
     }

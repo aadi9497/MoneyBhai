@@ -9,12 +9,14 @@ import type { TxnView } from "@/lib/finance/reconcile";
 import type { TransactionType } from "@/lib/finance/types";
 import { fmt, fmtDate, TYPE_LABELS } from "@/lib/format";
 import { money, toDecimalString } from "@/lib/money";
-import { layerOf, reportingCategory, TRANSACTION_TYPES } from "@/lib/reconciliation";
+import { generatedQuestions, layerOf, reportingCategory, TRANSACTION_TYPES } from "@/lib/reconciliation";
 
 /** Types a user can choose directly (shared splits and reimbursements are recorded as personal amounts / money received). */
 export const CHOOSABLE_TYPES = TRANSACTION_TYPES.filter((t) => !["shared_expense", "reimbursement", "pending"].includes(t)) as TransactionType[];
 const CATEGORY_TYPES = new Set<TransactionType>(["personal_expense", "merchant_refund", "loan_interest_fees", "cash_withdrawal"]);
 const said = (what: string) => `Chosen in MoneyBhai: ${what}`;
+/** Question kinds a classification (type and category) resolves. */
+const BY_CLASSIFICATION = new Set(["classify", "category", "low_confidence", "interpretation_conflict", "fee_link"]);
 
 export function activeCategories(ws: NonNullable<ReturnType<typeof useFinance>["ws"]>) {
   return ws.engine.categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: ws.categoryMeta[c.id]?.parentId ? `${ws.engine.categories.find((p) => p.id === ws.categoryMeta[c.id]!.parentId)?.name ?? ""} › ${c.name}` : c.name }));
@@ -47,8 +49,9 @@ export function Evidence({ view }: { view: TxnView }) {
 }
 
 export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void }) {
-  const { ws, decide } = useFinance();
+  const { ws, views, decide } = useFinance();
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const t = view.txn;
   const cur = ws!.engine.profile.baseCurrency;
   const cats = activeCategories(ws!);
@@ -63,10 +66,14 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
   const [fx, setFx] = useState("");
   const [manual, setManual] = useState({ description: t.description, amount: toDecimalString(money(Math.abs(t.amountMinor), t.currency)), date: t.txnDate, note: t.note ?? "" });
   const isRent = !!view.classification.categoryId && reportingCategory(ws!, view.classification.categoryId) === "rent";
-  const run = (decisions: unknown[]) => {
+  // Every open question for this transaction. Some (a possible duplicate, the same payment in two documents or
+  // sheets, a posting date) are not answered by a classification, so they are answered here directly.
+  const open = view.locked ? [] : generatedQuestions(ws!, view.month, views).filter((q) => q.txnIds.includes(t.id));
+  const notByClassification = open.filter((q) => !BY_CLASSIFICATION.has(q.kind));
+  const run = (decisions: unknown[], keepOpen = false) => {
     const err = decide(decisions);
     setError(err);
-    if (!err) onDone?.();
+    if (!err && !keepOpen) onDone?.();
   };
   if (view.locked) {
     return (
@@ -92,6 +99,34 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
         <TypeBadge type={view.effectiveType} />
         <LayerBadge layer={layerOf(view.classification.source)} />
       </div>
+
+      {notByClassification.length > 0 && (
+        <section className="space-y-2 rounded-xl border border-caution-200 bg-caution-50 p-3 text-sm text-caution-800" data-testid="txn-open-items">
+          <h3 className="font-semibold">Still open for this transaction</h3>
+          {notByClassification.map((q) => {
+            const later = q.kind === "cross_document_duplicate" ? q.id.slice("xdup:".length) : q.kind === "duplicate" ? t.id : null;
+            const laterTxn = later ? ws!.engine.transactions.find((x) => x.id === later) : null;
+            return (
+              <div key={q.id} className="space-y-1 border-t border-caution-200 pt-2 first:border-0 first:pt-0" data-testid="txn-open-item" data-kind={q.kind}>
+                <p>{q.question}</p>
+                <div className="flex flex-wrap gap-2">
+                  {laterTxn && (
+                    <>
+                      <Button size="sm" variant="secondary" onClick={() => run([{ kind: "duplicate", txnId: laterTxn.id, decision: "keep", userStatement: said(`${laterTxn.description} on ${laterTxn.txnDate} is a separate payment, not a duplicate`) }], true)}>Separate payments — keep both</Button>
+                      <Button size="sm" variant="secondary" onClick={() => run([{ kind: "duplicate", txnId: laterTxn.id, decision: "exclude", userStatement: said(`${laterTxn.description} on ${laterTxn.txnDate} is the same payment — leave it out`) }], true)}>Same payment — leave out “{laterTxn.description}”</Button>
+                    </>
+                  )}
+                  {q.kind === "date" && <Button size="sm" variant="secondary" onClick={() => run([{ kind: "confirm_date", txnId: t.id, userStatement: said(`${t.txnDate} is the right date for ${t.description}`) }], true)}>Date is right</Button>}
+                  {q.kind === "shared_suggestion" && <Button size="sm" variant="secondary" onClick={() => run([{ kind: "not_shared", txnId: t.id, userStatement: said(`${t.description} was mine alone, not shared`) }], true)}>Not shared — it was all mine</Button>}
+                  {(q.kind === "housing_confirm" || q.kind === "housing_share") && <span className="text-xs">Enter your personal housing amount below.</span>}
+                  {q.kind === "fx_rate" && <span className="text-xs">Enter the amount you were charged below.</span>}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {saved && notByClassification.length > 0 && <p className="text-xs text-ink-muted" role="status">{saved}</p>}
 
       <section className="space-y-2 rounded-xl border border-line p-3">
         <h3 className="text-sm font-semibold">What is it?</h3>
@@ -132,7 +167,7 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
         <Button
           size="sm"
           disabled={(CATEGORY_TYPES.has(type) && !category) || (type === "income" && !income) || (scope === "permanent" && !permanentOk)}
-          onClick={() => run([{ kind: "classify", txnId: t.id, classification: { type, categoryId: CATEGORY_TYPES.has(type) ? category : null, incomeSourceId: type === "income" ? income : null }, scope, confirmPermanent: scope === "permanent" && permanentOk, note: note || null, userStatement: said(`${label} is ${TYPE_LABELS[type]}${category && CATEGORY_TYPES.has(type) ? ` / ${cats.find((c) => c.id === category)?.name}` : ""} (${scope === "this" ? "this transaction only" : scope === "month" ? "this merchant this month" : "permanent rule"})${note ? ` — ${note}` : ""}`) }])}
+          onClick={() => { setSaved(notByClassification.length ? "Classification saved. This transaction still has the open item(s) shown above." : null); run([{ kind: "classify", txnId: t.id, classification: { type, categoryId: CATEGORY_TYPES.has(type) ? category : null, incomeSourceId: type === "income" ? income : null }, scope, confirmPermanent: scope === "permanent" && permanentOk, note: note || null, userStatement: said(`${label} is ${TYPE_LABELS[type]}${category && CATEGORY_TYPES.has(type) ? ` / ${cats.find((c) => c.id === category)?.name}` : ""} (${scope === "this" ? "this transaction only" : scope === "month" ? "this merchant this month" : "permanent rule"})${note ? ` — ${note}` : ""}`) }], notByClassification.length > 0); }}
         >
           Save classification
         </Button>
