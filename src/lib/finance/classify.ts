@@ -16,6 +16,7 @@ import { monthKey } from "@/lib/dates";
 import type {
   Account,
   Classification,
+  ClassificationSuggestion,
   Correction,
   FinancialRule,
   MonthlyAdjustment,
@@ -31,7 +32,44 @@ export interface ClassificationContext {
   rules: readonly FinancialRule[];
   /** Approved merchant → category history learned from closed months. */
   learned?: ReadonlyMap<string, string>;
+  /** Provisional interpreter (e.g. LLM) suggestions by transaction ID — precedence 6. */
+  suggestions?: Readonly<Record<string, ClassificationSuggestion>>;
+  /** Categories that may be proposed automatically (not archived). Undefined = all. */
+  activeCategoryIds?: ReadonlySet<string>;
+  /** Every transaction of the profile, to find the matching record of a movement between the user's own accounts. */
+  transactions?: readonly SourceTransaction[];
 }
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The other record of the same money movement between two of the user's own
+ * accounts: opposite direction, same amount and currency, within 3 days, on a
+ * different account, and either the same reference or one side being an
+ * investment account. Only an unambiguous single match counts.
+ */
+export function counterpartOf(txn: SourceTransaction, ctx: Pick<ClassificationContext, "accounts" | "transactions">): SourceTransaction | null {
+  if (!ctx.transactions) return null;
+  const kindOf = (id: string) => ctx.accounts.find((a) => a.id === id)?.kind;
+  const mine = kindOf(txn.accountId);
+  const candidates = ctx.transactions.filter(
+    (o) =>
+      o.id !== txn.id &&
+      o.accountId !== txn.accountId &&
+      o.currency === txn.currency &&
+      o.amountMinor === -txn.amountMinor &&
+      Math.abs(Date.parse(o.txnDate) - Date.parse(txn.txnDate)) <= 3 * DAY_MS &&
+      ((!!txn.reference && txn.reference === o.reference) || mine === "investment" || kindOf(o.accountId) === "investment"),
+  );
+  const byReference = candidates.filter((o) => txn.reference && o.reference === txn.reference);
+  if (byReference.length === 1) return byReference[0];
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+const TRADE = /\b(BUY|BOUGHT|PURCHASE OF UNITS|UNITS PURCHASED|SELL|SOLD|SALE OF UNITS|UNITS REDEEMED|SWITCH|ALLOTMENT|TRADE)\b/;
+const INVESTMENT_INCOME = /\b(DIVIDEND|INTEREST|COUPON|DISTRIBUTION|PAYOUT OF INCOME)\b/;
+const CONTRIBUTION = /\b(CONTRIBUTION|DEPOSIT|SIP|TRANSFER IN|FUNDING|FUNDED|TOP ?UP|LUMP ?SUM|SUBSCRIPTION)\b/;
+const WITHDRAWAL = /\b(WITHDRAWAL|WITHDRAW|REDEMPTION|REDEEM|TRANSFER OUT|PAYOUT|MATURITY)\b/;
 
 const fromCorrection = (c: Correction, source: Classification["source"], ruleId: string | null, reason: string): Classification => ({
   type: c.type,
@@ -66,18 +104,41 @@ export function ruleMatches(rule: FinancialRule, txn: SourceTransaction): boolea
 // Known merchants (built-in, transparent keyword table)
 // ---------------------------------------------------------------------------
 
+/**
+ * Generic, industry-wide words only — never a particular person's merchants.
+ * Matched as whole words (a plural or "-y" ending allowed), so "RENT" does not
+ * match "CURRENT" or "PARENT". Precedence 6: every user correction, rule or
+ * policy overrides it, and a category the user archived is never proposed.
+ */
 export const MERCHANT_KEYWORDS: readonly { category: string; keywords: string[] }[] = [
-  { category: "rent", keywords: ["RENT", "APTS", "APARTMENT", "POWER & LIGHT", "ELECTRIC", "INTERNET", "FIBERLINK", "WATER", "GAS UTILITY", "MORTGAGE"] },
-  { category: "household", keywords: ["GROCER", "SUPERMARKET", "MERCADO", "HOMEWORKS", "MARKET"] },
-  { category: "food", keywords: ["CAFE", "COFFEE", "RESTAURANT", "NOODLE", "TANDOORI", "TASCA", "PIZZA", "BURGER", "BAKERY", "DINER", "BEAN THERE"] },
-  { category: "transport", keywords: ["METRO", "TRANSIT", "CITYRIDE", "TAXI", "FUEL", "PARKING", "AIRLINE", "RAIL"] },
-  { category: "shopping", keywords: ["THREADS", "ELECTRONICS", "APPAREL", "FASHION", "BOOKSTORE"] },
-  { category: "miscellaneous", keywords: ["GYM", "PHARMACY", "STREAMFLIX", "CLOUDBOX", "HOTEL", "MUSEU", "TOURS", "MOBILE BILL", "CINEMA"] },
+  { category: "rent", keywords: ["RENT", "APTS", "APARTMENT", "POWER & LIGHT", "ELECTRIC", "ELECTRICITY", "INTERNET", "WATER", "GAS UTILITY", "MORTGAGE"] },
+  { category: "household", keywords: ["GROCER", "SUPERMARKET", "MARKET"] },
+  { category: "food", keywords: ["CAFE", "COFFEE", "RESTAURANT", "NOODLE", "TANDOORI", "PIZZA", "BURGER", "BAKERY", "DINER"] },
+  { category: "transport", keywords: ["METRO", "TRANSIT", "TAXI", "FUEL", "PETROL", "GASOLINE", "DIESEL", "GAS STATION", "PARKING", "AIRLINE", "RAIL"] },
+  { category: "shopping", keywords: ["ELECTRONICS", "APPAREL", "FASHION", "BOOKSTORE"] },
+  { category: "miscellaneous", keywords: ["GYM", "PHARMACY", "HOTEL", "MUSEUM", "TOURS", "MOBILE BILL", "CINEMA"] },
 ];
 
-export function knownMerchantCategory(merchant: string): string | null {
-  for (const { category, keywords } of MERCHANT_KEYWORDS) {
-    if (keywords.some((k) => merchant.includes(k))) return category;
+/** Fictional merchants of the synthetic demo data. Used only for demo profiles, never for a personal workspace. */
+export const DEMO_MERCHANT_KEYWORDS: readonly { category: string; keywords: string[] }[] = [
+  { category: "rent", keywords: ["FIBERLINK"] },
+  { category: "household", keywords: ["MERCADO", "HOMEWORKS"] },
+  { category: "food", keywords: ["TASCA", "BEAN THERE"] },
+  { category: "transport", keywords: ["CITYRIDE"] },
+  { category: "shopping", keywords: ["THREADS"] },
+  { category: "miscellaneous", keywords: ["STREAMFLIX", "CLOUDBOX"] },
+];
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wordMatchers = (table: typeof MERCHANT_KEYWORDS) =>
+  table.map(({ category, keywords }) => ({ category, re: new RegExp(`(?<![A-Z0-9])(?:${keywords.map(escape).join("|")})(?:S|ES|Y|IES)?(?![A-Z0-9])`) }));
+const GENERIC_MATCHERS = wordMatchers(MERCHANT_KEYWORDS);
+const DEMO_MATCHERS = wordMatchers(DEMO_MERCHANT_KEYWORDS);
+
+export function knownMerchantCategory(merchant: string, options: { demo?: boolean; activeCategoryIds?: ReadonlySet<string> } = {}): string | null {
+  const m = merchant.toUpperCase();
+  for (const { category, re } of options.demo ? [...GENERIC_MATCHERS, ...DEMO_MATCHERS] : GENERIC_MATCHERS) {
+    if (re.test(m) && (!options.activeCategoryIds || options.activeCategoryIds.has(category))) return category;
   }
   return null;
 }
@@ -86,10 +147,22 @@ export function knownMerchantCategory(merchant: string): string | null {
 // Profile accounting policies (built-in defaults; transparent and explainable)
 // ---------------------------------------------------------------------------
 
+/**
+ * The other account named in a transfer description by a masked number whose
+ * last four digits match one of the user's configured accounts. Common masks:
+ * XX1234, XXXX1234, x1234, *1234, ****1234, ...1234, …1234, "ending 1234".
+ */
 function ownAccountByLast4(accounts: readonly Account[], description: string): Account | undefined {
-  const match = /XX(\d{4})/.exec(description.toUpperCase());
-  return match ? accounts.find((a) => a.last4 === match[1]) : undefined;
+  const d = description.toUpperCase();
+  const re = /(?:X{1,}|\*{1,}|\.{3}|…|ENDING(?: IN)?\s*|A\/C\s*(?:NO\.?\s*)?X*)\s?(\d{4})(?!\d)/g;
+  for (const m of d.matchAll(re)) {
+    const found = accounts.find((a) => a.last4 === m[1]);
+    if (found) return found;
+  }
+  return undefined;
 }
+
+const RETURNED_INVESTMENT = "Money returned from an investment — is it your own invested money coming back (an investment withdrawal, not income), investment income such as dividends, interest or gains, or something else?";
 
 function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Classification | null {
   const d = txn.description.toUpperCase();
@@ -109,8 +182,42 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
     return policy("credit_card_repayment", "Credit card repayment — a transfer, not additional spending.");
   }
 
-  // Transfers to or from the user's own accounts, identified by last four digits.
+  // Investments are read from the account type, direction, description, ownership and the matching record.
   const own = ownAccountByLast4(ctx.accounts, d);
+  const counterpart = ctx.accounts.some((a) => a.kind === "investment") ? counterpartOf(txn, ctx) : null;
+  const counterpartAccount = counterpart ? ctx.accounts.find((a) => a.id === counterpart.accountId) : undefined;
+  if (account?.kind === "investment") {
+    const otherInvestment = (own && own.id !== txn.accountId && own.kind === "investment") || counterpartAccount?.kind === "investment";
+    if (otherInvestment) return policy("internal_transfer", "Transfer between your own investment accounts — your investments neither grow nor shrink.");
+    if (TRADE.test(d)) return policy("informational", "Purchase or sale inside your investment account — it changes your holdings, not the money invested; nothing is counted.");
+    if (inflow && INVESTMENT_INCOME.test(d)) {
+      return pending("Investment income credited inside your investment account. Is it income (which income source?), or does it stay invested as part of your investment (not income)?");
+    }
+    if (counterpart && counterpartAccount) {
+      return policy("internal_transfer", `Matching record of the ${inflow ? "contribution from" : "withdrawal to"} your account “${counterpartAccount.alias}” (${counterpart.txnDate}) — the investment is counted once, on that account.`);
+    }
+    if (/\bFEE|CHARGE|COMMISSION|BROKERAGE FEE\b/.test(d) && !inflow) return null; // follows the fee policy
+    if (inflow && CONTRIBUTION.test(d)) return policy("investment", "Contribution into your investment account — tracked separately from expenses.");
+    if (inflow) return pending("Money into your investment account with no matching record on your other accounts: is it a contribution from your own money, or something else (e.g. a gift or income)?");
+    if (WITHDRAWAL.test(d)) return pending("Money taken out of your investment account with no matching record: where did it go — one of your own accounts (which?), or was it spent?");
+    return pending("Money out of your investment account: what was it?");
+  }
+  if (counterpart && counterpartAccount?.kind === "investment") {
+    if (!inflow) return policy("investment", `Contribution to your investment account “${counterpartAccount.alias}” (matching record ${counterpart.txnDate}) — tracked separately from expenses.`);
+    const source = ctx.profile.incomeSources.find((s) => s.keywords.some((k) => k && d.includes(k.toUpperCase())));
+    if (source) return policy("income", `Matches your income source “${source.name}”.`, null, source.id);
+    return pending(RETURNED_INVESTMENT);
+  }
+
+  // Money to or from the user's own investment account is an investment movement, not a plain transfer.
+  if (own && own.id !== txn.accountId && own.kind === "investment") {
+    if (!inflow) return policy("investment", `Contribution to your investment account “${own.alias}” — tracked separately from expenses.`);
+    const source = ctx.profile.incomeSources.find((s) => s.keywords.some((k) => k && d.includes(k.toUpperCase())));
+    if (source) return policy("income", `Matches your income source “${source.name}”.`, null, source.id);
+    return pending(RETURNED_INVESTMENT);
+  }
+
+  // Transfers to or from the user's own accounts, identified by last four digits.
   if (own && own.id !== txn.accountId) {
     const international = own.currency !== (account?.currency ?? own.currency) || own.kind === "forex_card";
     return policy(
@@ -134,6 +241,14 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
     if (source) return policy("income", `Matches your income source “${source.name}”.`, null, source.id);
   }
 
+  // Money coming back from investments needs the user: returned capital, investment income, or something else.
+  if (inflow && /BROKERAGE|INVESTMENT|MUTUAL FUND|REDEMPTION|REDEEM|\bSIP\b|DIVIDEND|RETIREMENT|PROVIDENT FUND|SECURITIES|MATURITY/.test(d)) return pending(RETURNED_INVESTMENT);
+
+  // Credit-balance refunds: a card or account returning its own credit balance (usually to your bank) — not a merchant refund.
+  if (/CREDIT BALANCE|BALANCE REFUND|EXCESS PAYMENT|OVERPAYMENT|REFUND OF EXCESS/.test(d)) {
+    return pending(`Credit-balance refund — money ${inflow ? "returned from" : "paid out of"} a card or account balance, usually between your own accounts (a transfer), not a merchant refund. Confirm which accounts it moved between.`);
+  }
+
   // Cash withdrawals follow the profile's approved cash policy.
   if (!inflow && /ATM WITHDRAWAL|CASH WITHDRAWAL/.test(d)) {
     return ctx.profile.cashPolicy === "withdrawal_expense"
@@ -147,13 +262,14 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
   }
 
   // Rewards and cashback are tracked separately by default.
-  if (inflow && /CASHBACK|REWARD|PROMO/.test(d)) {
-    return policy("cashback_reward", "Cashback/reward — tracked separately; it does not reduce spending unless you approve that policy.");
+  if (inflow && /CASH ?BACK|REWARD|PROMO|STATEMENT CREDIT|OFFER CREDIT|POINTS REDEMPTION|BONUS CREDIT|LOYALTY/.test(d)) {
+    return policy("cashback_reward", "Cashback, reward or promotional credit — tracked separately; it does not reduce spending unless you decide it refunds a specific purchase.");
   }
 
   // Merchant refunds: a credit from a known merchant described as a refund.
   if (inflow && /REFUND|REVERSAL|RETURN/.test(d)) {
-    const category = knownMerchantCategory(txn.merchant);
+    const learnedCat = ctx.learned?.get(txn.merchant);
+    const category = (learnedCat && (!ctx.activeCategoryIds || ctx.activeCategoryIds.has(learnedCat)) ? learnedCat : null) ?? knownMerchantCategory(txn.merchant, { demo: ctx.profile.isDemo, activeCategoryIds: ctx.activeCategoryIds });
     if (category) return policy("merchant_refund", "Merchant refund — recorded as a negative expense in the original category.", category);
     return pending("Looks like a refund, but the merchant's category is unknown.");
   }
@@ -171,7 +287,8 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
 export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationContext): Classification {
   // 1. Explicit transaction correction
   const correction = ctx.corrections[txn.id];
-  if (correction) return fromCorrection(correction, "correction", null, "Your correction for this transaction.");
+  // The user's own reason is kept with the decision (never replaced by generic wording).
+  if (correction) return fromCorrection(correction, "correction", null, correction.note ? `${correction.type === "excluded" ? "Excluded by you" : "Your correction"}: ${correction.note}` : "Your correction for this transaction.");
 
   // 2. Approved monthly adjustment
   const month = monthKey(txn.txnDate);
@@ -195,17 +312,22 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
 
   // 5. Learned classification from approved history, then known merchants (purchases only)
   if (txn.amountMinor < 0) {
-    const learned = ctx.learned?.get(txn.merchant);
+    const learned0 = ctx.learned?.get(txn.merchant);
+    const learned = learned0 && (!ctx.activeCategoryIds || ctx.activeCategoryIds.has(learned0)) ? learned0 : null;
     if (learned) {
       return { type: "personal_expense", categoryId: learned, incomeSourceId: null, source: "merchant_rule", ruleId: null, reason: `Learned from your approved history for ${txn.merchant}.` };
     }
-    const category = knownMerchantCategory(txn.merchant);
+    const category = knownMerchantCategory(txn.merchant, { demo: ctx.profile.isDemo, activeCategoryIds: ctx.activeCategoryIds });
     if (category) {
       return { type: "personal_expense", categoryId: category, incomeSourceId: null, source: "merchant_rule", ruleId: null, reason: `Known merchant pattern for ${txn.merchant}.` };
     }
   }
 
-  // 6. Optional AI recommendation — no provider is configured in Phase 1.
+  // 6. Optional interpreter recommendation (provisional until the user approves the month).
+  const suggestion = ctx.suggestions?.[txn.id];
+  if (suggestion) {
+    return { type: suggestion.type, categoryId: suggestion.categoryId, incomeSourceId: suggestion.incomeSourceId, source: "ai_suggestion", ruleId: null, reason: `Suggested (${suggestion.confidence} confidence, ${suggestion.by}): ${suggestion.reason}` };
+  }
   // 7. Pending clarification
   return pending(txn.amountMinor > 0 ? "Unrecognised incoming money — what is it?" : "Unrecognised merchant — choose a category.");
 }

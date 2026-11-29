@@ -1,0 +1,217 @@
+{
+  "card-category-type-memo.csv": {
+    "currency": "USD",
+    "roles": {
+      "date": "Transaction Date",
+      "posting_date": "Post Date",
+      "description": "Description",
+      "amount": "Amount",
+      "bank_type": "Type",
+      "bank_category": "Category"
+    },
+    "amountMode": "signed",
+    "needs": {
+      "dateFormat": false,
+      "sign": false,
+      "postingDate": false
+    },
+    "confirm": {},
+    "rows": 8,
+    "moneyInMinor": 27500,
+    "moneyOutMinor": 27403,
+    "firstDate": "2026-10-02",
+    "preserved": {
+      "row": 5,
+      "bankType": "Payment",
+      "bankCategory": null
+    }
+  },
+  "bank-details-posting.csv": {
+    "currency": "USD",
+    "roles": {
+      "date": null,
+      "posting_date": "Posting Date",
+      "description": "Description",
+      "amount": "Amount",
+      "direction": "Details",
+      "bank_type": "Type",
+      "balance": "Balance",
+      "reference": "Check or Slip #"
+    },
+    "amountMode": "signed",
+    "needs": {
+      "dateFormat": false,
+      "sign": false,
+      "postingDate": true
+    },
+    "confirm": {
+      "postingDateIsTransactionDate": true
+    },
+    "rows": 7,
+    "moneyInMinor": 316500,
+    "moneyOutMinor": 191417,
+    "firstDate": "2026-10-01",
+    "balanceCheck": "passed"
+  },
+  "card-positive-charges.csv": {
+    "currency": "USD",
+    "roles": {
+      "date": "Date",
+      "description": "Description",
+      "amount": "Amount",
+      "reference": "Account #"
+    },
+    "amountMode": "signed",
+    "needs": {
+      "dateFormat": false,
+      "sign": true,
+      "postingDate": false
+    },
+    "confirm": {
+      "positiveMeans": "money_out"
+    },
+    "rows": 5,
+    "moneyInMinor": 30000,
+    "moneyOutMinor": 27139,
+    "firstDate": "2026-10-03"
+  },
+  "bank-drcr-metadata.csv": {
+    "currency": "INR",
+    "roles": {
+      "date": "Txn Date",
+      "posting_date": "Value Date",
+      "description": "Description",
+      "amount": "Amount",
+      "direction": "Dr / Cr",
+      "balance": "Balance",
+      "reference": "Ref No./Cheque No."
+    },
+    "amountMode": "unsigned_direction",
+    "needs": {
+      "dateFormat": false,
+      "sign": false,
+      "postingDate": false
+    },
+    "confirm": {},
+    "rows": 5,
+    "moneyInMinor": 8512345,
+    "moneyOutMinor": 3045000,
+    "firstDate": "2026-10-01",
+    "balanceCheck": "passed"
+  },
+  "bank-paid-in-out-uk.csv": {
+    "currency": "GBP",
+    "roles": {
+      "date": "Date",
+      "description": "Description",
+      "debit": "Paid out",
+      "credit": "Paid in",
+      "bank_type": "Type",
+      "balance": "Balance"
+    },
+    "amountMode": "debit_credit",
+    "needs": {
+      "dateFormat": false,
+      "sign": false,
+      "postingDate": false
+    },
+    "confirm": {},
+    "rows": 5,
+    "moneyInMinor": 265000,
+    "moneyOutMinor": 36665,
+    "firstDate": "2026-10-02",
+    "balanceCheck": "passed"
+  },
+  "german-semicolon.csv": {
+    "currency": "EUR",
+    "roles": {
+      "date": null,
+      "posting_date": "Buchungstag",
+      "description": "Verwendungszweck",
+      "amount": "Betrag",
+      "currency": "W\u00e4hrung"
+    },
+    "amountMode": "signed",
+    "needs": {
+      "dateFormat": false,
+      "sign": true,
+      "postingDate": true
+    },
+    "confirm": {
+      "positiveMeans": "money_in",
+      "postingDateIsTransactionDate": true
+    },
+    "rows": 4,
+    "moneyInMinor": 312050,
+    "moneyOutMinor": 227190,
+    "firstDate": "2026-10-01"
+  },
+  "unfamiliar-reordered.csv": {
+    "currency": "USD",
+    "roles": {
+      "date": "When",
+      "description": "Payee",
+      "amount": "Amount (USD)",
+      "direction": "Money flow",
+      "memo": "Note"
+    },
+    "amountMode": "unsigned_direction",
+    "needs": {
+      "dateFormat": false,
+      "sign": false,
+      "postingDate": false
+    },
+    "confirm": {},
+    "rows": 4,
+    "moneyInMinor": 180000,
+    "moneyOutMinor": 29719,
+    "firstDate": "2026-10-03"
+  },
+  "us-ambiguous-dates.csv": {
+    "currency": "USD",
+    "country": "US",
+    "roles": {
+      "date": "Date",
+      "description": "Description",
+      "amount": "Amount",
+      "balance": "Balance"
+    },
+    "amountMode": "signed",
+    "needs": {
+      "dateFormat": true,
+      "sign": false,
+      "postingDate": false
+    },
+    "confirm": {
+      "dateFormat": "MM/DD/YYYY"
+    },
+    "recommendedDateFormat": "MM/DD/YYYY",
+    "rows": 5,
+    "moneyInMinor": 210000,
+    "moneyOutMinor": 17546,
+    "firstDate": "2026-10-01",
+    "balanceCheck": "passed"
+  },
+  "tab-quoted-month-names.tsv": {
+    "currency": "USD",
+    "roles": {
+      "date": "Date",
+      "description": "Description",
+      "debit": "Withdrawals",
+      "credit": "Deposits",
+      "balance": "Balance"
+    },
+    "amountMode": "debit_credit",
+    "needs": {
+      "dateFormat": false,
+      "sign": false,
+      "postingDate": false
+    },
+    "confirm": {},
+    "rows": 4,
+    "moneyInMinor": 150500,
+    "moneyOutMinor": 8750,
+    "firstDate": "2026-10-03",
+    "summaryRows": 2
+  }
+}

@@ -1,38 +1,48 @@
 # Project status
 
-_Last updated: end of Phase 2 · branch `claude/tender-bell-skt25j`_
+_Last updated: 2026-11-29 · frontend integration and hackathon release candidate · branch `claude/tender-bell-skt25j`_
 
-## Done
+## Frontend integration — five-tab app on the reconciliation skill ✅ (verified locally; not deployed)
 
-**Phase 1** — CSV import, deterministic classification, deduplication, shared expenses and settlements, Review Centre, monthly approval with immutable versions, manual entries, settings, two synthetic demo profiles in IndexedDB.
+The old Phase 1–2 screens have been replaced. These included Review Centre, Import, Dashboards, Master Data, Reports, Money Owed, Bills and Ask. The app now has **five tabs**: Overview, Monthly Reconciliation, All Transactions, Rulebook and Settings. Each one calls the verified skill library (`src/lib/reconciliation/`), so the app, the CLI and the tests share one implementation of every financial rule.
 
-**Phase 2**
-- **Dashboards** (`/insights`): monthly, yearly and lifetime views. Shows income, expenses, savings, savings rate, investments, receivables and payables, a category breakdown, income vs expenses, monthly and cumulative savings, month-on-month comparison and a month × category matrix. Filters: period, account and include drafts. Every figure and chart drills through to its transactions. Approved months use their snapshot; draft months are shown only when you include them, and are badged and drawn hatched.
-- **Master Data** (`/master-data`): every approved transaction, searchable, filterable by month range, account, type and category, with live totals.
-- **Excel import**: `.xlsx` statements use the existing mapping, preview and duplicate flow, with a sheet picker. Historical workbooks have sheet selection, column mapping, type, category and account label mapping, and a personal-share column. Totals rows (formula cells or `Total`/balance labels) and summary sheets are never imported; stated totals are checked against the rows. Duplicates are prevented by per-sheet fingerprints, content IDs and closed-month locks. Workbook classifications sit at precedence 2b. After import you explicitly confirm coverage and the month-end checks, then approve.
-- **Excel export**: Summary, Category Matrix, Master Data, Income, Other Entries, Outstanding Money, Bills & Obligations (a note until Phase 3), Assumptions & Rules with validation, and one expense sheet per approved month. Totals rows are formulas.
-- **PDF BI report**: KPIs, charts, category breakdown and matrix, trends, savings, investments, outstanding money and validation.
-- Reports use approved months only and are refused unless all validation checks pass (ledger = snapshot per month, Summary = Master Data, matrix = expenses, sheet totals = lifetime).
-- **Demo data**: a synthetic Jan–Jul 2026 history workbook and an XLSX card statement (Import → Historical workbook → “Load demo history”).
+- **Profiles** (`src/lib/app/state.ts`): one skill `Workspace` per local profile in IndexedDB. **Start My Finances** creates an empty profile from dynamic onboarding. **Explore Demo** creates an isolated synthetic AUD profile (custom Hobbies category, no housing) that can be reset. Backup and restore validate every workspace before anything is replaced.
+- **Monthly Reconciliation:** month selection → documents (several CSV/XLSX/text-PDF/TXT files at once, pasted rows, manual entries with an "assigned accounting date" option) with confirmed column roles, date formats, signs and posting dates. Nothing ambiguous is previewed as if confirmed. Then sources and coverage (no activity, accepted gaps, new accounts, completeness gate) → mandatory questions (housing only when housing exists) → grouped transaction questions → an editable itemised preview (all categories including zero ones; Other Entries; investments; transfers; personal amounts; exclusions; date-basis markers; 17 validation checks) → explicit, hash-checked approval → revisions that keep the approved version official until re-approved or cancelled.
+- **Overview:** approved ledger only. KPIs, charts, categories, a matrix, comparison, calculated insights, and filters (lifetime/year/month/range, account, category). **Excel** is the skill's validated consolidated workbook. **PDF** is built from the same Overview model. There are no Money Owed, outstanding or Bills sections.
+- **All Transactions:** search and filters, evidence, a classification editor (scope this/month/permanent with explicit confirmation), exact personal or housing amounts, Other Entries reporting, FX amounts, exclusion with a reason, bulk category and exclusion, manual entries. Approved rows are read-only.
+- **Rulebook:** categories (add, subcategory, rename, redefine, merge, archive; Rent and Miscellaneous protected), a structured rule builder, rules in your own words (guidance only), archive, and turning off rules created from corrections.
+- **Settings:** profile facts, housing and cash policy, accounts, income sources, AI status and privacy, backup and restore, restoring months from a MoneyBhai workbook, demo reset and profile deletion (with confirmation dialogs), and a local-storage explanation.
+- **Optional AI:** `/api/ai` status is fetched once. With nothing configured the top bar shows **"Local mode — no external AI provider configured"**. "Ask AI" controls exist only in the synthetic demo. Live requests need the server-side owner access code (`MONEYBHAI_AI_ACCESS_CODE`); without it the server answers with the manual fallback. No screen sends private data. The `runtime` route export was removed (it is incompatible with `cacheComponents`).
 
-## Key files (Phase 2)
+**Tests (actual, this branch):** lint ✅ · typecheck ✅ · unit 212/212 ✅ · build ✅ (no environment variables) · Playwright **16/16** ✅ (8 specs × desktop + Pixel 7), and **32/32** with `--repeat-each 2`. The two approved live months were re-checked with the current code. Test User A (2026-10) and Test User B (2026-09) reproduce their approved preview hashes `a4f22e1b81bf0c05` and `afe7986890e7b04b`, and pass all ledger checks and 13/13 workbook checks.
 
-| Path | Purpose |
-|---|---|
-| `src/lib/finance/analytics.ts` | Month figures, scopes, trends, matrix, comparison, drill-through |
-| `src/lib/finance/workbook.ts`, `src/lib/files/xlsx.ts` | XLSX decoding, summary-row detection, historical mapping |
-| `src/lib/reports/` | Report model + validation, Excel writer (ExcelJS), PDF writer (jsPDF) |
-| `src/components/screens/{dashboard,master-data,reports}.tsx`, `src/components/finance/historical-import.tsx` | UI |
-| `scripts/generate-history-workbook.ts` | Synthetic XLSX fixtures |
+**Live AI status:** not verified with a model. No valid provider credential has been configured (the earlier OpenAI key check returned 401; Gemini has not been configured). Everything above was verified in local mode.
 
-New dependencies: `exceljs`, `jspdf`, `jspdf-autotable`. All are loaded on demand. `npm audit` reports a moderate advisory in `uuid` (<11.1.1), which comes in through `exceljs`. The only fix offered is `npm audit fix --force`, a breaking change, so it was not applied.
+**Not done / known limits:**
+- Generic (non-MoneyBhai) historical workbook import has no in-app mapping review. It is available through the skill CLI (`npm run skill -- history`). The app restores MoneyBhai workbooks only.
+- Scanned (image) PDFs are not supported (no OCR); the app says so.
+- An engine rule created from a correction can be turned off but not edited in place.
+- `npm audit`: 2 moderate findings, both GHSA-w5hq-g745-h8pq in `uuid@8.3.2` via `exceljs@4.4.0`. The bug is a missing bounds check when a caller passes its own buffer to v3/v5/v6. `exceljs` only calls `uuid.v4()` without a buffer (conditional-formatting ids), so the vulnerable path is unreachable in MoneyBhai. The only offered fix (`--force`) downgrades `exceljs` to 3.4.0, a breaking change, so it was not applied.
+- The skill CLI's local audit file `reconciliation.json` still has a legacy `outstanding` block (receivables/payables, always from the engine's shared-expense records). No app screen, Excel workbook or PDF shows it; removing it changes the skill's output contract and is left for the owner to decide.
+- Records are per browser; there is no sync (v2.0).
 
-## Test results (last full run)
+Screenshots (synthetic demo, desktop and mobile): `docs/screenshots/`.
 
-lint ✅ · typecheck ✅ · unit 69/69 ✅ (including dashboard = ledger = Excel = PDF reconciliation) · build ✅ · Playwright 16/16 ✅ desktop and mobile (48/48 with `--repeat-each 3`). The acceptance test still passes.
+## Backend-first phases (2026-11-28 → 2026-11-29)
+
+- **Phase 1 — reconciliation skill:** `moneybhai-financial-reconciliation` (`.claude/skills/`, `src/lib/reconciliation/`, `npm run skill`). See [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md). Two live acceptance reconciliations by independent users were approved.
+- **Phase 2 — runtime AI:** `src/lib/ai/` provider interface, Gemini adapter, six operations, server-enforced demo mode. See [RUNTIME_AI.md](RUNTIME_AI.md).
+- Generalisation audit: [GENERALISATION_AUDIT.md](GENERALISATION_AUDIT.md).
+
+**Pending — historical import phase** (owner-requested, deferred):
+- Handling formula-generated transaction values (amounts computed by formulas in transaction rows).
+- User-approved rounding of historical half-cent amounts (results of split formulas that are not whole cents) — only with the owner's stated amount per row (`confirmedAmounts`).
+- Normalising insignificant Excel floating-point artefacts — only with the owner's confirmation per row; never automatic.
+- Historical account mapping (workbook account labels → profile accounts, including a generic "credit card" label and a travel card whose currency is unconfirmed).
+- Refund classifications for negative historical rows.
+- Potential duplicate income entries (same date and amount labelled in different months).
+- Consolidated historical review and approval (one review of all imported draft months, with an explicit approval naming every month).
 
 ## Remaining (per RELEASE_SCOPE.md)
 
-- Text-based PDF statement import was not built; it was optional (“only if straightforward”).
-- **Phase 3:** onboarding, add and remove local profiles, bill checklist (which fills Bills & Obligations), backup and restore, Money Owed improvements.
-- **Phase 4:** UI polish, regression, mobile checks, Vercel deployment, demo script.
+- **Phase 4:** the owner reviews the PR, then deploys to Vercel Hobby ([DEPLOYMENT.md](DEPLOYMENT.md)), optionally configures live AI for the demo, and runs the manual acceptance checklist.

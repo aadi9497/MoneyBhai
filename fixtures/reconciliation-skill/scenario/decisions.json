@@ -1,0 +1,18 @@
+{
+  "decisions": [
+    { "kind": "housing_share", "txnId": "ref:lotus-savings|2026-09-02|GREENVIEW RESIDENCY RENT", "personalShare": "30000.00", "userStatement": "Rent is 60,000 and my half is 30,000." },
+    { "kind": "housing_share", "txnId": "ref:lotus-savings|2026-09-05|CITYPOWER ELECTRICITY BILL", "personalShare": "1600.00", "userStatement": "Electricity was 3,200 and my half is 1,600." },
+    { "kind": "classify", "txnId": "ref:lotus-savings|2026-09-15|UPI-ANANYA RAO-RENT SHARE", "classification": { "type": "money_received", "categoryId": null, "incomeSourceId": null }, "scope": "this", "note": "Flatmate's half of the rent; the rent already counts only my share.", "userStatement": "Ananya's 30,000 is her half of the rent." },
+    { "kind": "shared_expense", "ref": "spice-route", "txnId": "ref:orbit-card|2026-09-08|SPICE ROUTE RESTAURANT", "categoryId": "food", "split": { "method": "equal", "others": ["Rahul", "Priya"] }, "userStatement": "The Spice Route dinner (4,200) was split equally between me, Rahul and Priya." },
+    { "kind": "reimbursement", "txnId": "ref:lotus-savings|2026-09-15|UPI-RAHUL SHARMA-DINNER SPLIT", "allocations": [{ "expense": { "ref": "spice-route" }, "participant": "Rahul", "amount": "1400.00" }], "userStatement": "Rahul paid me back 1,400 for the dinner." },
+    { "kind": "shared_expense", "ref": "movie", "txnId": null, "date": "2026-09-13", "description": "Movie tickets", "categoryId": "miscellaneous", "paidBy": "Priya", "total": "900.00", "split": { "method": "personal_share", "others": ["Priya"], "personalShare": "300.00" }, "userStatement": "Priya paid 900 for our movie tickets on 13 September; my share is 300." },
+    { "kind": "add_income_source", "source": { "id": "bank-interest", "name": "Bank interest", "kind": "other", "keywords": ["INTEREST CREDIT"] }, "userStatement": "Count bank interest as income every month." },
+    { "kind": "classify", "txnId": "ref:wanderlust-usd|2026-09-22|AIRPORT DUTY FREE", "classification": { "type": "personal_expense", "categoryId": "shopping", "incomeSourceId": null }, "note": "Gift for my mother", "userStatement": "The duty free purchase was a gift for my mother." },
+    { "kind": "fx_amount", "txnId": "ref:wanderlust-usd|2026-09-19|HARBOURVIEW HOTEL", "baseAmount": "17500.00", "userStatement": "hotel 17,500" },
+    { "kind": "fx_amount", "txnId": "ref:wanderlust-usd|2026-09-20|METRO TRANSIT FARE", "baseAmount": "1042.00", "userStatement": "metro 1,042" },
+    { "kind": "fx_amount", "txnId": "ref:wanderlust-usd|2026-09-21|NOODLE HOUSE", "baseAmount": "3200.00", "userStatement": "noodles 3,200" },
+    { "kind": "fx_amount", "txnId": "ref:wanderlust-usd|2026-09-22|AIRPORT DUTY FREE", "baseAmount": "7915.00", "userStatement": "duty free 7,915" },
+    { "kind": "duplicate", "txnId": "ref:orbit-card|2026-09-27|MORNING BREW CAFE|#2", "decision": "keep", "userStatement": "Yes, I bought two coffees at Morning Brew that day - both are real." },
+    { "kind": "classify", "txnId": "ref:lotus-savings|2026-09-29|PHARMA PLUS CHEMIST", "classification": { "type": "personal_expense", "categoryId": "healthcare", "incomeSourceId": null }, "scope": "permanent", "confirmPermanent": true, "userStatement": "Pharmacy and clinic spending should go to Healthcare from now on." }
+  ]
+}

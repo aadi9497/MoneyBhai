@@ -16,6 +16,8 @@ import type {
   MonthKey,
   MonthQuestionId,
   MonthTotals,
+  MovementReport,
+  PersonalShare,
   ProfileState,
   SharedExpense,
   SourceTransaction,
@@ -30,6 +32,9 @@ export interface Contribution {
   otherReceivedMinor: number;
   otherSentMinor: number;
   rewardsMinor: number;
+  /** Informational Other Entries amounts (a reporting attribute, not a bucket): never part of expenditure, income or net savings. */
+  reportedSentMinor?: number;
+  reportedReceivedMinor?: number;
 }
 
 const ZERO: Contribution = {
@@ -40,6 +45,8 @@ const ZERO: Contribution = {
   otherReceivedMinor: 0,
   otherSentMinor: 0,
   rewardsMinor: 0,
+  reportedSentMinor: 0,
+  reportedReceivedMinor: 0,
 };
 
 export type IssueKind =
@@ -77,6 +84,10 @@ export interface TxnView {
   contribution: Contribution;
   sharedExpense: SharedExpense | null;
   housingShareMinor: number | null;
+  /** The user's exact personal amount for a non-housing expense (no counterparty, no receivable). */
+  personalShare: PersonalShare | null;
+  /** Reporting attribute: also listed in Other Entries as money sent/received. */
+  movementReport: MovementReport | null;
   excludedAsDuplicate: boolean;
   locked: boolean;
 }
@@ -95,6 +106,8 @@ export interface MonthView {
   approved: ApprovalVersion | null;
   /** Approved snapshot when locked, otherwise the draft. */
   officialTotals: MonthTotals | null;
+  /** The latest approved version, also while a draft revision is in progress — the authoritative record. */
+  authoritative: ApprovalVersion | null;
 }
 
 export const MONTH_QUESTIONS: readonly { id: MonthQuestionId; text: string }[] = [
@@ -127,6 +140,9 @@ export function classificationContext(state: ProfileState): ClassificationContex
     monthlyAdjustments: state.monthlyAdjustments,
     rules: state.rules,
     learned: learnedCategories(state),
+    suggestions: state.suggestions,
+    activeCategoryIds: new Set(state.categories.filter((c) => !c.archived).map((c) => c.id)),
+    transactions: state.transactions,
   };
 }
 
@@ -140,7 +156,29 @@ const NO_FX_NEEDED: ReadonlySet<TransactionType> = new Set([
   "pending",
 ]);
 
+/** Dispositions that may also be listed in Other Entries as money sent/received (a reporting attribute). */
+const MOVEMENT_REPORTABLE: ReadonlySet<TransactionType> = new Set(["personal_expense", "shared_expense", "merchant_refund", "loan_interest_fees", "cash_withdrawal", "income"]);
+
+/** Whether a recorded movement report applies to this view (right direction, a reportable disposition, not already other money). */
+export function movementReportApplies(view: Pick<TxnView, "movementReport" | "effectiveType" | "baseAmountMinor" | "excludedAsDuplicate">): boolean {
+  const { movementReport: report, baseAmountMinor: base } = view;
+  if (!report || base === null || base === 0 || view.excludedAsDuplicate || !MOVEMENT_REPORTABLE.has(view.effectiveType)) return false;
+  return report === "sent" ? base < 0 : base > 0;
+}
+
+/** Whether a recorded personal share applies (a personal expense paid out, not housing — housing uses its own share). */
+export function personalShareApplies(view: Pick<TxnView, "personalShare" | "effectiveType" | "baseAmountMinor" | "housingShareMinor" | "excludedAsDuplicate">): boolean {
+  return !!view.personalShare && view.effectiveType === "personal_expense" && view.housingShareMinor === null && view.baseAmountMinor !== null && view.baseAmountMinor < 0 && !view.excludedAsDuplicate;
+}
+
 function contributionFor(view: Omit<TxnView, "contribution">, state: ProfileState): Contribution {
+  const base = dispositionFor(view, state);
+  if (!movementReportApplies(view)) return base;
+  const amount = Math.abs(view.baseAmountMinor!);
+  return view.movementReport === "sent" ? { ...base, reportedSentMinor: amount } : { ...base, reportedReceivedMinor: amount };
+}
+
+function dispositionFor(view: Omit<TxnView, "contribution">, state: ProfileState): Contribution {
   const { effectiveType: type, baseAmountMinor: base, classification } = view;
   if (base === null || view.excludedAsDuplicate) return ZERO;
   const out = Math.max(-base, 0);
@@ -148,7 +186,7 @@ function contributionFor(view: Omit<TxnView, "contribution">, state: ProfileStat
   switch (type) {
     case "personal_expense": {
       if (!classification.categoryId) return ZERO;
-      const expense = view.housingShareMinor !== null ? view.housingShareMinor : -base;
+      const expense = view.housingShareMinor !== null ? view.housingShareMinor : personalShareApplies(view) ? view.personalShare!.shareMinor : -base;
       return { ...ZERO, expenseMinor: expense, categoryId: classification.categoryId };
     }
     case "shared_expense":
@@ -167,7 +205,9 @@ function contributionFor(view: Omit<TxnView, "contribution">, state: ProfileStat
     case "cashback_reward":
       return { ...ZERO, rewardsMinor: base };
     case "investment":
-      return { ...ZERO, investmentMinor: -base };
+      // From the investment account's own statement, money in is a contribution and money out a withdrawal;
+      // from any other account, money out is a contribution and money in a withdrawal.
+      return { ...ZERO, investmentMinor: state.accounts.find((a) => a.id === view.txn.accountId)?.kind === "investment" ? base : -base };
     case "loan_interest_fees":
       return { ...ZERO, expenseMinor: -base, categoryId: classification.categoryId ?? "miscellaneous" };
     case "cash_withdrawal":
@@ -196,6 +236,36 @@ function possibleDuplicateOf(txn: SourceTransaction, all: readonly SourceTransac
   return null;
 }
 
+const FEE_POLICY = /^Bank or card fee/;
+
+/**
+ * Fees follow their underlying expense where identifiable: a fee classified by
+ * the fee policy whose description names exactly one purchase on the same
+ * account in the 3 days before it takes that purchase's category
+ * ("FOREIGN TXN FEE HARBOURVIEW HOTEL" → the hotel's category). Otherwise the
+ * fee stays Miscellaneous and the user can link it explicitly.
+ */
+function linkFeesToPurchases(state: ProfileState, classified: Map<string, Classification>) {
+  const day = 86_400_000;
+  const shared = new Map(state.sharedExpenses.filter((x) => x.txnId).map((x) => [x.txnId!, x.categoryId]));
+  for (const fee of state.transactions) {
+    const c = classified.get(fee.id);
+    if (!c || c.source !== "profile_policy" || c.type !== "personal_expense" || !FEE_POLICY.test(c.reason)) continue;
+    const text = fee.description.toUpperCase();
+    const matches = state.transactions.filter((p) => {
+      const pc = classified.get(p.id);
+      if (p.id === fee.id || p.accountId !== fee.accountId || p.amountMinor >= 0 || !pc || FEE_POLICY.test(pc.reason)) return false;
+      const gap = (Date.parse(fee.txnDate) - Date.parse(p.txnDate)) / day;
+      return gap >= 0 && gap <= 3 && p.merchant.length >= 4 && text.includes(p.merchant);
+    });
+    if (matches.length !== 1) continue;
+    const purchase = matches[0];
+    const categoryId = shared.get(purchase.id) ?? classified.get(purchase.id)!.categoryId;
+    if (!categoryId) continue;
+    classified.set(fee.id, { ...c, categoryId, reason: `Fee on “${purchase.description}” (${purchase.txnDate}) — follows that purchase's category.` });
+  }
+}
+
 export function buildTxnViews(state: ProfileState): TxnView[] {
   const ctx = classificationContext(state);
   const base = state.profile.baseCurrency;
@@ -205,6 +275,9 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
     if (closure.state !== "approved") continue;
     for (const entry of closure.versions.at(-1)!.entries) snapshot.set(entry.txnId, entry);
   }
+  const classified = new Map<string, Classification>();
+  for (const txn of state.transactions) if (!snapshot.has(txn.id)) classified.set(txn.id, classifyTransaction(txn, ctx));
+  linkFeesToPurchases(state, classified);
   return state.transactions.map((txn) => {
     const month = monthKey(txn.txnDate);
     const approved = snapshot.get(txn.id);
@@ -223,14 +296,18 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
           otherReceivedMinor: approved.otherReceivedMinor,
           otherSentMinor: approved.otherSentMinor,
           rewardsMinor: approved.rewardsMinor,
+          reportedSentMinor: approved.reportedSentMinor ?? 0,
+          reportedReceivedMinor: approved.reportedReceivedMinor ?? 0,
         },
         sharedExpense: state.sharedExpenses.find((s) => s.id === approved.sharedExpenseId) ?? null,
         housingShareMinor: state.resolutions.housingShares[txn.id] ?? null,
+        personalShare: state.resolutions.personalShares?.[txn.id] ?? null,
+        movementReport: approved.reportedSentMinor ? "sent" : approved.reportedReceivedMinor ? "received" : null,
         excludedAsDuplicate: state.resolutions.duplicates[txn.id] === "exclude",
         locked: true,
       };
     }
-    const classification = classifyTransaction(txn, ctx);
+    const classification = classified.get(txn.id)!;
     const sharedExpense = state.sharedExpenses.find((s) => s.txnId === txn.id) ?? null;
     const effectiveType: TransactionType = sharedExpense ? "shared_expense" : classification.type;
     const fx = state.resolutions.fxBaseAmounts[txn.id];
@@ -244,6 +321,8 @@ export function buildTxnViews(state: ProfileState): TxnView[] {
       baseAmountMinor,
       sharedExpense,
       housingShareMinor: housing ?? null,
+      personalShare: state.resolutions.personalShares?.[txn.id] ?? null,
+      movementReport: state.resolutions.movementReports?.[txn.id] ?? null,
       excludedAsDuplicate: state.resolutions.duplicates[txn.id] === "exclude",
       locked: isLocked(state, month),
     };
@@ -278,6 +357,12 @@ function issuesForTxn(view: TxnView, state: ProfileState, all: readonly SourceTr
   }
   if (txn.currency !== state.profile.baseCurrency && !NO_FX_NEEDED.has(effectiveType) && view.baseAmountMinor === null) {
     add("fx_rate", `Confirm ${state.profile.baseCurrency} amount`, `This ${txn.currency} transaction has no ${state.profile.baseCurrency} settlement amount. Enter the amount you were charged — MoneyBhai never invents exchange rates.`);
+  }
+  if (view.personalShare && !personalShareApplies(view)) {
+    add("classify", "Personal amount cannot apply", `You recorded a personal amount for this transaction, but it is now ${view.housingShareMinor !== null ? "a housing bill with its own housing share" : `classified as ${effectiveType.replace(/_/g, " ")}`}. Remove the personal amount or reclassify it as a personal expense.`);
+  }
+  if (view.movementReport && !movementReportApplies(view)) {
+    add("classify", "Other Entries report cannot apply", `This transaction is marked to appear in Other Entries as money ${view.movementReport}, but its direction or classification (${effectiveType.replace(/_/g, " ")}) does not allow it. Remove the report or correct the classification.`);
   }
   const outflow = txn.amountMinor < 0;
   if (
@@ -351,6 +436,8 @@ export function totalsFor(entries: readonly { contribution: Contribution }[], cu
   let received = 0;
   let sent = 0;
   let rewards = 0;
+  let reportedSent = 0;
+  let reportedReceived = 0;
   for (const { contribution: c } of entries) {
     if (c.categoryId) byCategory[c.categoryId] = (byCategory[c.categoryId] ?? 0) + c.expenseMinor;
     expenses += c.expenseMinor;
@@ -359,6 +446,8 @@ export function totalsFor(entries: readonly { contribution: Contribution }[], cu
     received += c.otherReceivedMinor;
     sent += c.otherSentMinor;
     rewards += c.rewardsMinor;
+    reportedSent += c.reportedSentMinor ?? 0;
+    reportedReceived += c.reportedReceivedMinor ?? 0;
   }
   const net = income - expenses;
   const rate = percentageOf(money(net, currency), money(income, currency));
@@ -374,6 +463,10 @@ export function totalsFor(entries: readonly { contribution: Contribution }[], cu
     otherSentMinor: sent,
     rewardsMinor: rewards,
     transactionCount: count,
+    reportedSentMinor: reportedSent,
+    reportedReceivedMinor: reportedReceived,
+    otherEntriesSentMinor: sent + reportedSent,
+    otherEntriesReceivedMinor: received + reportedReceived,
   };
 }
 
@@ -402,6 +495,16 @@ export function ledgerEntry(view: TxnView): LedgerEntry {
     decisionSource: view.classification.source,
     reason: view.excludedAsDuplicate ? "Excluded as a duplicate by you." : view.classification.reason,
     note: view.txn.note,
+    reportedSentMinor: c.reportedSentMinor ?? 0,
+    reportedReceivedMinor: c.reportedReceivedMinor ?? 0,
+    personalShareMinor: view.housingShareMinor !== null && c.expenseMinor !== 0 ? view.housingShareMinor : personalShareApplies(view) ? view.personalShare!.shareMinor : null,
+    adjustmentReason:
+      view.housingShareMinor !== null && c.expenseMinor !== 0
+        ? "Original bill replaced by your confirmed personal housing amount"
+        : personalShareApplies(view)
+          ? view.personalShare!.reason
+          : null,
+    dateSource: view.txn.dateSource ?? (view.txn.dateUncertain ? "posting" : "transaction"),
   };
 }
 
@@ -437,6 +540,7 @@ export function buildMonthView(state: ProfileState, month: MonthKey, allViews: r
     draftTotals,
     approved,
     officialTotals: locked ? approved!.totals : null,
+    authoritative: approved,
   };
 }
 
@@ -447,8 +551,9 @@ export function profileObligations(state: ProfileState) {
 
 /** Approved master ledger: every entry from the latest approval of every approved month. */
 export function masterLedger(state: ProfileState): LedgerEntry[] {
+  // A month with a draft revision in progress keeps its latest approved version as the official record.
   return Object.values(state.closures)
-    .filter((c) => c.state === "approved")
+    .filter((c) => c.versions.length > 0)
     .flatMap((c) => c.versions.at(-1)!.entries)
     .sort((a, b) => a.date.localeCompare(b.date) || a.txnId.localeCompare(b.txnId));
 }

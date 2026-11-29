@@ -20,6 +20,7 @@ export const CHECKING_MAPPING: ColumnMapping = {
   balanceColumn: 4,
   currencyColumn: null,
   decimalSeparator: ".",
+  headers: ["date", "description", "debit", "credit", "balance"],
 };
 
 export const CARD_MAPPING: ColumnMapping = {
@@ -37,6 +38,7 @@ export const CARD_MAPPING: ColumnMapping = {
   balanceColumn: null,
   currencyColumn: null,
   decimalSeparator: ".",
+  headers: ["transaction date", "posting date", "description", "amount", "reference"],
 };
 
 export const WALLET_MAPPING: ColumnMapping = {
@@ -54,6 +56,7 @@ export const WALLET_MAPPING: ColumnMapping = {
   balanceColumn: 4,
   currencyColumn: 2,
   decimalSeparator: ",",
+  headers: ["datum", "beschreibung", "währung", "betrag", "saldo"],
 };
 
 export interface SampleStatement {
@@ -103,6 +106,15 @@ function profileState(profile: Profile, accounts: Account[], mappings: Record<st
     closures: {},
     audit: [],
   };
+}
+
+/**
+ * A new personal profile: completely empty. No accounts, income sources,
+ * mappings, transactions, rules, decisions or demo data — only the editable
+ * default categories and the user's own profile settings.
+ */
+export function newPersonalProfileState(profile: Omit<Profile, "isDemo">): ProfileState {
+  return { ...profileState({ ...profile, incomeSources: [...profile.incomeSources], isDemo: false }, [], {}), suggestions: {} };
 }
 
 export function demoProfileState(): ProfileState {

@@ -1,90 +1,155 @@
-import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import ExcelJS from "exceljs";
+import { ACCEPTANCE, answerQuestions, approve, confirmSources, createProfile, importFile, noHorizontalScroll, saved } from "./helpers";
 
 /**
- * The mandatory acceptance test (spec §27) driven through the real UI:
- * import → review → shared split → reimbursement → housing share →
- * month-end questions → approval → dashboard figures → re-import.
+ * The mandatory acceptance test driven through the real UI with synthetic
+ * statements: fresh empty profile → CSV import with manual confirmations →
+ * source validation → mandatory questions → classification and exact personal
+ * share → editable preview → explicit approval → Overview, All Transactions,
+ * Excel and PDF all show the same approved figures → reload.
+ *
+ * Expected (fixtures/synthetic/acceptance/expected-results.json, without Money Owed):
+ * income 3,000.00; expenses 1,120.00 (rent 1,000 + dinner share 60 + groceries 80 − refund 20);
+ * net 1,880.00; savings rate 62.67%; investments 400.00; Priya's 60.00 under Other Entries – Received.
  */
-test.describe.configure({ mode: "serial" });
-
-/** Wait until the latest change is persisted locally, then navigate with a full page load. */
-async function go(page: Page, path: string) {
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
-  await page.goto(path);
-}
-
-const issue = (page: Page, kind: string, text?: string) => {
-  const cards = page.locator(`[data-testid="issue-card"][data-issue-kind="${kind}"]`);
-  return text ? cards.filter({ hasText: text }) : cards.first();
-};
-
-test("acceptance fixture reconciles to the expected figures through the UI", async ({ page }) => {
+test("acceptance month reconciles to the expected figures through the UI", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await page.locator("#profile-select").selectOption("acceptance");
-  await page.getByRole("button", { name: "Load sample statements" }).click();
-  await expect(page.getByRole("heading", { name: "June 2026" })).toBeVisible();
-  await expect(page.getByTestId("review-count")).toHaveText("7");
+  await expect(page.getByRole("heading", { name: "Welcome to MoneyBhai" })).toBeVisible();
 
-  await go(page, "/review");
-  await expect(page.getByTestId("open-issues")).toHaveText("7");
+  await createProfile(page, {
+    alias: "Acceptance Saver", country: "US", currency: "USD", timezone: "America/New_York", month: "2026-06",
+    accounts: [{ name: "Acceptance Checking" }, { name: "Acceptance Card", type: "credit_card" }],
+    income: [{ name: "Northwind salary", keywords: "NORTHWIND DATA" }],
+    housing: ["Rent"],
+  });
+  await expect(page.getByTestId("ai-mode")).toHaveText("Local mode — no external AI provider configured");
 
-  // Shared restaurant: $180 split exactly $60 each between me, Priya and Jordan.
-  const dinner = issue(page, "shared_suggestion", "TANDOORI NIGHTS");
-  await dinner.getByRole("button", { name: "Yes, split it" }).click();
-  await dinner.getByLabel("Split method").selectOption("exact");
-  await dinner.getByLabel("Person 1 name").fill("Priya Shah");
-  await dinner.getByRole("button", { name: "Add person" }).click();
-  await dinner.getByLabel("Person 2 name").fill("Jordan Lee");
-  await dinner.getByLabel("Your amount").fill("60.00");
-  await dinner.getByLabel("Person 1 amount").fill("60.00");
-  await dinner.getByLabel("Person 2 amount").fill("60.00");
-  await expect(dinner.getByText("Your share: $60.00")).toBeVisible();
-  await dinner.getByRole("button", { name: "Save split" }).click();
-  await expect(issue(page, "shared_suggestion", "TANDOORI NIGHTS")).toHaveCount(0);
+  // Two statements at once; the card CSV's sign cannot be proven, so it must be asked.
+  await importFile(page, `${ACCEPTANCE}/acceptance-checking-2026-06.csv`, "acceptance-checking");
+  const card = page.getByTestId("document-card").filter({ hasText: "acceptance-card-2026-06.csv" });
+  await page.getByTestId("statement-files").setInputFiles(`${ACCEPTANCE}/acceptance-card-2026-06.csv`);
+  await card.getByLabel("Account").selectOption("acceptance-card");
+  await expect(card.getByRole("button", { name: "Import these transactions" })).toBeDisabled();
+  await expect(card.getByText("in or out?").first()).toBeVisible();
+  await card.getByLabel("Positive amounts mean").selectOption("money_out");
+  await card.getByRole("button", { name: "Import these transactions" }).click();
+  await expect(card.getByText("4 transactions imported into Acceptance Card.")).toBeVisible();
+  await saved(page);
 
-  // Priya's $60 transfer settles her share — a reimbursement, not income.
-  const transfer = issue(page, "classify", "SWIFTPAY FROM PRIYA SHAH");
-  await transfer.getByRole("tab", { name: "It repays money owed to me" }).click();
-  await transfer.getByLabel("Receivable to settle").selectOption({ label: "Priya Shah — TANDOORI NIGHTS ($60.00 outstanding)" });
-  await transfer.getByRole("button", { name: "Record reimbursement" }).click();
-  await expect(issue(page, "classify", "SWIFTPAY FROM PRIYA SHAH")).toHaveCount(0);
+  // Re-importing the same statement adds nothing.
+  await page.getByTestId("statement-files").setInputFiles(`${ACCEPTANCE}/acceptance-checking-2026-06.csv`);
+  await expect(page.getByTestId("document-card").filter({ hasText: "acceptance-checking-2026-06.csv" })).toHaveCount(2);
+  const again = page.getByTestId("document-card").filter({ hasText: "acceptance-checking-2026-06.csv" }).last();
+  await again.getByLabel("Account").selectOption("acceptance-checking");
+  await again.getByRole("button", { name: "Import these transactions" }).click();
+  await expect(again.getByText(/^0 transactions imported|already imported/)).toBeVisible();
+  await saved(page);
 
-  // Rent: the full $1,000 is my personal share.
-  await issue(page, "housing_share", "MAPLE COURT").getByRole("button", { name: /The full \$1,000\.00 is mine/ }).click();
+  await confirmSources(page);
+  await answerQuestions(page, {
+    "mandatory:housing": { text: "Rent 1000.00 is all mine.", housingTotal: "1000.00" },
+    "mandatory:shared": { text: "Yes — Tandoori Nights; my exact share is 60.00." },
+    "mandatory:reimbursements": { text: "Priya sent me 60.00 for her part of dinner." },
+  });
 
-  // Month-end questions.
-  for (let i = 0; i < 4; i++) await issue(page, "question").getByRole("button", { name: "No", exact: true }).click();
-  await expect(page.getByTestId("open-issues")).toHaveText("0");
+  // Transaction questions: Priya's transfer and the rent personal amount.
+  await page.getByTestId("step-classify").click();
+  const q = (text: string) => page.getByTestId("txn-question").filter({ hasText: text });
+  await q("SWIFTPAY FROM PRIYA SHAH").getByRole("button", { name: "Decide" }).click();
+  let editor = page.getByTestId("txn-editor");
+  await editor.getByLabel("Type").selectOption("money_received");
+  await editor.getByRole("button", { name: "Save classification" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await q("MAPLE COURT APTS RENT ACH").getByRole("button", { name: "Decide" }).click();
+  editor = page.getByTestId("txn-editor");
+  await editor.getByLabel("Personal housing amount").fill("1000.00");
+  await editor.getByRole("button", { name: /Save/ }).nth(1).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await saved(page);
 
-  // Approve.
-  await page.getByRole("link", { name: "Preview & approve month" }).click();
-  await page.getByRole("button", { name: "Approve June 2026" }).click();
-  await page.getByRole("button", { name: "Approve and close" }).click();
-  await expect(page.getByText(/Approved \(version 1\)/)).toBeVisible();
-  const totals = page.getByTestId("approval-totals");
-  await expect(totals).toContainText("Income$3,000.00");
-  await expect(totals).toContainText("Personal expenses$1,120.00");
-  await expect(totals).toContainText("Net savings$1,880.00");
-  await expect(totals).toContainText("Savings rate62.67%");
-  await expect(totals).toContainText("Investments$400.00");
+  // Editable preview: the dinner's exact personal share is set from the preview row.
+  await page.getByTestId("step-preview").click();
+  await expect(page.getByTestId("category-totals")).toContainText("Transport");
+  await page.getByTestId("preview-row").filter({ hasText: "TANDOORI NIGHTS" }).getByRole("button").first().click();
+  editor = page.getByTestId("txn-editor");
+  await editor.getByLabel("Your amount").fill("60.00");
+  await editor.getByRole("button", { name: /Save/ }).nth(1).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await saved(page);
 
-  // Dashboard and Money Owed reconcile to the same figures.
-  await go(page, "/");
+  await expect(page.getByTestId("preview-income")).toHaveText("$3,000.00");
+  await expect(page.getByTestId("preview-expenses")).toHaveText("$1,120.00");
+  await expect(page.getByTestId("preview-net")).toHaveText("$1,880.00");
+  await expect(page.getByTestId("preview-rate")).toHaveText("62.67%");
+  await expect(page.getByTestId("preview-row").filter({ hasText: "TANDOORI NIGHTS" })).toContainText("original $180.00");
+  await expect(page.getByTestId("validation").getByLabel("fail")).toHaveCount(0);
+  await approve(page, "June 2026");
+
+  // Overview reconciles to the approved ledger.
+  await page.goto("/");
   await expect(page.getByTestId("kpi-income")).toHaveText("$3,000.00");
   await expect(page.getByTestId("kpi-expenses")).toHaveText("$1,120.00");
-  await expect(page.getByTestId("kpi-net-savings")).toHaveText("$1,880.00");
-  await expect(page.getByTestId("kpi-savings-rate")).toHaveText("62.67%");
+  await expect(page.getByTestId("kpi-net")).toHaveText("$1,880.00");
+  await expect(page.getByTestId("kpi-rate")).toHaveText("62.67%");
   await expect(page.getByTestId("kpi-investments")).toHaveText("$400.00");
-  await go(page, "/money-owed");
-  await expect(page.getByTestId("receivables-total")).toHaveText("$60.00");
+  await expect(page.getByTestId("kpi-received")).toHaveText("$60.00");
+  await expect(page.getByTestId("overview-categories")).toContainText("Shopping");
+  await expect(page.locator("main")).not.toContainText(/Money Owed|Outstanding|Bills/);
+  await noHorizontalScroll(page);
 
-  // Re-importing the same statement changes nothing.
-  await go(page, "/import");
-  await page.getByRole("button", { name: "Acceptance Checking · Jun 2026" }).click();
-  await page.getByRole("button", { name: /^Import \d+ transactions$/ }).click();
-  await expect(page.getByText("acceptance-checking-2026-06.csv was already imported — nothing changed.")).toBeVisible();
+  // Excel download: the consolidated workbook with the same totals.
+  const [xlsx] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-excel").click()]);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(readFileSync(await xlsx.path()) as unknown as ArrayBuffer);
+  const names = wb.worksheets.map((s) => s.name);
+  expect(names).toEqual(expect.arrayContaining(["Overview", "Master Data", "Income", "Other Entries", "Rulebook"]));
+  expect(names.some((n) => /Owed|Bills/i.test(n))).toBe(false);
+  const flat = wb.worksheets.flatMap((s) => s.getSheetValues().flat().map((v) => (typeof v === "object" && v && "result" in v ? (v as { result: unknown }).result : v)));
+  expect(flat).toEqual(expect.arrayContaining([1120, 3000]));
+
+  // PDF download.
+  const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-pdf").click()]);
+  const pdfText = readFileSync(await pdf.path()).toString("latin1");
+  expect(pdfText.startsWith("%PDF")).toBe(true);
+  expect(pdfText).toContain("1,120.00");
+  expect(pdfText).not.toMatch(/Money Owed|Outstanding/);
+
+  // All Transactions shows the approved, locked records with evidence.
+  await page.goto("/transactions");
+  await expect(page.getByTestId("transaction-row")).toHaveCount(9);
+  await noHorizontalScroll(page);
+  await page.getByTestId("transaction-row").filter({ hasText: "TANDOORI NIGHTS" }).first().click();
+  await expect(page.getByText(/This month is approved and its records are official/)).toBeVisible();
+  await expect(page.getByTestId("evidence")).toContainText("acceptance-card-2026-06.csv");
+  await page.keyboard.press("Escape");
+
+  await page.goto("/reconcile");
+  await expect(page.getByTestId("approved-card")).toBeVisible();
 
   // State survives a reload (IndexedDB).
-  await go(page, "/");
+  await page.reload();
+  await page.goto("/");
   await expect(page.getByTestId("kpi-expenses")).toHaveText("$1,120.00");
+
+  // The downloaded workbook restores the approved month exactly into another profile.
+  await createProfile(page, {
+    alias: "Restored Saver", country: "US", currency: "USD", month: "2026-07",
+    accounts: [{ name: "Acceptance Checking" }, { name: "Acceptance Card", type: "credit_card" }], housing: ["Rent"],
+  });
+  await page.goto("/settings");
+  await page.getByTestId("workbook-file").setInputFiles(await xlsx.path());
+  await page.getByRole("checkbox", { name: /Restore the approved months/ }).check();
+  await page.getByRole("button", { name: "Restore months" }).click();
+  await expect(page.getByText("Restored 2026-06.")).toBeVisible();
+  await saved(page);
+  await page.goto("/");
+  await expect(page.getByTestId("kpi-income")).toHaveText("$3,000.00");
+  await expect(page.getByTestId("kpi-expenses")).toHaveText("$1,120.00");
+  await expect(page.getByTestId("kpi-rate")).toHaveText("62.67%");
+  expect(errors).toEqual([]);
 });

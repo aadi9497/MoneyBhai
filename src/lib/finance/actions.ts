@@ -6,6 +6,7 @@
  * interface update the same records.
  */
 import { monthKey } from "@/lib/dates";
+import { SYSTEM_CATEGORY_IDS } from "./categories";
 import { isCurrencyCode } from "@/lib/money";
 import type { DraftRow } from "./csv";
 import { fnv1a64, newId } from "./ids";
@@ -23,6 +24,8 @@ import type {
   MonthKey,
   MonthQuestionAnswer,
   MonthQuestionId,
+  MonthScopedRecords,
+  MovementReport,
   Profile,
   ProfileState,
   Settlement,
@@ -74,7 +77,7 @@ export interface ImportInput {
   balanceCheck: ImportBatch["balanceCheck"];
   mapping?: ColumnMapping;
   /** Defaults to "csv". */
-  origin?: "csv" | "xlsx";
+  origin?: "csv" | "xlsx" | "pdf" | "text";
   now?: Date;
 }
 
@@ -143,6 +146,12 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
       importedAt,
       note: null,
       ...(row.hint ? { hint: row.hint } : {}),
+      ...(row.dateSource === "posting" ? { dateSource: "posting" as const } : {}),
+      ...(row.bankType ? { bankType: row.bankType } : {}),
+      ...(row.bankCategory ? { bankCategory: row.bankCategory } : {}),
+      ...(row.memo ? { memo: row.memo } : {}),
+      ...(row.sourceRef ? { sourceRef: row.sourceRef } : {}),
+      ...(row.extractionMethod ? { extractionMethod: row.extractionMethod } : {}),
     });
     if (row.personalShareMinor != null) housingShares[id] = row.personalShareMinor;
   }
@@ -230,6 +239,8 @@ export interface ManualTransactionInput {
   amountMinor: number;
   currency: string;
   note?: string | null;
+  /** "assigned": the date is an accounting date the user assigned because the actual payment date is unknown. */
+  dateSource?: "transaction" | "assigned";
   now?: Date;
 }
 
@@ -258,8 +269,9 @@ export function addManualTransaction(state: ProfileState, input: ManualTransacti
     reference: null,
     importedAt: nowIso(input.now),
     note: input.note?.trim() || null,
+    ...(input.dateSource === "assigned" ? { dateSource: "assigned" as const } : {}),
   };
-  return audit({ ...state, transactions: [...state.transactions, txn] }, "manual_entry", `${txn.description} on ${txn.txnDate}`, input.now);
+  return audit({ ...state, transactions: [...state.transactions, txn] }, "manual_entry", `${txn.description} on ${txn.txnDate}${input.dateSource === "assigned" ? " (assigned accounting date)" : ""}`, input.now);
 }
 
 export function deleteManualTransaction(state: ProfileState, txnId: string): ProfileState {
@@ -357,6 +369,54 @@ export function setHousingShare(state: ProfileState, txnId: string, shareMinor: 
   if (txn.currency !== state.profile.baseCurrency) throw new FinanceError("Confirm the base-currency amount first.");
   if (shareMinor > Math.abs(txn.amountMinor)) throw new FinanceError("Your share cannot be more than the bill.");
   return audit(withResolutions(state, { housingShares: { ...state.resolutions.housingShares, [txnId]: shareMinor } }), "housing_share", `${txn.description}: ${shareMinor}`);
+}
+
+/**
+ * The user's exact personal amount for one expense (not housing — housing bills
+ * use setHousingShare). Only this amount counts as expenditure; the original
+ * transaction and amount stay untouched. No counterparty, receivable, payable
+ * or settlement is created or needed.
+ */
+export function setPersonalShare(state: ProfileState, txnId: string, shareMinor: number, reason: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (!Number.isSafeInteger(shareMinor) || shareMinor < 0) throw new FinanceError("Enter your personal amount (zero or more).");
+  if (txn.amountMinor >= 0) throw new FinanceError("A personal amount applies only to money paid out.");
+  const fx = state.resolutions.fxBaseAmounts[txnId];
+  const paidMinor = txn.currency === state.profile.baseCurrency ? -txn.amountMinor : fx?.baseAmountMinor;
+  if (paidMinor === undefined) throw new FinanceError("Confirm the base-currency amount first.");
+  if (shareMinor > paidMinor) throw new FinanceError("Your personal amount cannot be more than the amount paid.");
+  if (state.sharedExpenses.some((s) => s.txnId === txnId)) throw new FinanceError("This transaction has a shared-expense split; remove it before recording a personal amount.");
+  if (state.resolutions.housingShares[txnId] !== undefined) throw new FinanceError("This is a housing bill with a housing share; change the housing share instead.");
+  if (!reason.trim()) throw new FinanceError("Give the reason for the adjustment.");
+  const personalShares = { ...(state.resolutions.personalShares ?? {}), [txnId]: { shareMinor, reason: reason.trim() } };
+  return audit(withResolutions(state, { personalShares }), "personal_share", `${txn.description}: ${shareMinor} (${reason.trim()})`);
+}
+
+export function clearPersonalShare(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  const personalShares = { ...(state.resolutions.personalShares ?? {}) };
+  if (!(txnId in personalShares)) throw new FinanceError("This transaction has no personal amount to remove.");
+  delete personalShares[txnId];
+  return audit(withResolutions(state, { personalShares }), "personal_share_removed", txn.description);
+}
+
+/**
+ * Reporting attribute: list the transaction in Other Entries as money sent or
+ * received as well as under its disposition (e.g. a payment to a person that is
+ * a personal expense). It never changes expenditure, income or any total that
+ * feeds net savings. `null` removes it.
+ */
+export function setMovementReport(state: ProfileState, txnId: string, report: MovementReport | null): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (report === "sent" && txn.amountMinor >= 0) throw new FinanceError("Only money paid out can be reported as money sent.");
+  if (report === "received" && txn.amountMinor <= 0) throw new FinanceError("Only money coming in can be reported as money received.");
+  const movementReports = { ...(state.resolutions.movementReports ?? {}) };
+  if (report) movementReports[txnId] = report;
+  else delete movementReports[txnId];
+  return audit(withResolutions(state, { movementReports }), "movement_report", `${txn.description}: ${report ?? "removed"}`);
 }
 
 export function setFxBaseAmount(state: ProfileState, txnId: string, baseAmountMinor: number, note: string): ProfileState {
@@ -581,6 +641,7 @@ export function approveMonth(state: ProfileState, month: MonthKey, note: string 
   const previous = state.closures[month];
   const version = (previous?.versions.at(-1)?.version ?? 0) + 1;
   const closure = {
+    ...(previous ?? {}),
     month,
     state: "approved" as const,
     versions: [
@@ -589,6 +650,8 @@ export function approveMonth(state: ProfileState, month: MonthKey, note: string 
     ],
     reopenedAt: null,
     reopenReason: null,
+    // Approving the draft revision makes it the new official version.
+    revision: null,
   };
   return audit({ ...state, closures: { ...state.closures, [month]: closure } }, "month_approved", `${month} v${version}`, now);
 }
@@ -613,16 +676,107 @@ export function confirmHistoricalMonths(state: ProfileState, months: readonly Mo
   return audit(withResolutions(state, { coverage, questions }), "historical_months_confirmed", months.join(", "), now);
 }
 
+/** Snapshot of one month's working records (see MonthScopedRecords). */
+export function captureMonthRecords(state: ProfileState, month: MonthKey): MonthScopedRecords {
+  const txns = state.transactions.filter((t) => monthKey(t.txnDate) === month);
+  const ids = new Set(txns.map((t) => t.id));
+  const pick = <T,>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => ids.has(id)));
+  const r = state.resolutions;
+  return structuredClone({
+    transactions: txns,
+    corrections: pick(state.corrections),
+    suggestions: pick(state.suggestions),
+    monthlyAdjustments: state.monthlyAdjustments.filter((a) => a.month === month),
+    housingShares: pick(r.housingShares),
+    fxBaseAmounts: pick(r.fxBaseAmounts),
+    duplicates: pick(r.duplicates),
+    confirmedDates: pick(r.confirmedDates),
+    notShared: pick(r.notShared),
+    coverage: Object.fromEntries(Object.entries(r.coverage).filter(([k]) => k.startsWith(`${month}|`))),
+    questions: r.questions[month] ?? null,
+    sharedExpenses: state.sharedExpenses.filter((x) => monthKey(x.date) === month),
+    settlements: state.settlements.filter((x) => monthKey(x.date) === month),
+    ...(r.personalShares ? { personalShares: pick(r.personalShares) } : {}),
+    ...(r.movementReports ? { movementReports: pick(r.movementReports) } : {}),
+  });
+}
+
+/** Replace one month's working records with a snapshot. Other months are untouched. */
+function restoreMonthRecords(state: ProfileState, month: MonthKey, base: MonthScopedRecords, revisionStartedAt: string): ProfileState {
+  const inMonth = (date: string) => monthKey(date) === month;
+  const currentIds = new Set(state.transactions.filter((t) => inMonth(t.txnDate)).map((t) => t.id));
+  const drop = <T,>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => !currentIds.has(id)));
+  const r = state.resolutions;
+  const questions = { ...r.questions };
+  if (base.questions) questions[month] = base.questions;
+  else delete questions[month];
+  const keptBatchIds = new Set([...state.transactions.filter((t) => !inMonth(t.txnDate)), ...base.transactions].map((t) => t.batchId));
+  const restored: ProfileState = {
+    ...state,
+    transactions: [...state.transactions.filter((t) => !inMonth(t.txnDate)), ...base.transactions],
+    // Import batches whose only rows were added during the cancelled revision are removed, so the files can be imported again.
+    batches: state.batches.filter((b) => keptBatchIds.has(b.id) || b.importedAt < revisionStartedAt),
+    corrections: { ...drop(state.corrections), ...base.corrections },
+    suggestions: { ...drop(state.suggestions), ...base.suggestions },
+    monthlyAdjustments: [...state.monthlyAdjustments.filter((a) => a.month !== month), ...base.monthlyAdjustments],
+    resolutions: {
+      housingShares: { ...drop(r.housingShares), ...base.housingShares },
+      fxBaseAmounts: { ...drop(r.fxBaseAmounts), ...base.fxBaseAmounts },
+      duplicates: { ...drop(r.duplicates), ...base.duplicates },
+      confirmedDates: { ...drop(r.confirmedDates), ...base.confirmedDates },
+      notShared: { ...drop(r.notShared), ...base.notShared },
+      coverage: { ...Object.fromEntries(Object.entries(r.coverage).filter(([k]) => !k.startsWith(`${month}|`))), ...base.coverage },
+      questions,
+      // Optional maps are only present when this profile has used them, so a cancelled revision restores the state exactly.
+      ...(r.personalShares || base.personalShares ? { personalShares: { ...drop(r.personalShares), ...(base.personalShares ?? {}) } } : {}),
+      ...(r.movementReports || base.movementReports ? { movementReports: { ...drop(r.movementReports), ...(base.movementReports ?? {}) } } : {}),
+    },
+    sharedExpenses: [...state.sharedExpenses.filter((x) => !inMonth(x.date)), ...base.sharedExpenses],
+    settlements: [...state.settlements.filter((x) => !inMonth(x.date)), ...base.settlements],
+  };
+  return structuredClone(restored);
+}
+
+/**
+ * Start an editable draft revision of an approved month. The latest approved
+ * version stays official (master ledger, dashboards, analytics, reports) until
+ * the revision is approved; cancelling it restores the month's records.
+ */
 export function reopenMonth(state: ProfileState, month: MonthKey, reason: string, now?: Date): ProfileState {
   const closure = state.closures[month];
   if (!closure || closure.state !== "approved") throw new FinanceError(`${month} is not approved.`);
   if (!reason.trim()) throw new FinanceError("Give a reason for reopening.");
+  const revision = { startedAt: nowIso(now), reason: reason.trim(), fromVersion: closure.versions.at(-1)!.version, base: captureMonthRecords(state, month) };
   return audit(
-    { ...state, closures: { ...state.closures, [month]: { ...closure, state: "reopened", reopenedAt: nowIso(now), reopenReason: reason.trim() } } },
+    { ...state, closures: { ...state.closures, [month]: { ...closure, state: "reopened", reopenedAt: revision.startedAt, reopenReason: revision.reason, revision } } },
     "month_reopened",
-    `${month}: ${reason.trim()}`,
+    `${month}: ${reason.trim()} (draft revision of v${revision.fromVersion}; v${revision.fromVersion} stays official)`,
     now,
   );
+}
+
+/** Discard a draft revision: the month's records return to how they were when it was reopened, and the approved version stays official. */
+export function cancelRevision(state: ProfileState, month: MonthKey, cancelReason: string, now?: Date): ProfileState {
+  const closure = state.closures[month];
+  if (!closure || closure.state !== "reopened") throw new FinanceError(`${month} has no draft revision to cancel.`);
+  if (!closure.revision) throw new FinanceError(`${month} was reopened before revisions were recorded; its draft cannot be restored automatically. Approve or edit it instead.`);
+  const rev = closure.revision;
+  const restored = restoreMonthRecords(state, month, rev.base, rev.startedAt);
+  const next: ProfileState = {
+    ...restored,
+    closures: {
+      ...restored.closures,
+      [month]: {
+        ...closure,
+        state: "approved",
+        reopenedAt: null,
+        reopenReason: null,
+        revision: null,
+        cancelledRevisions: [...(closure.cancelledRevisions ?? []), { startedAt: rev.startedAt, cancelledAt: nowIso(now), reason: rev.reason, fromVersion: rev.fromVersion, cancelReason: cancelReason.trim() || "Cancelled" }],
+      },
+    },
+  };
+  return audit(next, "revision_cancelled", `${month}: draft revision discarded; v${rev.fromVersion} remains official`, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -645,7 +799,7 @@ export function upsertAccount(state: ProfileState, account: Account): ProfileSta
 export function upsertCategory(state: ProfileState, category: Category): ProfileState {
   if (!category.name.trim()) throw new FinanceError("Give the category a name.");
   const existing = state.categories.find((c) => c.id === category.id);
-  if (existing?.foundation && category.archived) throw new FinanceError("Foundation categories can be renamed but not archived.");
+  if (existing && SYSTEM_CATEGORY_IDS.has(existing.id) && category.archived) throw new FinanceError(`${existing.name} is used by the accounting policies (housing or fallback category): it can be renamed but not archived.`);
   if (state.categories.some((c) => c.id !== category.id && c.name.toLowerCase() === category.name.trim().toLowerCase())) {
     throw new FinanceError("A category with that name already exists.");
   }

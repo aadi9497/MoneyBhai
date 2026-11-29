@@ -1,0 +1,13 @@
+{
+  "answers": [
+    { "id": "mandatory:additional_sources", "answer": "No, those three statements are everything for September. No new accounts." },
+    { "id": "mandatory:housing", "answer": "Rent is 60,000 and my half is 30,000. Electricity was 3,200 and my half is 1,600. So 31,600 in total.", "finalPersonalHousing": "31600.00" },
+    { "id": "mandatory:shared", "answer": "The Spice Route dinner (4,200) was split equally between me, Rahul and Priya. Priya paid 900 for our movie tickets on 13 September; my share is 300." },
+    { "id": "mandatory:reimbursements", "answer": "Rahul paid me back 1,400 for the dinner. Priya hasn't paid yet. Ananya's 30,000 is her half of the rent." },
+    { "id": "mandatory:manual_items", "answer": "The haircut was paid with the ATM cash, so don't add it again. Nothing else." },
+    { "id": "mandatory:other", "answer": "Count bank interest as income every month. The duty free purchase was a gift for my mother. Pharmacy and clinic spending should go to Healthcare from now on." }
+  ],
+  "add": [
+    { "id": "travel-card-inr-amounts", "question": "What did each Wanderlust card purchase cost you in INR (the card was loaded with 40,000 INR for 480 USD)?", "txnIds": [] }
+  ]
+}

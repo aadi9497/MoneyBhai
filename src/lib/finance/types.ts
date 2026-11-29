@@ -71,31 +71,51 @@ export interface Profile {
   /** Food/Household purchases at or above this amount are suggested as possible shared expenses. */
   sharedExpenseSuggestionMinor: number;
   incomeSources: IncomeSource[];
-  isDemo: true;
+  /** True for synthetic demo profiles; false for profiles created through the reconciliation skill. */
+  isDemo: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Imports and source transactions
 // ---------------------------------------------------------------------------
 
+export type AmountMode =
+  /** One signed amount column. */
+  | "signed"
+  /** Separate debit (money out) and credit (money in) columns. */
+  | "debit_credit"
+  /** One unsigned amount column plus a debit/credit direction column. */
+  | "unsigned_direction";
+
 export interface ColumnMapping {
   headerRow: number;
-  dateColumn: number;
+  /** Transaction date column; null when the statement only provides posting dates. */
+  dateColumn: number | null;
   dateFormat: import("@/lib/dates").StatementDateFormat;
   postingDateColumn: number | null;
-  descriptionColumn: number;
-  amountMode: "signed" | "debit_credit";
-  /** signed mode */
+  /** Only posting dates exist and the user confirmed they may be used as transaction dates. */
+  postingDateIsTransactionDate?: boolean;
+  descriptionColumn: number | null;
+  amountMode: AmountMode;
+  /** signed and unsigned_direction modes */
   amountColumn: number | null;
   /** signed mode: what a positive number means for the account holder. */
   positiveMeans: "money_in" | "money_out";
   /** debit_credit mode */
   debitColumn: number | null;
   creditColumn: number | null;
+  /** DEBIT/CREDIT (DR/CR…) indicator. Required for unsigned_direction; cross-checks signed amounts. */
+  directionColumn?: number | null;
+  /** Bank-provided details, preserved for classification (never used as amounts or dates). */
+  bankTypeColumn?: number | null;
+  bankCategoryColumn?: number | null;
+  memoColumn?: number | null;
   referenceColumn: number | null;
   balanceColumn: number | null;
   currencyColumn: number | null;
   decimalSeparator: "." | ",";
+  /** Normalised header row this mapping was confirmed against (saved mappings are reused only when it matches). */
+  headers?: string[];
 }
 
 export interface ImportBatch {
@@ -118,7 +138,7 @@ export interface SourceTransaction {
   accountId: string;
   /** null for manual entries */
   batchId: string | null;
-  origin: "csv" | "xlsx" | "manual";
+  origin: "csv" | "xlsx" | "pdf" | "text" | "manual";
   /** File fingerprint + 1-based data row, or null for manual entries. */
   fileFingerprint: string | null;
   fileName: string | null;
@@ -136,6 +156,35 @@ export interface SourceTransaction {
   note: string | null;
   /** Classification recorded in the user's own historical workbook (type and category columns). */
   hint?: ClassificationHint | null;
+  /**
+   * Which date became txnDate: the document's transaction date, its posting
+   * date ("posting" only when the user confirmed it), or an accounting date
+   * assigned on the user's instruction because the actual date is unknown
+   * ("assigned" — never presented as a verified transaction date).
+   */
+  dateSource?: "transaction" | "posting" | "assigned";
+  /** Bank-provided transaction type, category and memo, kept verbatim. */
+  bankType?: string | null;
+  bankCategory?: string | null;
+  memo?: string | null;
+  /** Human-readable location of the source evidence, e.g. "page 2, line 14" or "sheet Oct, row 7". */
+  sourceRef?: string | null;
+  /** How the row was extracted (provenance), e.g. "tabular_mapping", "llm_interpreted_evidence_validated". */
+  extractionMethod?: string | null;
+}
+
+/**
+ * A provisional classification proposed by an interpreter (an LLM, or any
+ * future provider). Precedence 6: it never overrides a user correction,
+ * monthly adjustment, workbook classification, user rule, profile policy or
+ * learned/known merchant, and it only becomes official when the user approves
+ * the month's complete preview.
+ */
+export interface ClassificationSuggestion extends Correction {
+  reason: string;
+  confidence: "high" | "medium" | "low";
+  /** Who proposed it, e.g. "claude-code-session". */
+  by: string;
 }
 
 export interface ClassificationHint {
@@ -286,7 +335,29 @@ export interface Resolutions {
   /** key `${month}|${accountId}` */
   coverage: Record<string, "no_activity" | "historical_workbook">;
   questions: Record<MonthKey, Partial<Record<MonthQuestionId, MonthQuestionAnswer>>>;
+  /**
+   * Exact personal amounts the user confirmed for individual expenses (not
+   * housing): only this amount counts as expenditure; the original transaction
+   * and amount are kept. No counterparty, receivable or payable is created.
+   * Optional for backward compatibility.
+   */
+  personalShares?: Record<string, PersonalShare>;
+  /**
+   * Reporting attribute, separate from the financial disposition: the
+   * transaction is also listed in Other Entries as money sent or received
+   * (e.g. a payment to a person that is also a personal expense). It never
+   * changes expenditure, income or any other bucket. Optional for backward compatibility.
+   */
+  movementReports?: Record<string, MovementReport>;
 }
+
+export interface PersonalShare {
+  shareMinor: number;
+  /** Why the amount was adjusted, in the user's terms. */
+  reason: string;
+}
+
+export type MovementReport = "sent" | "received";
 
 export interface LedgerEntry {
   txnId: string;
@@ -311,6 +382,15 @@ export interface LedgerEntry {
   decisionSource: DecisionSource;
   reason: string;
   note: string | null;
+  /** Informational Other Entries amounts for a transaction whose disposition is elsewhere (e.g. an expense paid to a person). Never part of expenditure or income. */
+  reportedSentMinor?: number;
+  reportedReceivedMinor?: number;
+  /** The user's exact personal amount when it replaced the original amount (housing or personal share). */
+  personalShareMinor?: number | null;
+  /** Why the counted amount differs from the original (e.g. "Original expense adjusted to your final personal share"). */
+  adjustmentReason?: string | null;
+  /** How the date was established (see SourceTransaction.dateSource). */
+  dateSource?: "transaction" | "posting" | "assigned";
 }
 
 export interface MonthTotals {
@@ -326,6 +406,12 @@ export interface MonthTotals {
   otherSentMinor: number;
   rewardsMinor: number;
   transactionCount: number;
+  /** Informational money-movement amounts of transactions counted elsewhere (see LedgerEntry.reportedSentMinor). Optional for snapshots made before they existed. */
+  reportedSentMinor?: number;
+  reportedReceivedMinor?: number;
+  /** Other Entries totals: money sent/received dispositions plus the informational reports. Never part of net savings. */
+  otherEntriesSentMinor?: number;
+  otherEntriesReceivedMinor?: number;
 }
 
 export interface ApprovalVersion {
@@ -336,12 +422,49 @@ export interface ApprovalVersion {
   note: string | null;
 }
 
+/**
+ * Everything that belongs to one month's working records (not the approved
+ * snapshot): its transactions and every decision attached to them. Captured
+ * when an approved month is reopened, so a cancelled revision can restore it.
+ */
+export interface MonthScopedRecords {
+  transactions: SourceTransaction[];
+  corrections: Record<string, Correction>;
+  suggestions: Record<string, ClassificationSuggestion>;
+  monthlyAdjustments: MonthlyAdjustment[];
+  housingShares: Record<string, number>;
+  fxBaseAmounts: Record<string, { baseAmountMinor: number; note: string }>;
+  duplicates: Record<string, "keep" | "exclude">;
+  confirmedDates: Record<string, true>;
+  notShared: Record<string, true>;
+  coverage: Record<string, "no_activity" | "historical_workbook">;
+  questions: Partial<Record<MonthQuestionId, MonthQuestionAnswer>> | null;
+  sharedExpenses: SharedExpense[];
+  settlements: Settlement[];
+  personalShares?: Record<string, PersonalShare>;
+  movementReports?: Record<string, MovementReport>;
+}
+
+/** An editable draft revision of an approved month. The latest approved version stays official until the revision is approved. */
+export interface MonthRevision {
+  startedAt: string;
+  reason: string;
+  /** Approved version this revision started from. */
+  fromVersion: number;
+  base: MonthScopedRecords;
+}
+
 export interface MonthClosure {
   month: MonthKey;
+  /** "reopened" = an approved month with a draft revision in progress; its latest approved version remains official. */
   state: "approved" | "reopened";
   versions: ApprovalVersion[];
   reopenedAt: string | null;
   reopenReason: string | null;
+  /** The draft revision in progress (state "reopened"). Optional for backward compatibility. */
+  revision?: MonthRevision | null;
+  /** Revisions that were cancelled; the approved version was never changed by them. */
+  cancelledRevisions?: { startedAt: string; cancelledAt: string; reason: string; fromVersion: number; cancelReason: string }[];
 }
 
 export interface AuditEvent {
@@ -370,6 +493,8 @@ export interface ProfileState {
   settlements: Settlement[];
   closures: Record<MonthKey, MonthClosure>;
   audit: AuditEvent[];
+  /** Provisional interpreter suggestions by transaction ID (precedence 6). Optional for backward compatibility. */
+  suggestions?: Record<string, ClassificationSuggestion>;
 }
 
 export interface AppState {

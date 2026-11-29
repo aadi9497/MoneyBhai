@@ -28,19 +28,25 @@ export async function readWorkbook(data: ArrayBuffer | Uint8Array): Promise<Shee
   return workbook.worksheets.map((sheet) => {
     const rows: CellValue[][] = [];
     const formulaRows: number[] = [];
+    const formulas: Record<number, Record<number, string>> = {};
     for (let r = 1; r <= sheet.rowCount; r++) {
       const row = sheet.getRow(r);
       const cells: CellValue[] = [];
       let hasFormula = false;
       for (let c = 1; c <= Math.max(row.cellCount, 0); c++) {
-        const { value, formula } = decode(row.getCell(c).value);
+        const cell = row.getCell(c);
+        const { value, formula } = decode(cell.value);
         cells[c - 1] = value;
-        hasFormula ||= formula;
+        if (formula) {
+          hasFormula = true;
+          // ExcelJS translates shared formulas for each clone cell (e.g. "A15+1" for the cell below "A14+1").
+          (formulas[r - 1] ??= {})[c - 1] = String(cell.formula ?? "");
+        }
       }
       rows.push(cells);
       if (hasFormula) formulaRows.push(r - 1);
     }
-    return { name: sheet.name, rows, formulaRows };
+    return { name: sheet.name, rows, formulaRows, formulas };
   });
 }
 

@@ -1,0 +1,9 @@
+{
+  "by": "claude-code-session (recorded for deterministic tests)",
+  "suggestions": [
+    { "txnId": "ref:lotus-savings|2026-09-26|DR MEHTA CLINIC", "type": "personal_expense", "categoryId": "healthcare", "incomeSourceId": null, "reason": "A doctor's clinic payment is healthcare.", "confidence": "high" },
+    { "txnId": "ref:wanderlust-usd|2026-09-22|AIRPORT DUTY FREE", "type": "personal_expense", "categoryId": "shopping", "incomeSourceId": null, "reason": "Duty-free retail; it may be a gift (your rule: family gifts are Shopping), but the purpose is not on the statement.", "confidence": "low" },
+    { "txnId": "ref:lotus-savings|2026-09-29|PHARMA PLUS CHEMIST", "type": "personal_expense", "categoryId": "healthcare", "incomeSourceId": null, "reason": "A pharmacy purchase fits your new Healthcare subcategory.", "confidence": "medium" },
+    { "txnId": "ref:orbit-card|2026-09-24|GADGET HUB ELECTRONICS", "type": "personal_expense", "categoryId": "shopping", "incomeSourceId": null, "reason": "Electronics retailer.", "confidence": "high" }
+  ]
+}

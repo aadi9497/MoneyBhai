@@ -5,8 +5,7 @@
  */
 import { categoryMatrix, monthFigures, sumTotals, totalsFromEntries, trend, type CategoryMatrix, type MonthFigures, type TrendPoint } from "@/lib/finance/analytics";
 import { categoryName } from "@/lib/finance/categories";
-import { masterLedger, profileObligations, type TxnView } from "@/lib/finance/reconcile";
-import type { Obligation } from "@/lib/finance/shared";
+import { masterLedger, type TxnView } from "@/lib/finance/reconcile";
 import type { LedgerEntry, MonthTotals, ProfileState } from "@/lib/finance/types";
 import { TYPE_LABELS } from "@/lib/format";
 
@@ -39,9 +38,6 @@ export interface ReportModel {
   income: ReportRow[];
   otherEntries: ReportRow[];
   expensesByMonth: { month: string; rows: ReportRow[]; totalMinor: number }[];
-  obligations: Obligation[];
-  receivablesMinor: number;
-  payablesMinor: number;
   draftMonths: string[];
   validation: ValidationCheck[];
   assumptions: [string, string][];
@@ -74,7 +70,6 @@ export function buildReportModel(state: ProfileState, views: readonly TxnView[],
     return { month: m.month, rows, totalMinor: rows.reduce((a, e) => a + e.expenseMinor, 0) };
   });
   const matrix = categoryMatrix(months, state.categories);
-  const owed = profileObligations(state);
   const fromLedger = totalsFromEntries(ledger, currency);
 
   const validation: ValidationCheck[] = [];
@@ -96,15 +91,15 @@ export function buildReportModel(state: ProfileState, views: readonly TxnView[],
   const assumptions: [string, string][] = [
     ["Source", "Approved months only (latest approved version). Draft months are excluded from this report."],
     ["Draft months not included", draftMonths.length ? draftMonths.join(", ") : "None"],
+    ["Revisions in progress", months.filter((m) => m.status === "reopened").map((m) => `${m.month} (approved v${m.version} reported until the revision is approved)`).join(", ") || "None"],
     ["Base currency", `${currency}. Foreign-currency amounts use the settlement amount you confirmed; no exchange rates are estimated.`],
     ["Money arithmetic", "Exact integer minor units; totals are validated against the ledger (see Validation)."],
     ["Savings", "Net savings = income − expenses. Savings rate = net savings ÷ income (blank without income)."],
-    ["Expenses", "Your personal share only. Refunds reduce their original category; shared expenses count only your share."],
+    ["Expenses", "Your personal amount only. Refunds reduce their original category."],
     ["Excluded from spending", "Card repayments, transfers between your own accounts, investments, money sent/received and reimbursements."],
     ["Investments", "Tracked separately from expenses and savings."],
     ["Cash policy", state.profile.cashPolicy === "withdrawal_expense" ? "Cash withdrawals count as Miscellaneous spending." : "Cash withdrawals move to a cash wallet; cash purchases count as spending."],
     ["Shared housing", state.profile.sharedHousing ? "Rent and utilities count at the personal share you confirmed each month." : "Not applicable."],
-    ["Bills & Obligations", "No recurring bill records exist yet (the bill checklist arrives in Phase 3). Outstanding receivables and payables are listed in Outstanding Money."],
     ["Privacy", "Generated on this device from local records. No data was uploaded."],
     ...state.rules.map((r) => [`Rule: ${r.name}`, `${r.active ? "Active" : "Inactive"} · v${r.version} · from ${r.effectiveFrom} · ${r.reason}`] as [string, string]),
   ];
@@ -122,9 +117,6 @@ export function buildReportModel(state: ProfileState, views: readonly TxnView[],
     income,
     otherEntries,
     expensesByMonth,
-    obligations: owed.list,
-    receivablesMinor: owed.receivablesMinor,
-    payablesMinor: owed.payablesMinor,
     draftMonths,
     validation,
     assumptions,

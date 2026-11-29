@@ -1,0 +1,28 @@
+{
+  "by": "claude-code-session (recorded for deterministic tests)",
+  "documentType": "travel card statement",
+  "dateFormat": "DD MMM YYYY",
+  "decimalSeparator": ".",
+  "currency": "USD",
+  "statementPeriod": { "start": "2026-09-01", "end": "2026-09-30", "evidence": { "page": 1, "line": 3, "text": "Statement period: 01 Sep 2026 to 30 Sep 2026" } },
+  "statedTotals": {
+    "openingBalance": { "amount": "0.00", "evidence": { "page": 1, "line": 4, "text": "Opening balance  0.00" } },
+    "closingBalance": { "amount": "124.10", "evidence": { "page": 1, "line": 13, "text": "Closing balance  124.10" } },
+    "totalMoneyOut": { "amount": "355.90", "evidence": { "page": 1, "line": 11, "text": "Total debits  355.90" } },
+    "totalMoneyIn": { "amount": "480.00", "evidence": { "page": 1, "line": 12, "text": "Total credits  480.00" } }
+  },
+  "rows": [
+    { "page": 1, "line": 6, "dateText": "18 Sep 2026", "description": "CARD LOAD FROM LOTUS BANK", "amountText": "480.00 CR", "direction": "money_in", "directionEvidence": "CR suffix" },
+    { "page": 1, "line": 7, "dateText": "19 Sep 2026", "description": "HARBOURVIEW HOTEL", "amountText": "210.00 DR", "direction": "money_out", "directionEvidence": "DR suffix" },
+    { "page": 1, "line": 8, "dateText": "20 Sep 2026", "description": "METRO TRANSIT FARE", "amountText": "12.50 DR", "direction": "money_out", "directionEvidence": "DR suffix" },
+    { "page": 1, "line": 9, "dateText": "21 Sep 2026", "description": "NOODLE HOUSE", "amountText": "38.40 DR", "direction": "money_out", "directionEvidence": "DR suffix" },
+    { "page": 1, "line": 10, "dateText": "22 Sep 2026", "description": "AIRPORT DUTY FREE", "amountText": "95.00 DR", "direction": "money_out", "directionEvidence": "DR suffix" }
+  ],
+  "ignoredLines": [
+    { "page": 1, "line": 3, "reason": "Statement period" },
+    { "page": 1, "line": 4, "reason": "Opening balance" },
+    { "page": 1, "line": 11, "reason": "Stated total" },
+    { "page": 1, "line": 12, "reason": "Stated total" },
+    { "page": 1, "line": 13, "reason": "Closing balance" }
+  ]
+}

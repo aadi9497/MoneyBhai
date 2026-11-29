@@ -1,20 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { readWorkbook } from "@/lib/files/xlsx";
+import { overviewModel } from "@/lib/app/overview";
 import { categoryMatrix, compareWithPrevious, drillEntries, monthFigures, summarise, totalsFromEntries, trend } from "@/lib/finance/analytics";
 import { buildTxnViews, masterLedger } from "@/lib/finance/reconcile";
-import { cellText, sheetRows, suggestHistoricalMapping } from "@/lib/finance/workbook";
-import { parseDecimalAmount } from "@/lib/money";
-import { buildExcelWorkbook } from "@/lib/reports/excel";
+import { approveMonthFromPreview, buildOfficialModel, buildPreview, recordPreview } from "@/lib/reconciliation";
 import { buildReportModel } from "@/lib/reports/model";
 import { buildPdfReport, pdfAmount } from "@/lib/reports/pdf";
 import { FIXED_NOW, importFixture } from "./helpers";
+import { NOW, runScenario } from "./skill-helpers";
 import { approvedDemoHistory } from "./workbook-helpers";
-
-const minor = (v: unknown) => {
-  const r = parseDecimalAmount(cellText(v as number), "USD");
-  if (!r.ok) throw new Error(r.error);
-  return r.amountMinor;
-};
 
 async function scenario() {
   let state = await approvedDemoHistory();
@@ -72,54 +65,20 @@ describe("Excel and PDF reports reconcile", () => {
     expect(model.ledger.every((e) => e.month < "2026-08")).toBe(true);
   });
 
-  it("the exported workbook has every sheet and its totals equal the ledger", async () => {
-    const { state, views } = await scenario();
-    const model = buildReportModel(state, views, FIXED_NOW);
-    const grids = await readWorkbook(await buildExcelWorkbook(model));
-    expect(grids.map((g) => g.name)).toEqual([
-      "Summary", "Category Matrix", "Master Data", "Income", "Other Entries", "Outstanding Money", "Bills & Obligations", "Assumptions & Rules",
-      ...model.months.map((m) => `Expenses ${m.month}`),
-    ]);
-    const sheet = (name: string) => sheetRows(grids.find((g) => g.name === name)!);
-    const md = sheet("Master Data");
-    const header = md.rows[0];
-    const col = (h: string) => header.indexOf(h);
-    const data = md.rows.slice(1).filter((_, i) => !md.summaryRowIndices.has(i + 1));
-    expect(data).toHaveLength(masterLedger(state).length);
-    const sum = (rows: string[][], c: number) => rows.reduce((s, r) => s + (r[c] ? minor(r[c]) : 0), 0);
-    expect(sum(data, col("Expense"))).toBe(model.lifetime.expensesMinor);
-    expect(sum(data, col("Income"))).toBe(model.lifetime.incomeMinor);
-    expect(sum(data, col("Investment"))).toBe(model.lifetime.investmentsMinor);
-    const totalRow = md.rows[md.rows.length - 1];
-    expect(totalRow[0]).toBe("Total");
-    expect(minor(totalRow[col("Expense")])).toBe(model.lifetime.expensesMinor);
-    // Monthly expense sheets
-    for (const m of model.expensesByMonth) {
-      const s = sheet(`Expenses ${m.month}`);
-      const rows = s.rows.slice(1, 1 + m.rows.length);
-      expect(sum(rows, 5)).toBe(m.totalMinor);
-      expect(minor(s.rows[1 + m.rows.length][5])).toBe(m.totalMinor);
-    }
-    // Summary KPIs
-    const summary = sheet("Summary").rows;
-    const kpi = (label: string) => minor(summary.find((r) => r[0] === label)![1]);
-    expect(kpi("Income")).toBe(model.lifetime.incomeMinor);
-    expect(kpi("Expenses")).toBe(model.lifetime.expensesMinor);
-    expect(kpi("Net savings")).toBe(model.lifetime.netSavingsMinor);
-    expect(sheet("Assumptions & Rules").rows.filter((r) => r[3] === "FAIL")).toEqual([]);
-    // The exported Master Data can itself be mapped as a historical workbook.
-    expect(suggestHistoricalMapping(md.rows).typeColumn).toBe(col("Type"));
-  });
-
-  it("the PDF report states the same lifetime figures", async () => {
-    const { state, views } = await scenario();
-    const model = buildReportModel(state, views, FIXED_NOW);
-    const pdf = Buffer.from(await buildPdfReport(model)).toString("latin1");
+  it("the PDF report states the same figures as the Overview model, with no Money Owed sections", async () => {
+    let ws = await runScenario("decided");
+    const p = buildPreview(ws, "2026-09", NOW);
+    ws = approveMonthFromPreview(recordPreview(ws, p), "2026-09", { previewHash: p.hash, userStatement: "Yes, I approve this preview as final.", now: NOW });
+    const model = overviewModel(ws, { period: "lifetime" }, NOW);
+    expect(model.validationOk).toBe(true);
+    const official = buildOfficialModel(ws, NOW);
+    expect(model.totals.expensesMinor).toBe(official.lifetime.expensesMinor);
+    expect(model.totals.incomeMinor).toBe(official.lifetime.incomeMinor);
+    const pdf = Buffer.from(await buildPdfReport({ profileName: "Synthetic", generatedAt: NOW.toISOString(), model, insights: model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })) })).toString("latin1");
     expect(pdf.startsWith("%PDF-")).toBe(true);
-    for (const value of [model.lifetime.incomeMinor, model.lifetime.expensesMinor, model.lifetime.netSavingsMinor, model.lifetime.investmentsMinor]) {
-      expect(pdf).toContain(`(${pdfAmount(value, "USD")})`);
-    }
-    expect(pdf).toContain(`checks passed`);
-    expect(pdfAmount(123456, "INR")).toBe("INR 1,234.56");
+    for (const value of [model.totals.incomeMinor, model.totals.expensesMinor, model.totals.netSavingsMinor]) expect(pdf).toContain(`(${pdfAmount(value, "INR")})`);
+    expect(pdf).toContain("checks passed");
+    expect(pdf).not.toMatch(/Owed|Outstanding|Bills/);
+    expect(pdfAmount(123456, "INR")).toMatch(/^INR\s1,234\.56$/);
   });
 });

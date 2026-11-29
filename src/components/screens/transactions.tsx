@@ -1,298 +1,108 @@
 "use client";
 
-import { Lock, Plus, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ClassifyForm } from "@/components/finance/classify-form";
-import { Amount, EmptyWorkspace, LoadingState, TypeBadge } from "@/components/finance/bits";
+import { Amount, EmptyState, LayerBadge, TypeBadge } from "@/components/finance/bits";
+import { activeCategories, CHOOSABLE_TYPES, TxnEditor } from "@/components/finance/txn-editor";
+import { ManualEntry } from "@/components/reconcile/documents";
 import { PageHeader } from "@/components/page-header";
 import { useFinance } from "@/components/providers/finance-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
-import { addManualTransaction, clearCorrection, deleteManualTransaction } from "@/lib/finance/actions";
-import { categoryName } from "@/lib/finance/categories";
-import { masterLedger, type TxnView } from "@/lib/finance/reconcile";
-import { fmtDate, fmtMonth, parseAmountInput, TYPE_LABELS } from "@/lib/format";
+import { currentMonth } from "@/lib/app/state";
+import type { TransactionType } from "@/lib/finance/types";
+import { fmtDate, TYPE_LABELS } from "@/lib/format";
+import { layerOf } from "@/lib/reconciliation";
 
 export function TransactionsScreen() {
-  const { ready, state, monthView, month } = useFinance();
-  const [tab, setTab] = useState<"month" | "ledger">("month");
-  const [accountFilter, setAccountFilter] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
-  const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<TxnView | null>(null);
-  // Screens render only after the local store has loaded, so reading the URL here is client-only.
-  const [adding, setAdding] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("add") === "1");
-
+  const { ws, views, decide } = useFinance();
+  const [q, setQ] = useState("");
+  const [account, setAccount] = useState("");
+  const [category, setCategory] = useState("");
+  const [type, setType] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [status, setStatus] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkCat, setBulkCat] = useState("");
+  const [bulkReason, setBulkReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const rows = useMemo(() => {
-    const q = search.trim().toUpperCase();
-    return (monthView?.transactions ?? []).filter(
-      (v) =>
-        (!accountFilter || v.txn.accountId === accountFilter) &&
-        (!typeFilter || v.effectiveType === typeFilter) &&
-        (!q || v.txn.description.toUpperCase().includes(q) || v.txn.merchant.includes(q)),
-    );
-  }, [monthView, accountFilter, typeFilter, search]);
-  const issueTxnIds = new Set(monthView?.issues.map((i) => i.txnId).filter(Boolean));
-
-  if (!ready) return <LoadingState />;
-  const accountName = (id: string) => state.accounts.find((a) => a.id === id)?.alias ?? id;
-  const ledger = masterLedger(state);
-  const currency = state.profile.baseCurrency;
-
+    const term = q.trim().toLowerCase();
+    return views
+      .filter((v) => (!term || v.txn.description.toLowerCase().includes(term)) && (!account || v.txn.accountId === account) && (!category || v.classification.categoryId === category) && (!type || v.effectiveType === type) && (!from || v.month >= from) && (!to || v.month <= to) && (!status || (status === "approved" ? v.locked : !v.locked)))
+      .sort((a, b) => b.txn.txnDate.localeCompare(a.txn.txnDate) || a.txn.id.localeCompare(b.txn.id));
+  }, [views, q, account, category, type, from, to, status]);
+  if (!ws) return null;
+  const cats = activeCategories(ws);
+  const open = rows.filter((r) => !r.locked);
+  const chosen = open.filter((r) => selected.has(r.txn.id));
+  const bulk = (fn: (id: string, label: string) => unknown) => {
+    const err = decide(chosen.map((r) => fn(r.txn.id, `${r.txn.description} (${fmtDate(r.txn.txnDate)})`)));
+    setError(err);
+    if (!err) setSelected(new Set());
+  };
   return (
     <>
-      <PageHeader title="Transactions" description={month ? `${fmtMonth(month)} · every source transaction and how it counts.` : "Every source transaction and how it counts."}>
-        <Button onClick={() => setAdding(true)}>
-          <Plus className="size-4" aria-hidden /> Add transaction
-        </Button>
+      <PageHeader title="All Transactions" description="Every transaction with its classification, how it was decided and its source evidence.">
+        <Button variant="secondary" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add a transaction"}</Button>
       </PageHeader>
-
-      <div className="mb-4 flex gap-1 rounded-lg bg-surface-muted p-1 text-sm sm:w-fit" role="tablist">
-        {(
-          [
-            ["month", "This month"],
-            ["ledger", `Approved ledger (${ledger.length})`],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 rounded-md px-3 py-1.5 font-medium sm:flex-none ${tab === id ? "bg-surface shadow-sm" : "text-ink-muted"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "month" && !monthView && <EmptyWorkspace />}
-
-      {tab === "month" && monthView && (
+      {adding && <div className="mb-4"><ManualEntry month={currentMonth()} /></div>}
+      {views.length === 0 ? (
+        <EmptyState title="No transactions yet">Import a statement in Monthly Reconciliation, or add a transaction manually.</EmptyState>
+      ) : (
         <>
-          {monthView.locked && (
-            <p className="mb-3 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">
-              <Lock className="size-4" aria-hidden /> {fmtMonth(monthView.month)} is approved and closed. Reopen it in the Review Centre to make changes.
-            </p>
+          <Card className="mb-3">
+            <CardContent className="grid gap-2 pt-4 sm:grid-cols-4 lg:grid-cols-7">
+              <Field label="Search" className="sm:col-span-2"><Input aria-label="Search descriptions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Description…" /></Field>
+              <Field label="Account"><Select value={account} onChange={(e) => setAccount(e.target.value)}><option value="">All</option>{ws.engine.accounts.map((a) => <option key={a.id} value={a.id}>{a.alias}</option>)}</Select></Field>
+              <Field label="Category"><Select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+              <Field label="Type"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option>{[...CHOOSABLE_TYPES, "pending" as TransactionType].map((t) => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}</Select></Field>
+              <Field label="From"><Input type="month" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+              <Field label="To"><Input type="month" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+              <Field label="Status"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All</option><option value="approved">Approved months</option><option value="draft">Open months</option></Select></Field>
+            </CardContent>
+          </Card>
+          {chosen.length > 0 && (
+            <Card className="mb-3">
+              <CardContent className="flex flex-wrap items-end gap-2 pt-4">
+                <p className="text-sm font-medium">{chosen.length} selected</p>
+                <Field label="Set category"><Select value={bulkCat} onChange={(e) => setBulkCat(e.target.value)}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+                <Button size="sm" disabled={!bulkCat} onClick={() => bulk((txnId, label) => ({ kind: "classify", txnId, classification: { type: "personal_expense", categoryId: bulkCat, incomeSourceId: null }, scope: "this", confirmPermanent: false, note: null, userStatement: `Chosen in MoneyBhai (bulk): ${label} is a personal expense / ${cats.find((c) => c.id === bulkCat)?.name}` }))}>Apply category</Button>
+                <Field label="Exclude with reason"><Input value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} /></Field>
+                <Button size="sm" variant="danger" disabled={!bulkReason.trim()} onClick={() => bulk((txnId, label) => ({ kind: "exclude", txnId, reason: bulkReason.trim(), userStatement: `Chosen in MoneyBhai (bulk): exclude ${label}: ${bulkReason.trim()}` }))}>Exclude</Button>
+              </CardContent>
+            </Card>
           )}
-          <div className="mb-3 grid gap-2 sm:grid-cols-3">
-            <Input placeholder="Search description" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search transactions" />
-            <Select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} aria-label="Filter by account">
-              <option value="">All accounts</option>
-              {state.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.alias}
-                </option>
+          <ErrorNote message={error} />
+          <p className="mb-2 text-xs text-ink-muted">{rows.length} of {views.length} transactions · approved months are read-only (revise them in Monthly Reconciliation).</p>
+          <Card>
+            <ul className="divide-y divide-line" data-testid="transactions">
+              {rows.slice(0, 400).map((v) => (
+                <li key={v.txn.id} className="flex items-center gap-3 px-4 py-2.5" data-testid="transaction-row">
+                  <input type="checkbox" aria-label={`Select ${v.txn.description}`} disabled={v.locked} checked={selected.has(v.txn.id)} onChange={(e) => { const s = new Set(selected); if (e.target.checked) s.add(v.txn.id); else s.delete(v.txn.id); setSelected(s); }} />
+                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(v.txn.id)}>
+                    <p className="truncate text-sm font-medium">{v.txn.description}</p>
+                    <p className="text-xs text-ink-muted">
+                      {fmtDate(v.txn.txnDate)}{v.txn.dateSource === "posting" ? " (posting date)" : v.txn.dateSource === "assigned" ? " (assigned date)" : ""} · {ws.engine.accounts.find((a) => a.id === v.txn.accountId)?.alias} · {v.classification.categoryId ? (ws.engine.categories.find((c) => c.id === v.classification.categoryId)?.name ?? v.classification.categoryId) : "—"}
+                      {v.personalShare ? " · personal amount" : ""}{v.movementReport ? ` · also in Other Entries (${v.movementReport})` : ""}
+                    </p>
+                  </button>
+                  <div className="hidden items-center gap-1 sm:flex"><TypeBadge type={v.effectiveType} /><LayerBadge layer={layerOf(v.classification.source)} />{v.locked && <Badge tone="brand">Approved</Badge>}</div>
+                  <Amount minor={v.txn.amountMinor} currency={v.txn.currency} className="w-28 text-right text-sm" />
+                </li>
               ))}
-            </Select>
-            <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Filter by type">
-              <option value="">All types</option>
-              {Object.entries(TYPE_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Card className="overflow-hidden">
-            <ul className="divide-y divide-line" aria-label="Transactions">
-              {rows.length === 0 && <li className="p-6 text-center text-sm text-ink-muted">No transactions match.</li>}
-              {rows.map((v) => {
-                const c = v.contribution;
-                const counted = c.expenseMinor !== 0 ? `Expense ${categoryName(state.categories, c.categoryId)}` : c.incomeMinor ? "Income" : c.investmentMinor ? "Investment" : null;
-                return (
-                  <li key={v.txn.id}>
-                    <button type="button" onClick={() => setEditing(v)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted" data-testid="txn-row">
-                      <span className="w-14 shrink-0 text-xs text-ink-muted">{fmtDate(v.txn.txnDate)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-sm font-medium">
-                          <span className="truncate">{v.txn.merchant}</span>
-                          {issueTxnIds.has(v.txn.id) && <TriangleAlert className="size-3.5 shrink-0 text-caution-800" aria-label="Needs review" />}
-                        </span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                          <TypeBadge type={v.excludedAsDuplicate ? "excluded" : v.effectiveType} />
-                          <span className="hidden sm:inline">{accountName(v.txn.accountId)}</span>
-                          {counted && (
-                            <span>
-                              · {counted} <Amount minor={c.expenseMinor || c.incomeMinor || c.investmentMinor} currency={currency} />
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      <Amount minor={v.txn.amountMinor} currency={v.txn.currency} colored className="text-sm font-medium" />
-                    </button>
-                  </li>
-                );
-              })}
             </ul>
           </Card>
         </>
       )}
-
-      {tab === "ledger" && (
-        <Card className="overflow-x-auto">
-          {ledger.length === 0 ? (
-            <p className="p-6 text-center text-sm text-ink-muted">No approved months yet. Approved records appear here and in official reports.</p>
-          ) : (
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="bg-surface-muted text-left text-xs text-ink-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Date</th>
-                  <th className="px-3 py-2 font-medium">Merchant</th>
-                  <th className="px-3 py-2 font-medium">Type</th>
-                  <th className="px-3 py-2 font-medium">Category</th>
-                  <th className="px-3 py-2 text-right font-medium">Original</th>
-                  <th className="px-3 py-2 text-right font-medium">Expense</th>
-                  <th className="px-3 py-2 text-right font-medium">Income</th>
-                  <th className="px-3 py-2 font-medium">Version</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ledger.map((e) => (
-                  <tr key={e.txnId} className="border-t border-line">
-                    <td className="px-3 py-1.5 whitespace-nowrap">{e.date}</td>
-                    <td className="px-3 py-1.5">{e.merchant}</td>
-                    <td className="px-3 py-1.5">{TYPE_LABELS[e.type]}</td>
-                    <td className="px-3 py-1.5">{categoryName(state.categories, e.categoryId)}</td>
-                    <td className="px-3 py-1.5 text-right"><Amount minor={e.originalAmountMinor} currency={e.originalCurrency} /></td>
-                    <td className="px-3 py-1.5 text-right">{e.expenseMinor ? <Amount minor={e.expenseMinor} currency={currency} /> : ""}</td>
-                    <td className="px-3 py-1.5 text-right">{e.incomeMinor ? <Amount minor={e.incomeMinor} currency={currency} /> : ""}</td>
-                    <td className="px-3 py-1.5 text-ink-muted">v{state.closures[e.month]?.versions.at(-1)?.version}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
-      )}
-
-      <EditDialog view={editing} onClose={() => setEditing(null)} />
-      <AddDialog open={adding} onClose={() => setAdding(false)} />
+      <Dialog open={!!editing} onClose={() => setEditing(null)} title="Transaction" wide>
+        {editing && views.find((v) => v.txn.id === editing) && <TxnEditor view={views.find((v) => v.txn.id === editing)!} onDone={() => setEditing(null)} />}
+      </Dialog>
     </>
-  );
-}
-
-function EditDialog({ view, onClose }: { view: TxnView | null; onClose: () => void }) {
-  const { state, run } = useFinance();
-  const [error, setError] = useState<string | null>(null);
-  if (!view) return null;
-  const { txn, classification } = view;
-  const hasCorrection = Boolean(state.corrections[txn.id]);
-  return (
-    <Dialog open onClose={onClose} title={txn.merchant} wide>
-      <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-        <Info label="Amount" value={<Amount minor={txn.amountMinor} currency={txn.currency} />} />
-        <Info label="Transaction date" value={txn.txnDate + (txn.dateUncertain ? " (from posting date)" : "")} />
-        <Info label="Posting date" value={txn.postingDate ?? "—"} />
-        <Info label="Account" value={state.accounts.find((a) => a.id === txn.accountId)?.alias} />
-        <Info label="Original description" value={txn.description} />
-        <Info label="Source" value={txn.origin === "manual" ? "Manual entry" : `${txn.fileName}, row ${txn.rowRef}`} />
-        {txn.reference && <Info label="Reference" value={txn.reference} />}
-        {txn.fileFingerprint && <Info label="File fingerprint" value={<span className="font-mono text-xs">{txn.fileFingerprint.slice(0, 16)}…</span>} />}
-        <Info label="Classified as" value={<TypeBadge type={view.effectiveType} />} />
-      </dl>
-      <p className="mb-4 rounded-lg bg-surface-muted px-3 py-2 text-sm">
-        <span className="font-medium">Why: </span>
-        {classification.reason} <Badge className="ml-1">{classification.source.replace(/_/g, " ")}</Badge>
-      </p>
-      {view.locked ? (
-        <p className="text-sm text-ink-muted">This month is approved. Reopen it in the Review Centre to change this transaction.</p>
-      ) : view.sharedExpense ? (
-        <p className="text-sm text-ink-muted">This is a shared expense (your share counts). Manage it from Money Owed.</p>
-      ) : (
-        <>
-          <ClassifyForm key={txn.id} txn={txn} initialType={view.effectiveType} initialCategory={classification.categoryId} onDone={onClose} />
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-            {hasCorrection && (
-              <Button variant="secondary" size="sm" onClick={() => { const e = run((s) => clearCorrection(s, txn.id)); setError(e); if (!e) onClose(); }}>
-                Undo my correction
-              </Button>
-            )}
-            {txn.origin === "manual" && (
-              <Button variant="danger" size="sm" onClick={() => { const e = run((s) => deleteManualTransaction(s, txn.id)); setError(e); if (!e) onClose(); }}>
-                Delete manual entry
-              </Button>
-            )}
-          </div>
-          <ErrorNote message={error} />
-        </>
-      )}
-    </Dialog>
-  );
-}
-
-function Info({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="break-words">{value}</dd>
-    </div>
-  );
-}
-
-function AddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { state, run, month } = useFinance();
-  const accounts = state.accounts.filter((a) => !a.archived);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
-  const [date, setDate] = useState(month ? `${month}-01` : "");
-  const [description, setDescription] = useState("");
-  const [direction, setDirection] = useState<"out" | "in">("out");
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const account = accounts.find((a) => a.id === accountId);
-
-  return (
-    <Dialog open={open} onClose={onClose} title="Add transaction">
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!account) return setError("Choose an account.");
-          const parsed = parseAmountInput(amount, account.currency);
-          if (!parsed.ok) return setError(parsed.error);
-          const err = run((s) =>
-            addManualTransaction(s, { accountId, date, description, amountMinor: direction === "out" ? -parsed.minor : parsed.minor, currency: account.currency, note }),
-          );
-          setError(err);
-          if (!err) {
-            setDescription("");
-            setAmount("");
-            setNote("");
-            onClose();
-          }
-        }}
-      >
-        <Field label="Account">
-          <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.alias} ({a.currency})
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-          </Field>
-          <Field label="Direction">
-            <Select value={direction} onChange={(e) => setDirection(e.target.value as "out" | "in")}>
-              <option value="out">Money out</option>
-              <option value="in">Money in</option>
-            </Select>
-          </Field>
-        </div>
-        <Field label="Description">
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Farmers market (cash)" required />
-        </Field>
-        <Field label={`Amount (${account?.currency ?? ""})`}>
-          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required />
-        </Field>
-        <Field label="Note (optional)">
-          <Input value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-        <ErrorNote message={error} />
-        <Button type="submit">Add transaction</Button>
-        <p className="text-xs text-ink-muted">Manual entries are classified like imported ones and appear in the Review Centre if anything is unclear.</p>
-      </form>
-    </Dialog>
   );
 }

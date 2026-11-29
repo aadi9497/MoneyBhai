@@ -2,62 +2,76 @@
 
 **Your Money. Your Clarity. Your MoneyBhai.**
 
-MoneyBhai is a personal finance manager. It turns bank and card statements
-into a trustworthy, human-approved monthly ledger. It separates real spending
-from transfers, refunds, reimbursements and shared expenses, tracks who owes
-whom, and will automate reports and reminders.
+MoneyBhai turns your own bank, card and wallet statements into an exact,
+human-approved monthly record: income, personal spending by category,
+investments, money sent and received, and savings. Statements are read in
+your browser, and records stay on your device. No AI service is needed. Every
+figure comes from a deterministic engine that uses integer minor units.
 
-> **Status: Phase 1 of 4 complete.** The demo runs in the browser with
-> synthetic data only. v1.0 is local-only: records stay on this device and
-> browser. Scope: [docs/RELEASE_SCOPE.md](docs/RELEASE_SCOPE.md) · status: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status: v1.0 hackathon release candidate.** Five-tab app, local-only records, optional runtime AI (off by default).
+> Scope: [docs/RELEASE_SCOPE.md](docs/RELEASE_SCOPE.md) · status: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) · deploy: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## What works today (Phase 1)
+## The app
 
-- **CSV import on your device.** Pick an account, choose a file or a sample, check the suggested column mapping, preview and import. Files are never uploaded.
-- **Deterministic reconciliation.** Exact minor-unit arithmetic, calendar-month accounting, refunds as negative expenses, card repayments and own-account transfers excluded from spending, investments tracked separately, and a cash-withdrawal policy you choose.
-- **Rule engine** with the spec's precedence, plus three correction scopes: this transaction, this month, or a permanent rule.
-- **Deduplication.** Re-importing the same file, or an overlapping one, adds nothing. Genuine identical purchases are kept, and uncertain duplicates are flagged.
-- **Review Centre.** Every open question says why it needs you: classification, shared expenses, housing shares, currency conversions, duplicates, coverage gaps and the four month-end questions.
-- **Shared expenses and Money Owed.** Equal, exact and percentage splits that always add up exactly; receivables and payables; partial and full settlements; waivers; reimbursements that never count as income.
-- **Monthly approval.** Itemised preview, approve, lock, reopen with version history, and an approved master ledger.
-- **Two synthetic demo profiles.** "Sam" has three months and 22 edge cases; the second profile is the mandatory acceptance test. You can reset the demo at any time.
+| Tab | What it does |
+|---|---|
+| **Overview** | KPIs, monthly and cumulative charts, categories (including zero ones), a category × month matrix, comparison and calculated insights. It uses **approved months only**. Filters: lifetime, year, month, custom range, account and category. Downloads: an Excel workbook and a PDF report. |
+| **Monthly Reconciliation** | Eight stages in a five-step wizard: choose month → documents (CSV, XLSX, text PDF, pasted rows, manual entries) with confirmed mappings → sources and coverage → mandatory questions → transaction questions → editable itemised preview → explicit approval → versioned revisions. |
+| **All Transactions** | Search and filters, source evidence, manual entries, reclassification (this transaction, this month, or a permanent rule), exact personal shares, reporting under Other Entries, exclusion with a reason, and bulk changes. Approved months are read-only until you revise them. |
+| **Rulebook** | Categories: add, nest as subcategories, rename, redefine, merge, archive. Rules: build a structured rule or write one in your own words; archive or turn off rules created from your corrections. |
+| **Settings** | Profile facts, housing and cash policies, accounts, income sources, AI status and privacy, backup and restore, restoring months from a MoneyBhai workbook, demo reset, and profile deletion (with warnings). |
+
+First run offers **Start My Finances**, an empty profile you set up yourself
+(any currency, time zone, accounts, income, housing or none, and custom
+categories). It also offers **Explore Demo**, a labelled synthetic profile
+kept apart from yours that you can reset at any time.
+
+What MoneyBhai never does: guess dates, signs, currencies or exchange rates;
+invent transactions; assume splits; approve a month for you; upload your
+statements. Money Owed and Bills & Obligations are permanently out of scope.
 
 ## Try it
-
-Open the app, click **Load sample statements**, then work through the
-**Review Centre** and approve the month. To check the mandatory acceptance
-test by hand, switch the profile to **Acceptance Test (Demo)**. The expected
-figures are: Income $3,000, Expenses $1,120, Net savings $1,880, Savings rate
-62.67%, Investments $400, Owed to you $60.
-
-## Development
-
-Built entirely in Claude Code's cloud environment. Requires Node.js 22.
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm run verify       # lint, typecheck, unit tests, build, browser tests
+```
+
+Click **Explore Demo** and choose **Use the demo's synthetic statements**.
+Confirm the date format and direction, then confirm the sources. Answer the
+month-end questions, decide each transaction and approve. The **Overview**
+then shows income A$420.00, expenses A$338.60 and a savings rate of 19.38%.
+
+## Development
+
+Requires Node.js 22. Built entirely in Claude Code's cloud environment.
+
+```bash
+npm run verify       # lint, typecheck, unit tests, production build, Playwright (desktop + mobile)
+npm run skill -- help   # the reconciliation skill's CLI (same library as the app)
 ```
 
 | Folder | Contents |
 |---|---|
-| `src/lib/finance/` | Pure, tested financial engine |
-| `src/components/screens/` | Application screens |
-| `fixtures/synthetic/` | Synthetic statements, acceptance fixture and manifest |
+| `src/lib/reconciliation/` | Reconciliation workflow (skill library) used by both the app and the CLI |
+| `src/lib/finance/` | Pure financial engine (integer minor units) |
+| `src/lib/app/` | App state (profiles, demo, backup), Overview model, line reader |
+| `src/lib/ai/`, `src/app/api/ai/` | Optional runtime AI (provider-independent; Gemini adapter) |
+| `src/components/screens/`, `src/components/reconcile/` | The five tabs and the reconciliation stages |
+| `fixtures/` | Synthetic statements and expected results only |
 | `tests/`, `e2e/` | Vitest and Playwright tests |
-| `docs/` | Specification, architecture, rules, schema, plans |
 
 ## Documentation
 
+[Release scope](docs/RELEASE_SCOPE.md) ·
+[Project status](docs/PROJECT_STATUS.md) ·
 [Product spec](docs/PRODUCT_SPEC.md) ·
-[Architecture](docs/ARCHITECTURE.md) ·
+[Reconciliation skill](docs/RECONCILIATION_SKILL.md) ·
+[Runtime AI](docs/RUNTIME_AI.md) ·
 [Financial rules](docs/FINANCIAL_RULES.md) ·
-[Database schema](docs/DATABASE_SCHEMA.md) ·
-[Build plan](docs/BUILD_PLAN.md) ·
+[Architecture](docs/ARCHITECTURE.md) ·
 [Test plan](docs/TEST_PLAN.md) ·
 [Data storage](docs/DATA_STORAGE.md) ·
-[Integrations](docs/INTEGRATIONS.md) ·
 [Deployment](docs/DEPLOYMENT.md)
 
 All data in this repository is synthetic. MoneyBhai uses free tiers and open-source software only.

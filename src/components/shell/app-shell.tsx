@@ -1,9 +1,22 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { FinanceProvider } from "@/components/providers/finance-provider";
+import { LoadingState } from "@/components/finance/bits";
+import { FinanceProvider, useFinance } from "@/components/providers/finance-provider";
+import { Welcome } from "@/components/screens/welcome";
 import { DemoBanner } from "./demo-banner";
 import { MobileNav } from "./mobile-nav";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
+
+function Content({ children }: { children: ReactNode }) {
+  const { ready, ws } = useFinance();
+  const pathname = usePathname();
+  if (!ready) return <LoadingState />;
+  if (!ws && pathname !== "/start") return <Welcome />;
+  return <>{children}</>;
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -17,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TopBar />
           <DemoBanner />
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8">
-            {children}
+            <Content>{children}</Content>
           </main>
         </div>
         <MobileNav />
