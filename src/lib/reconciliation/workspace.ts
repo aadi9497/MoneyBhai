@@ -197,6 +197,7 @@ export function addRule(ws: Workspace, rule: RuleInput, now: Date = new Date()):
       reason: `User rule: “${rule.text}”`,
       createdAt: iso(now),
       updatedAt: iso(now),
+      ...(rule.structured.tier === "learned" ? { tier: "learned" as const } : {}),
     };
     engine = { ...engine, rules: [...engine.rules, r] };
     engineRuleId = r.id;

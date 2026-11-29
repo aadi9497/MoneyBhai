@@ -109,7 +109,8 @@ test("a new user migrates a classic tracker, approves history and rules, then re
 
   // 7. Rules: written rules and learned patterns are proposals until approved
   await expect(page.getByTestId("written-rule").filter({ hasText: "unless I say otherwise" })).toContainText("Guidance in your words");
-  await expect(page.getByTestId("written-rule").filter({ hasText: "Coles = Groceries" })).toContainText("Automatic: description contains “COLES”");
+  await expect(page.getByTestId("written-rule").filter({ hasText: "Coles = Groceries" })).toContainText("Automatic (explicit rule): description contains “COLES”");
+  await expect(page.getByTestId("written-rule").filter({ hasText: "unless I say otherwise" })).toContainText("not applied automatically");
   const patterns = page.getByTestId("pattern-rule");
   await expect(patterns.filter({ hasText: "4 of 4 record(s) agree (100%)" })).toHaveCount(1);
   await expect(patterns.filter({ hasText: /Kmart|PRIYA|SAVINGS|RENT/i })).toHaveCount(0);

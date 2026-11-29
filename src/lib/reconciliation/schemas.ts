@@ -71,6 +71,8 @@ export const ruleInput = z.object({
       action: classificationInput,
       priority: z.number().int().min(1).max(1000).default(100),
       effectiveFrom: monthKey,
+      /** "learned": approved from a historical pattern — always below explicit rules. Omit for explicit rules. */
+      tier: z.literal("learned").optional(),
     })
     .nullable()
     .default(null),

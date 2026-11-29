@@ -687,13 +687,45 @@ export function approvedHistoricalRecords(ws: Workspace): Parameters<typeof lear
 export const LEARNED_PREFIX = "Learned from history";
 export const IMPORTED_PREFIX = "Imported rule";
 
-/** The add_rule decision for an approved pattern (the user may have edited it). */
+export interface RuleConflict {
+  /** The explicit rule that would take precedence. */
+  name: string;
+  type: TransactionType;
+  categoryId: string | null;
+  source: "existing_rule" | "written_rule_in_this_import";
+}
+
+/**
+ * Explicit rules a proposed pattern conflicts with: they match the pattern's historical examples (or its text)
+ * and classify differently. An explicit rule always wins over a learned one, so the user sees this before approving.
+ */
+export function patternConflicts(ws: Workspace, p: Pick<PatternProposal, "pattern" | "direction" | "type" | "categoryId" | "examples">, written: readonly { pattern: string; categoryId: string }[] = []): RuleConflict[] {
+  const samples = [p.pattern, ...p.examples];
+  const differs = (type: TransactionType, categoryId: string | null) => type !== p.type || (categoryId ?? null) !== (p.categoryId ?? null);
+  const out: RuleConflict[] = [];
+  for (const r of ws.engine.rules) {
+    if (!r.active || r.tier === "learned") continue;
+    const c = r.conditions;
+    if (c.direction && c.direction !== p.direction) continue;
+    if (!c.descriptionContains && !c.merchantEquals) continue;
+    const hit = samples.some((d) => (c.descriptionContains ? d.toUpperCase().includes(c.descriptionContains.toUpperCase()) : true) && (c.merchantEquals ? normaliseMerchant(d) === c.merchantEquals : true));
+    if (hit && differs(r.action.type, r.action.categoryId)) out.push({ name: r.name, type: r.action.type, categoryId: r.action.categoryId, source: "existing_rule" });
+  }
+  if (p.direction === "money_out") {
+    for (const w of written) {
+      if (samples.some((d) => d.toUpperCase().includes(w.pattern.toUpperCase())) && differs("personal_expense", w.categoryId)) out.push({ name: `description contains “${w.pattern}”`, type: "personal_expense", categoryId: w.categoryId, source: "written_rule_in_this_import" });
+    }
+  }
+  return out;
+}
+
+/** The add_rule decision for an approved pattern (the user may have edited it). Learned tier: below every explicit rule. */
 export function patternRuleDecision(p: Pick<PatternProposal, "pattern" | "direction" | "type" | "categoryId">, incomeSourceId: string | null, effectiveFrom: MonthKey, cats: Workspace["engine"]["categories"]) {
   const cat = cats.find((c) => c.id === p.categoryId)?.name;
   const text = `${LEARNED_PREFIX}: description contains “${p.pattern}” (${p.direction === "money_out" ? "money out" : "money in"}) → ${TYPE_LABELS[p.type]}${cat ? ` / ${cat}` : ""}`;
   return decisionInput.parse({
     kind: "add_rule",
-    rule: { text, userStatement: `Approved in MoneyBhai historical migration: ${text}.`, structured: { name: text.slice(0, 120), conditions: { descriptionContains: p.pattern, direction: p.direction }, action: { type: p.type, categoryId: p.categoryId, incomeSourceId }, priority: 100, effectiveFrom } },
+    rule: { text, userStatement: `Approved in MoneyBhai historical migration: ${text}.`, structured: { name: text.slice(0, 120), conditions: { descriptionContains: p.pattern, direction: p.direction }, action: { type: p.type, categoryId: p.categoryId, incomeSourceId }, priority: 100, effectiveFrom, tier: "learned" } },
   });
 }
 
@@ -731,15 +763,15 @@ export interface ClassificationSources {
 
 export function classificationSources(ws: Workspace, month: MonthKey): ClassificationSources {
   const out: ClassificationSources = { importedRule: 0, learnedPattern: 0, otherUserRule: 0, merchantMemory: 0, generic: 0, yourDecision: 0, aiSuggestion: 0, needsYou: 0, total: 0 };
-  const rules = new Map(ws.engine.rules.map((r) => [r.id, r.name]));
+  const rules = new Map(ws.engine.rules.map((r) => [r.id, r]));
   for (const v of buildTxnViews(ws.engine).filter((x) => x.month === month)) {
     out.total++;
     const c = v.classification;
     if (v.effectiveType === "pending" || c.source === "pending") out.needsYou++;
     else if (c.source === "user_rule") {
-      const name = (c.ruleId && rules.get(c.ruleId)) || "";
-      if (name.startsWith(IMPORTED_PREFIX)) out.importedRule++;
-      else if (name.startsWith(LEARNED_PREFIX)) out.learnedPattern++;
+      const rule = c.ruleId ? rules.get(c.ruleId) : undefined;
+      if (rule?.tier === "learned") out.learnedPattern++;
+      else if (rule?.name.startsWith(IMPORTED_PREFIX)) out.importedRule++;
       else out.otherUserRule++;
     } else if (c.source === "merchant_rule" && c.reason.startsWith("Learned from your approved history")) out.merchantMemory++;
     else if (c.source === "correction" || c.source === "monthly_adjustment") out.yourDecision++;

@@ -50,10 +50,10 @@ export function RulebookScreen() {
                 <div key={r.id} className="flex flex-col gap-1 rounded-xl border border-line p-3 sm:flex-row sm:items-center sm:justify-between" data-testid="rule-row">
                   <div className="min-w-0 text-sm">
                     <p className="font-medium">{r.text}</p>
-                    <p className="text-xs text-ink-muted">{engine ? `Automatic: when ${Object.entries(engine.conditions).filter(([, v]) => v).map(([k, v]) => `${k.replace(/([A-Z])/g, " $1").toLowerCase()} “${v}”`).join(" and ")} → ${TYPE_LABELS[engine.action.type]}${engine.action.categoryId ? ` / ${cats.find((c) => c.id === engine.action.categoryId)?.name ?? engine.action.categoryId}` : ""} · from ${engine.effectiveFrom}` : "Guidance in your words"}</p>
+                    <p className="text-xs text-ink-muted">{engine ? `Automatic: when ${Object.entries(engine.conditions).filter(([, v]) => v).map(([k, v]) => `${k.replace(/([A-Z])/g, " $1").toLowerCase()} “${v}”`).join(" and ")} → ${TYPE_LABELS[engine.action.type]}${engine.action.categoryId ? ` / ${cats.find((c) => c.id === engine.action.categoryId)?.name ?? engine.action.categoryId}` : ""} · from ${engine.effectiveFrom}${engine.tier === "learned" ? " · learned from your history: ranks below your explicit rules" : ""}` : "Guidance in your words — not applied automatically. To apply it, build a rule below."}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge tone={r.status === "active" ? "brand" : "neutral"}>{r.status === "active" ? (r.enforcement === "deterministic" ? "Automatic" : "Guidance") : "Archived"}</Badge>
+                    <Badge tone={r.status === "active" ? "brand" : "neutral"}>{r.status === "active" ? (r.enforcement === "deterministic" ? (engine?.tier === "learned" ? "Learned" : "Automatic") : "Guidance") : "Archived"}</Badge>
                     {r.status === "active" && <Button size="sm" variant="ghost" onClick={() => setError(decide([{ kind: "archive_rule", ruleId: r.id, userStatement: said(`archive the rule “${r.text}”`) }]))}>Archive</Button>}
                   </div>
                 </div>

@@ -300,10 +300,12 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
     return { type: txn.hint.type, categoryId: txn.hint.categoryId, incomeSourceId: null, source: "workbook", ruleId: null, reason: `Classified in your workbook (${txn.fileName ?? "workbook"}, row ${txn.rowRef ?? "?"}): “${txn.hint.label}”.` };
   }
 
-  // 3. Approved permanent user rule (highest priority, then newest version)
+  // 3. Approved explicit user rule (highest priority, then newest version), then
+  // 3b. approved learned historical rule — a learned rule never outranks an explicit one, whatever its priority or age.
+  const learned = (r: FinancialRule) => (r.tier === "learned" ? 1 : 0);
   const rule = [...ctx.rules]
     .filter((r) => ruleMatches(r, txn))
-    .sort((a, b) => b.priority - a.priority || b.version - a.version || b.updatedAt.localeCompare(a.updatedAt))[0];
+    .sort((a, b) => learned(a) - learned(b) || b.priority - a.priority || b.version - a.version || b.updatedAt.localeCompare(a.updatedAt))[0];
   if (rule) return fromCorrection(rule.action, "user_rule", rule.id, `Your rule “${rule.name}”.`);
 
   // 4. Profile accounting policy

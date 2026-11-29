@@ -26,6 +26,7 @@ import {
   layoutNeeds,
   learnPatterns,
   nextMonthAfterHistory,
+  patternConflicts,
   plannedCategoryName,
   patternRuleDecision,
   planLabels,
@@ -521,6 +522,8 @@ function RulesStep({ file, roles, categoryLabels, categoryOnly, records, decide,
   if (!ws) return null;
   const cats = ws.engine.categories;
   const catName = (id: string | null) => (id ? (cats.find((c) => c.id === id)?.name ?? id) : "—");
+  // Written rules the user is keeping (unedited, automatic): explicit, so they take precedence over learned patterns.
+  const keptWritten = written.flatMap((r, i) => (writtenChoice[i]?.keep && writtenChoice[i].text === r.text && r.structured ? [r.structured] : []));
   const from = next ?? month;
   const approve = () => {
     const decisions = [
@@ -550,14 +553,14 @@ function RulesStep({ file, roles, categoryLabels, categoryOnly, records, decide,
                 <p className="text-xs sm:col-span-4">Original (“{r.sheet}” row {r.row}): <q>{r.text}</q></p>
                 <label className="flex items-start gap-2 sm:col-span-1"><input type="checkbox" aria-label={`Keep rule from row ${r.row}`} className="mt-1" checked={c.keep} onChange={(e) => setWrittenChoice({ ...writtenChoice, [i]: { ...c, keep: e.target.checked } })} /> <span className="text-xs text-ink-muted">Keep</span></label>
                 <Input aria-label={`Rule text ${i + 1}`} className="sm:col-span-2" value={c.text} onChange={(e) => setWrittenChoice({ ...writtenChoice, [i]: { ...c, text: e.target.value } })} />
-                <span className="text-xs">{r.structured && c.text === r.text ? <>Automatic: description contains “{r.structured.pattern}” → {catName(r.structured.categoryId)}</> : "Guidance in your words (not automatic)"}</span>
+                <span className="text-xs">{r.structured && c.text === r.text ? <>Automatic (explicit rule): description contains “{r.structured.pattern}” → {catName(r.structured.categoryId)}</> : "Guidance in your words — not applied automatically; build a rule in the Rulebook to apply it."}</span>
               </div>
             );
           })}
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><div><CardTitle>Patterns in your {categoryOnly ? "mapped rows" : "approved history"}</CardTitle><CardDescription>Repeated, consistent classifications only (at least two records, 80% agreement). Transfers, person-to-person payments, reimbursements, shared or housing amounts are never learned. Edit the matching text if your bank describes the merchant differently.</CardDescription></div></CardHeader>
+        <CardHeader><div><CardTitle>Patterns in your {categoryOnly ? "mapped rows" : "approved history"}</CardTitle><CardDescription>Repeated, consistent classifications only (at least two records, 80% agreement). Approved patterns become learned rules, which always rank below your explicit rules. Transfers, person-to-person payments, reimbursements, shared or housing amounts are never learned. Edit the matching text if your bank describes the merchant differently.</CardDescription></div></CardHeader>
         <CardContent className="space-y-2 text-sm">
           {patterns.length === 0 && <p className="text-ink-muted">No reliable recurring pattern found.</p>}
           {patterns.map((p: PatternProposal, i) => {
@@ -571,6 +574,11 @@ function RulesStep({ file, roles, categoryLabels, categoryOnly, records, decide,
                   <span>({p.direction === "money_out" ? "money out" : "money in"}) → <strong>{TYPE_LABELS[p.type]}{p.categoryId ? ` / ${catName(p.categoryId)}` : ""}</strong></span>
                   {p.type === "income" && <Select aria-label={`Income source for ${p.pattern}`} className="h-8 w-44 text-xs" value={c.income} onChange={(e) => setPatternChoice({ ...patternChoice, [i]: { ...c, income: e.target.value } })}><option value="">Choose income source…</option>{ws.engine.profile.incomeSources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}
                 </div>
+                {patternConflicts(ws, { ...p, pattern: c.pattern.trim().toUpperCase() || p.pattern }, keptWritten).map((x) => (
+                  <p key={`${x.source}-${x.name}`} className="rounded bg-caution-50 px-2 py-1 text-xs text-caution-800" data-testid="pattern-conflict">
+                    Conflicts with your explicit rule “{x.name}” ({TYPE_LABELS[x.type]}{x.categoryId ? ` / ${catName(x.categoryId)}` : ""}{x.source === "written_rule_in_this_import" ? ", from your workbook" : ""}). Your explicit rule always takes precedence; this pattern would apply only where no explicit rule matches.
+                  </p>
+                ))}
                 <p className="text-xs text-ink-muted">{p.support} of {p.total} record(s) agree ({p.consistency}%){p.conflicts.length ? ` · conflicts: ${p.conflicts.map((x) => `${x.count} as ${TYPE_LABELS[x.type]}${x.categoryId ? ` / ${catName(x.categoryId)}` : ""}`).join(", ")}` : ""} · e.g. {p.examples.join("; ")}</p>
               </div>
             );

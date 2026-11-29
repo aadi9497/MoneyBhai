@@ -64,12 +64,25 @@ Both open the same wizard at `/migrate`, which is not a tab; the app still has f
      - a learnable type (expense, refund, income, investment, cash, fees or credits).
 
      Transfers, money sent or received, reimbursements, shared or excluded items, and rows with personal or housing amounts are never learned. Each proposal shows its pattern, type, category, support, consistency, conflicts and examples. The user can edit the matching text and must choose an income source for income rules.
-   - Nothing is activated without approval, and approved rules apply to this profile only.
+   - Nothing is activated without approval, and approved rules apply to this profile only. Approved patterns become learned rules, which always rank below explicit rules; conflicts with explicit rules are flagged before approval.
    - The month after the latest approved month is suggested next; the user can pick another.
 
 ## Next month
 
-Approved categories and rules apply through the existing rule engine; user rules take precedence over generic rules. The Transactions step shows where each classification came from:
+Approved categories and rules apply through the existing rule engine. Classification precedence (`src/lib/finance/classify.ts`):
+
+1. the user's correction on this transaction;
+2. this month's adjustment;
+3. explicit approved rules: rules built in the Rulebook, and written rules confirmed from the workbook. Among these, the higher priority wins, then the newer rule;
+4. approved **learned** rules (historical patterns, `tier: "learned"`). They never outrank an explicit rule, whatever their priority or creation time;
+5. account policies (transfers, card repayments, income keywords…);
+6. merchant memory from approved months;
+7. MoneyBhai's generic merchant rules;
+8. AI suggestions (demo only).
+
+Every classified transaction names the rule that applied ("Your rule “…”"). In the Rules step, a proposed pattern that conflicts with an explicit rule (existing, or a written rule kept in the same import) is flagged before approval.
+
+Conditional or unclear written rules are kept as **guidance only**. They are not applied automatically, and the Rulebook says so; to apply one, build a structured rule from it. The Transactions step shows where each classification came from:
 - imported rules;
 - learned patterns;
 - the user's other rules;
