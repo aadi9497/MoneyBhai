@@ -8,6 +8,7 @@
  * The model never calculates money, approves, or writes the ledger.
  */
 import { z } from "zod";
+import { checkInsightClaims } from "@/lib/app/insights-context";
 import { STATEMENT_DATE_FORMATS } from "@/lib/dates";
 import type { TextPage } from "@/lib/files/pdf";
 import { ACCOUNT_KINDS, TRANSACTION_TYPES, interpretedDocument, ruleInput } from "@/lib/reconciliation/schemas";
@@ -358,11 +359,15 @@ export const generateQuestions: OperationSpec<z.infer<typeof questionsInput>, z.
 // ---------------------------------------------------------------------------
 
 export const insightsInput = z.object({
-  currency: z.string(),
-  figures: z.record(z.string(), z.string()).refine((f) => Object.keys(f).length <= 200, "Too many figures."),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  period: z.string().max(120),
+  metrics: z.array(z.object({ key: z.string().regex(/^[A-Za-z0-9:._-]{1,80}$/), label: z.string().max(120), family: z.enum(["income", "expenditure", "category", "netSavings", "savingsRate", "investments", "sent", "received", "transfers"]), kind: z.enum(["amount", "percent"]), value: z.string().regex(/^-?\d+(\.\d+)?$/) })).max(150),
 });
-export const insightsReply = z.object({ insights: z.array(z.object({ title: z.string().max(80), text: z.string().max(400), figuresUsed: z.array(z.string()).max(10) })).max(6) });
-export const insights: OperationSpec<z.infer<typeof insightsInput>, z.infer<typeof insightsReply>, z.infer<typeof insightsReply>> = {
+export const insightsReply = z.object({
+  insights: z.array(z.object({ title: z.string().max(80), kind: z.enum(["observation", "hypothetical"]), text: z.string().max(400), metricsUsed: z.array(z.string()).max(8) })).max(6),
+});
+export type InsightsReply = z.infer<typeof insightsReply>;
+export const insights: OperationSpec<z.infer<typeof insightsInput>, InsightsReply, InsightsReply> = {
   operation: "insights",
   input: insightsInput,
   reply: insightsReply,
@@ -370,22 +375,21 @@ export const insights: OperationSpec<z.infer<typeof insightsInput>, z.infer<type
     req(
       system(S.metrics),
       [
-        "Write up to 6 short, practical insights about this user's APPROVED figures. Quote numbers ONLY by copying them exactly from the figures given (never compute new totals, differences or percentages). Name the keys you used in figuresUsed. No investment, tax or legal advice.",
+        `Write up to 5 short, practical insights about the user's APPROVED figures for ${i.period}.`,
+        "NEVER write a digit or an amount yourself. Refer to a figure ONLY with its placeholder {{key}}, copied exactly from the list; MoneyBhai inserts the approved value together with its label. Use a placeholder only for what its label says: a category's expenditure is never total expenditure, spending is never income, savings are never spending.",
+        "List the keys you used in metricsUsed. Use kind \"observation\" for statements about these figures and kind \"hypothetical\" for a clearly hypothetical idea (still with no numbers of your own). Never compute new totals, differences, percentages or projections. No investment, tax or legal advice.",
         `Currency: ${i.currency}`,
-        untrusted("APPROVED FIGURES", JSON.stringify(i.figures)),
+        untrusted("APPROVED FIGURES (key — label = value)", i.metrics.map((m) => `{{${m.key}}} — ${m.label} = ${m.value}${m.kind === "percent" ? "%" : ` ${i.currency}`}`).join("\n")),
       ].join("\n\n"),
       insightsReply,
       900,
     ),
   validate: (r, i) => {
-    const allowed = new Set(Object.values(i.figures).flatMap((v) => [v, v.replace(/,/g, ""), Number(v.replace(/,/g, "")).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })]));
     const notes: string[] = [];
     const kept = r.insights.filter((x) => {
-      const numbers = [...x.text.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0]);
-      const invented = numbers.filter((n) => !allowed.has(n) && !allowed.has(n.replace(/,/g, "")) && !(/^\d{4}$/.test(n) && Number(n) > 1900 && Number(n) < 2200));
-      if (invented.length) return notes.push(`Dropped insight “${x.title}”: it states ${invented.join(", ")}, which is not one of the approved figures.`), false;
-      if (x.figuresUsed.some((k) => !(k in i.figures))) return notes.push(`Dropped insight “${x.title}”: it cites an unknown figure.`), false;
-      return true;
+      const c = checkInsightClaims(x, i.metrics);
+      if (!c.ok) notes.push(`Dropped insight “${x.title.slice(0, 60)}”: ${c.problem}.`);
+      return c.ok;
     });
     return { ok: true, notes, data: { insights: kept } };
   },

@@ -119,6 +119,28 @@ Free-tier providers may use submitted data to improve their products: keep
 - The access code is entered in Settings → AI assistance and kept in memory
   only, never in storage.
 
+## Workflow gates in the app
+
+AI classification is offered only at the clarification and preview steps, and AI questions only at the clarification step (`AI_ALLOWED`). The app shows each AI button only when the browser's own month allows it. Otherwise it names the missing prerequisite (`aiAvailability()`), for example "finish the Sources step first", or "this month is approved; start a revision". The gates themselves are unchanged.
+
+A preview counts toward the approval step only if it was shown after the latest reopening and still matches the records. A revision is therefore a new draft, where AI classification is offered again.
+
+## Grounded insights (one financial model)
+
+AI insights use the same approved overview model (`overviewModel`, with the user's filters) as the Overview KPIs, charts, calculated insights and the PDF (`src/lib/app/insights-context.ts`):
+
+- **Metric references only.** The model receives the approved metrics as `{{key}} — label = value` and may refer to a figure only by its `{{key}}`. MoneyBhai inserts the value together with its label, so a value can never appear under another meaning.
+- **Claim checks.** An insight is rejected if it:
+  - contains a digit outside a reference;
+  - refers to an unknown key;
+  - lists `metricsUsed` that differ from the references it actually uses;
+  - has words just before a reference that give it another metric's meaning (for example a category's expenditure presented as total expenditure).
+- **Hypothetical ideas** are allowed only without numbers of their own, and are labelled as hypothetical.
+- **Synthetic demo, privacy-preserving.** The browser sends only references to the server-held dataset: which of its documents, each of its own transaction ids with the chosen type and category id, the filters, and the hash of the figures it shows. It sends no amounts and no text. The server rebuilds that approved ledger from its own synthetic statements with the deterministic engine (`src/lib/app/demo-ledger.ts`, outside `src/lib/ai`). It calls the model only if its metrics hash equals the browser's.
+- **Unreproducible views get calculated insights only.** This covers manual entries, other files, personal amounts, renamed categories and other approved months. The app never uses an unreconciled draft.
+- **Exact context or nothing.** The browser accepts a reply only if it carries the same context hash, and re-checks every claim.
+- **Caching follows the context.** Cache entries are keyed by the exact metrics, the operation and the model. Displayed insights are bound to the figures, filters and approved ledger versions. They hide when any of these changes and are then left out of the PDF.
+
 ## Tests
 
 - `tests/ai-runtime.test.ts`: runtime acceptance (scripted model double and

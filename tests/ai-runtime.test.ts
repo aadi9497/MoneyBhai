@@ -177,10 +177,10 @@ describe("insights use approved figures only", () => {
     ws = recordClarifications(ws, D.month, clarificationsInput.parse({ answers: ["additional_sources", "shared", "reimbursements", "manual_items", "other"].map((id) => ({ id: `mandatory:${id}`, answer: "No." })) }), NOW);
     const p = buildPreview(ws, D.month, NOW);
     ws = approveMonthFromPreview(recordPreview(ws, p), D.month, { previewHash: p.hash, userStatement: "Yes, I approve this preview as final.", now: NOW }); // the user's approval
-    const reply = { insights: [{ title: "Food", text: "You spent 32.50 on Food.", figuresUsed: [`${D.month}.category.Food`] }, { title: "Invented", text: "You could save 500.00 more.", figuresUsed: [] }] };
+    const reply = { insights: [{ title: "Food", kind: "observation", text: "You spent {{category:food}}.", metricsUsed: ["category:food"] }, { title: "Invented", kind: "observation", text: "You could save 500.00 more.", metricsUsed: [] }] };
     const out = await aiInsights(runtime(new ScriptedModel(() => reply)), ws, DEMO);
     expect(out.data!.insights.map((i) => i.title)).toEqual(["Food"]);
-    expect(out.notes.join(" ")).toMatch(/500\.00, which is not one of the approved figures/);
+    expect(out.notes.join(" ")).toMatch(/Dropped insight “Invented”: it states a number that is not a reference to an approved figure/);
   });
 });
 
@@ -271,7 +271,8 @@ describe("workflow gates stay in executable code", () => {
     const fresh = demoWorkspace(D, false);
     expect(workflowState(fresh, D.month).step).toBe("source_collection");
     const blocked = await aiClassifyMonth(runtime(new ScriptedModel(() => ({ suggestions: [] }))), fresh, D.month, DEMO);
-    expect(blocked.error?.message).toMatch(/not available at the source collection step/);
+    expect(blocked.error).toMatchObject({ code: "workflow_gate" });
+    expect(blocked.error?.message).toMatch(/available once your sources are confirmed\. Finish the Sources step first/);
     const ready = demoWorkspace(D, true);
     expect(workflowState(ready, D.month)).toMatchObject({ step: "clarification" });
     expect(Object.values((await import("@/lib/ai")).AI_ALLOWED).flat()).not.toContain("approve");

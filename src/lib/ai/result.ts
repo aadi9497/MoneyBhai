@@ -47,8 +47,14 @@ const REASONS: Record<AiErrorCode, string> = {
   blocked: "the AI provider declined to answer this request",
   invalid_response: "the AI reply failed MoneyBhai's checks, so nothing from it was used",
   policy_denied: "this data is not allowed to be sent to the AI provider",
-  bad_request: "this AI request is not available at this step",
+  bad_request: "the AI service did not accept this request",
+  workflow_gate: "this AI request is not available at this step",
+  context_unsupported: "this view cannot be reproduced from the approved synthetic demo, so AI insights are not offered for it",
+  context_mismatch: "the AI's figures did not match your approved figures, so its insights were not shown",
 };
+
+/** Codes whose message is written by MoneyBhai itself (a fixed template naming the missing prerequisite), never by a provider. */
+const OWN_MESSAGES = new Set<string>(["workflow_gate", "context_unsupported"]);
 
 export function aiUnavailableReason(code: string | null | undefined): string {
   return (code && REASONS[code as AiErrorCode]) || "the AI service returned no usable result";
@@ -66,6 +72,6 @@ export function describeAiResult<T>(out: AiOutcome<T>): AiResultView<T> {
   if (out.status === "fallback" && !out.error) {
     return { kind: "fallback", usable: false, data: null, badge: "Local rules", label: `Local rules / manual fallback${out.fallback ? `: ${out.fallback.label}` : ""}`, model: null };
   }
-  const reason = aiUnavailableReason(out.error?.code);
+  const reason = out.error && OWN_MESSAGES.has(out.error.code) && out.error.message ? out.error.message.replace(/\.$/, "") : aiUnavailableReason(out.error?.code);
   return { kind: "unavailable", usable: false, data: null, badge: "AI unavailable", label: `AI unavailable — ${reason}${out.fallback ? `. Local rules / manual fallback: ${out.fallback.label}` : ""}`, model: null };
 }

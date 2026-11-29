@@ -7,12 +7,12 @@
  * need the user's confirmation). Nothing here can approve a month.
  */
 import { suggestMapping } from "@/lib/finance/csv";
-import { buildTxnViews } from "@/lib/finance/reconcile";
+import { buildTxnViews, isLocked } from "@/lib/finance/reconcile";
 import type { TextPage } from "@/lib/files/pdf";
 import { money, toDecimalString } from "@/lib/money";
 import {
   applySuggestions,
-  buildOfficialModel,
+  buildPreview,
   gateStatus,
   generatedQuestions,
   housingQuestionApplies,
@@ -21,7 +21,9 @@ import {
   type Workspace,
 } from "@/lib/reconciliation";
 import type { interpretedDocument } from "@/lib/reconciliation/schemas";
-import { unredactInterpretation, type ClassifyResult, type RuleProposal, type TabularResult } from "./operations";
+import { insightsContextFromModel } from "@/lib/app/insights-context";
+import { overviewModel, type OverviewFilter } from "@/lib/app/overview";
+import { OPERATIONS, unredactInterpretation, type ClassifyResult, type InsightsReply, type RuleProposal, type TabularResult } from "./operations";
 import type { DataOrigin } from "./privacy";
 import type { AiRunner as AiRuntime } from "./runtime";
 import type { AiOperation, AiOutcome } from "./types";
@@ -53,14 +55,41 @@ export function workflowState(ws: Workspace, month: string): { step: WorkflowSte
   const g = gateStatus(ws, month);
   if (!g.sources.ok) return { step: "source_collection", blockers: g.sources.problems, aiAllowed: AI_ALLOWED.source_collection };
   if (!g.clarifications.ok) return { step: "clarification", blockers: [...g.clarifications.unanswered.map((q) => q.question), ...g.clarifications.generated.map((q) => q.question)], aiAllowed: AI_ALLOWED.clarification };
+  // A shown preview puts the month at the approval step only while it still describes the records:
+  // one shown before the latest reopening (a revision), or before any later change, no longer does.
   const shown = s.previews.at(-1);
-  return shown?.readyForApproval ? { step: "approval", blockers: ["Waiting for the user's explicit approval of the shown preview."], aiAllowed: AI_ALLOWED.approval } : { step: "preview", blockers: ["Generate and show the complete preview."], aiAllowed: AI_ALLOWED.preview };
+  const reopenedAt = s.reopenings.at(-1)?.at ?? "";
+  const current = shown?.readyForApproval && shown.generatedAt > reopenedAt && shown.hash === buildPreview(ws, month).hash;
+  return current ? { step: "approval", blockers: ["Waiting for the user's explicit approval of the shown preview."], aiAllowed: AI_ALLOWED.approval } : { step: "preview", blockers: ["Generate and show the complete preview."], aiAllowed: AI_ALLOWED.preview };
+}
+
+const OPERATION_NAMES: Record<AiOperation, string> = { classify: "AI classification", questions: "AI questioning", insights: "AI insight writing", interpret_rule: "AI rule interpretation", interpret_tabular: "AI column mapping", interpret_text: "AI document reading", identify_account: "AI account identification" };
+
+/**
+ * Whether an AI operation is available for this month now and, if not, the specific missing
+ * prerequisite in plain words (shown locally; it is never sent anywhere). The gates are not relaxed.
+ */
+export function aiAvailability(ws: Workspace, month: string, operation: AiOperation): { allowed: boolean; step: WorkflowStep; reason: string | null } {
+  const w = workflowState(ws, month);
+  if (w.aiAllowed.includes(operation)) return { allowed: true, step: w.step, reason: null };
+  const what = OPERATION_NAMES[operation];
+  const reason =
+    w.step === "approved"
+      ? `${what} is not offered for an approved month. Its records are official; to change them, start a revision in the Preview & approve step.`
+      : w.step === "source_collection"
+        ? `${what} is available once your sources are confirmed. Finish the Sources step first${w.blockers[0] ? ` — still open: ${w.blockers[0]}` : ""}.`
+        : w.step === "approval"
+          ? `${what} is not offered while a preview is waiting for your approval. Change a record or start a revision to reopen the month.`
+          : operation === "questions"
+            ? `${what} is offered only while month-end or transaction questions are still open; every question for this month is answered.`
+            : `${what} is not available at the ${w.step.replace("_", " ")} step.`;
+  return { allowed: false, step: w.step, reason };
 }
 
 function gate<T>(ws: Workspace, month: string, operation: AiOperation): AiOutcome<T> | null {
-  const w = workflowState(ws, month);
-  if (w.aiAllowed.includes(operation)) return null;
-  return { operation, status: "error", liveAi: false, provider: "none", model: null, data: null, fallback: null, provisional: true, error: { code: "bad_request", message: `“${operation}” is not available at the ${w.step.replace("_", " ")} step.` }, notes: [] };
+  const a = aiAvailability(ws, month, operation);
+  if (a.allowed) return null;
+  return { operation, status: "error", liveAi: false, provider: "none", model: null, data: null, fallback: null, provisional: true, error: { code: "workflow_gate", message: a.reason ?? `Not available at the ${a.step.replace("_", " ")} step.` }, notes: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +184,11 @@ export async function aiClassifyMonth(rt: AiRuntime, ws: Workspace, month: strin
 /** Store live/cached AI suggestions as provisional interpretations (lowest precedence; the user approves them in the preview). */
 export function applyAiClassification(ws: Workspace, outcome: AiOutcome<ClassifyResult>, now: Date = new Date()): Workspace {
   if (!outcome.data || (outcome.status !== "live" && outcome.status !== "cached") || !outcome.data.suggestions.length) return ws;
-  return applySuggestions(ws, { by: `runtime-ai:${outcome.provider}:${outcome.model ?? "unknown"}`, suggestions: outcome.data.suggestions }, now).ws;
+  // Only suggestions for transactions in this workspace's open months (the synthetic demo is classified on the server's copy).
+  const open = new Set(ws.engine.transactions.filter((t) => !isLocked(ws.engine, t.txnDate.slice(0, 7))).map((t) => t.id));
+  const suggestions = outcome.data.suggestions.filter((x) => open.has(x.txnId));
+  if (!suggestions.length) return ws;
+  return applySuggestions(ws, { by: `runtime-ai:${outcome.provider}:${outcome.model ?? "unknown"}`, suggestions }, now).ws;
 }
 
 // ---------------------------------------------------------------------------
@@ -200,27 +233,25 @@ export function applyAiQuestions(ws: Workspace, month: string, outcome: Awaited<
 // 6. Insights from approved figures only
 // ---------------------------------------------------------------------------
 
-export async function aiInsights(rt: AiRuntime, ws: Workspace, origin: DataOrigin) {
-  const model = buildOfficialModel(ws);
-  const cur = model.currency;
-  const figures: Record<string, string> = {};
-  for (const m of model.months) {
-    const t = m.totals;
-    figures[`${m.month}.income`] = dec(t.incomeMinor, cur);
-    figures[`${m.month}.expenditure`] = dec(t.expensesMinor, cur);
-    figures[`${m.month}.netSavings`] = dec(t.netSavingsMinor, cur);
-    if (t.savingsRatePercent !== null) figures[`${m.month}.savingsRatePercent`] = t.savingsRatePercent.toFixed(2);
-    figures[`${m.month}.investments`] = dec(t.investmentsMinor, cur);
-    for (const c of m.categoryTotals) figures[`${m.month}.category.${c.name}`] = dec(c.totalMinor, cur);
+export type InsightsData = { insights: InsightsReply["insights"]; contextHash: string };
+
+/**
+ * AI insights grounded in the approved overview model for these filters — the same model the Overview KPIs,
+ * charts, deterministic insights and PDF use. The model refers to metrics by key only; every claim is checked
+ * here against THIS context, and a reply produced for a different context (hash mismatch) is never used.
+ * For the synthetic demo via the browser, `demoContext` lets the server rebuild the same approved context.
+ */
+export async function aiInsights(rt: AiRuntime, ws: Workspace, origin: DataOrigin, filter: OverviewFilter = { period: "lifetime" }, demoContext?: unknown): Promise<AiOutcome<InsightsData>> {
+  const model = overviewModel(ws, filter);
+  const ctx = insightsContextFromModel(model, filter);
+  if (!ctx.approvedMonths) return { operation: "insights", status: "fallback", liveAi: false, provider: rt.provider.name, model: rt.provider.model, data: null, fallback: { label: "No approved months in this view — insights use approved figures only", data: [] }, error: null, provisional: true, notes: [] };
+  const input = { currency: ctx.currency, period: ctx.period, metrics: ctx.metrics.map(({ key, label, family, kind, value }) => ({ key, label, family, kind, value })) };
+  const out = await rt.run<Partial<InsightsData>>({ operation: "insights", profileId: profileId(ws), origin, input, fallback: { label: "Calculated insights from your approved figures (no AI)", data: model.insights }, ...(demoContext !== undefined ? { demoContext } : {}) });
+  if (!out.data || !Array.isArray(out.data.insights)) return { ...out, data: null } as AiOutcome<InsightsData>;
+  if (out.data.contextHash !== undefined && out.data.contextHash !== ctx.hash) {
+    return { ...out, status: "error", liveAi: false, data: null, error: { code: "context_mismatch", message: "The AI's figures did not match this view's approved figures." }, notes: [...out.notes, "Insights produced for a different financial context are never shown."] };
   }
-  const top = model.months.at(-1)?.categoryTotals.filter((c) => c.totalMinor > 0).sort((a, b) => b.totalMinor - a.totalMinor)[0];
-  const last = model.months.at(-1);
-  const deterministic = last
-    ? [
-        { title: "Savings", text: `In ${last.month} you saved ${figures[`${last.month}.netSavings`]} ${cur}${last.totals.savingsRatePercent !== null ? ` (${last.totals.savingsRatePercent.toFixed(2)}% of income)` : ""}.` },
-        ...(top ? [{ title: "Largest category", text: `${top.name} was your largest category in ${last.month}: ${dec(top.totalMinor, cur)} ${cur}.` }] : []),
-      ]
-    : [];
-  if (!model.months.length) return { operation: "insights" as const, status: "fallback" as const, liveAi: false, provider: rt.provider.name, model: rt.provider.model, data: null, fallback: { label: "No approved months yet — insights use approved figures only", data: [] }, error: null, provisional: true as const, notes: [] };
-  return rt.run<{ insights: { title: string; text: string; figuresUsed: string[] }[] }>({ operation: "insights", profileId: profileId(ws), origin, input: { currency: cur, figures }, fallback: { label: "Deterministic summary of approved figures (no AI)", data: deterministic } });
+  const checked = OPERATIONS.insights.validate({ insights: out.data.insights }, input);
+  const kept = checked.ok ? checked.data.insights : [];
+  return { ...out, data: { insights: kept, contextHash: ctx.hash }, notes: [...out.notes, ...(checked.ok ? checked.notes : [])] };
 }

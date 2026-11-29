@@ -30,7 +30,7 @@ function authorised(request: Request): boolean {
 const perIp = new Map<string, number[]>();
 
 const body = z.union([
-  z.object({ operation: z.enum(AI_OPERATIONS), datasetId: z.string().max(80) }).strict(),
+  z.object({ operation: z.enum(AI_OPERATIONS), datasetId: z.string().max(80), demoContext: z.unknown().optional() }).strict(),
   z.object({ operation: z.enum(AI_OPERATIONS), profileId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/), consent: z.boolean(), input: z.unknown() }).strict(),
 ]);
 
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   try {
     const allowed = authorised(request);
     const rt = allowed ? ai : manual;
-    const outcome = "datasetId" in parsed ? await runDemoOperation(rt, parsed.datasetId, parsed.operation) : await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
+    const outcome = "datasetId" in parsed ? await runDemoOperation(rt, parsed.datasetId, parsed.operation, parsed.demoContext) : await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
     // A provider is configured but this request has no valid access code: say so, rather than "not configured".
     if (!allowed && liveProvider.live && outcome && "error" in outcome && typeof outcome.error === "object" && outcome.error?.code === "ai_disabled") {
       return json(200, { ...outcome, error: { code: "access_code_required", message: "Live AI needs the owner's access code. No model was called." } });

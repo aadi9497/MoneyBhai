@@ -16,7 +16,7 @@ export class RemoteAiRunner implements AiRunner {
   async run<T>(request: RunRequest<unknown>): Promise<AiOutcome<T>> {
     const doFetch: FetchLike = this.options.fetch ?? ((url, init) => fetch(url, init));
     const body = request.origin.kind === "approved_synthetic"
-      ? { operation: request.operation, datasetId: request.origin.datasetId }
+      ? { operation: request.operation, datasetId: request.origin.datasetId, ...(request.demoContext !== undefined ? { demoContext: request.demoContext } : {}) }
       : { operation: request.operation, profileId: request.profileId, consent: request.origin.consent, input: request.input };
     try {
       const res = await doFetch(this.options.endpoint ?? "/api/ai", { method: "POST", headers: { "content-type": "application/json", ...(this.options.accessCode ? { "x-moneybhai-ai-code": this.options.accessCode } : {}) }, body: JSON.stringify(body) });

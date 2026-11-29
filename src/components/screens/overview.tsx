@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
 import { aiInsights, describeAiResult, RemoteAiRunner } from "@/lib/ai";
+import { buildDemoInsightsContext } from "@/lib/app/demo-ledger";
+import { insightsContextFromModel, renderInsightText } from "@/lib/app/insights-context";
 import { overviewModel, type OverviewFilter } from "@/lib/app/overview";
 import { DEMO_DATASET } from "@/lib/app/state";
 import { fmt, fmtMonth } from "@/lib/format";
@@ -34,13 +36,18 @@ export function OverviewScreen() {
   const [f, setF] = useState<OverviewFilter>({ period: "lifetime" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [aiItems, setAiItems] = useState<{ badge: string; label: string; items: { title: string; text: string }[] } | null>(null);
-  const [aiNote, setAiNote] = useState<string | null>(null);
+  // AI insights are bound to the exact approved context they were made for (figures, filters, ledger versions).
+  const [aiItems, setAiItems] = useState<{ key: string; badge: string; label: string; items: { title: string; text: string; kind: "observation" | "hypothetical" }[] } | null>(null);
+  const [aiNote, setAiNote] = useState<{ key: string; text: string } | null>(null);
   const model = useMemo(() => (ws ? overviewModel(ws, f) : null), [ws, f]);
   if (!ws || !model) return null;
   const cur = model.currency;
   const T = model.totals;
   const years = [...new Set(model.approvedMonths.map((m) => m.slice(0, 4)))];
+  const ctx = insightsContextFromModel(model, f);
+  // Outdated insights (another filter, period or approved ledger version) are hidden and never exported.
+  const currentAi = aiItems && aiItems.key === ctx.key ? aiItems : null;
+  const currentNote = aiNote && aiNote.key === ctx.key ? aiNote.text : null;
   const safe = ws.engine.profile.id.replace(/[^a-z0-9-]/gi, "-");
 
   if (model.approvedMonths.length === 0) {
@@ -73,7 +80,7 @@ export function OverviewScreen() {
     setError(null);
     try {
       const { buildPdfReport } = await import("@/lib/reports/pdf");
-      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(aiItems?.items ?? []).map((x) => ({ ...x, source: `${aiItems!.label} (synthetic demo dataset)` }))];
+      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(currentAi?.items ?? []).map((x) => ({ title: x.title, text: x.text, source: `${currentAi!.label}${x.kind === "hypothetical" ? " — hypothetical" : ""}` }))];
       download(await buildPdfReport({ profileName: ws.engine.profile.name, generatedAt: new Date().toISOString(), model, insights }), `MoneyBhai-${safe}-report.pdf`, "application/pdf");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
@@ -138,13 +145,26 @@ export function OverviewScreen() {
             {demo && ai?.configured && (
               <>
                 <Button size="sm" variant="secondary" onClick={async () => {
-                  const out = await aiInsights(new RemoteAiRunner({ accessCode: aiCode }), ws, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
+                  const at = ctx;
+                  const request = buildDemoInsightsContext(ws, DEMO_DATASET, f);
+                  if (!request.ok || request.local.hash !== at.hash) {
+                    setAiItems(null);
+                    setAiNote({ key: at.key, text: `AI insights are not offered for this view: ${request.ok ? "its figures changed." : request.reason} The calculated insights above use your approved figures.` });
+                    return;
+                  }
+                  const out = await aiInsights(new RemoteAiRunner({ accessCode: aiCode }), ws, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id }, f, request.context);
                   const r = describeAiResult(out);
-                  if (r.usable && r.data && "insights" in (r.data as object)) { setAiItems({ badge: r.badge, label: r.label, items: (r.data as { insights: { title: string; text: string }[] }).insights }); setAiNote(`${r.label}. These use the built-in synthetic demo dataset's figures (not your approved ledger); every number was checked against those figures.`); }
-                  else { setAiItems(null); setAiNote(`${r.label}.`); }
+                  if (r.usable && r.data && r.data.contextHash === at.hash) {
+                    const items = r.data.insights.map((x) => ({ title: x.title, kind: x.kind, text: renderInsightText(x.text, at.metrics, at.currency) }));
+                    setAiItems({ key: at.key, badge: r.badge, label: r.label, items });
+                    setAiNote({ key: at.key, text: items.length ? `${r.label}. Grounded in this view's approved figures (${at.period}); each figure is inserted by MoneyBhai with its label.` : `${r.label}, but no insight passed MoneyBhai's checks, so none is shown.` });
+                  } else {
+                    setAiItems(null);
+                    setAiNote({ key: at.key, text: `${r.label}. The calculated insights above use your approved figures.` });
+                  }
                 }}><Bot className="size-4" aria-hidden /> Ask AI for more insights</Button>
-                {aiNote && <p className="text-xs text-ink-muted">{aiNote}</p>}
-                {aiItems?.items.map((x) => <p key={x.title} className="text-sm"><Badge tone="caution" className="mr-2">{aiItems.badge}</Badge><strong>{x.title}:</strong> {x.text}</p>)}
+                {currentNote && <p className="text-xs text-ink-muted" data-testid="ai-insights-note">{currentNote}</p>}
+                {currentAi?.items.map((x) => <p key={x.title} className="text-sm" data-testid="ai-insight"><Badge tone="caution" className="mr-2">{currentAi.badge}{x.kind === "hypothetical" ? " · Hypothetical" : ""}</Badge><strong>{x.title}:</strong> {x.text}</p>)}
               </>
             )}
           </CardContent>
