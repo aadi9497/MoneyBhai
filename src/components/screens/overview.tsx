@@ -1,219 +1,167 @@
 "use client";
 
-import { ArrowRight, ClipboardCheck, HandCoins, Plus, Receipt, Upload } from "lucide-react";
+import { Bot, Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { Amount, EmptyWorkspace, LoadingState, MonthStatusBadge, Stat, TypeBadge } from "@/components/finance/bits";
+import { useMemo, useState } from "react";
+import { MonthBars } from "@/components/finance/charts";
+import { Amount, EmptyState, Stat } from "@/components/finance/bits";
 import { PageHeader } from "@/components/page-header";
 import { useFinance } from "@/components/providers/finance-provider";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { categoryName } from "@/lib/finance/categories";
-import { buildMonthView, profileObligations } from "@/lib/finance/reconcile";
-import { fmtDate, fmtMonth } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
+import { aiInsights, RemoteAiRunner } from "@/lib/ai";
+import { overviewModel, type OverviewFilter } from "@/lib/app/overview";
+import { DEMO_DATASET } from "@/lib/app/state";
+import { fmt, fmtMonth } from "@/lib/format";
+import { buildConsolidatedWorkbook, buildOfficialModel, validateConsolidatedWorkbook } from "@/lib/reconciliation";
+
+const INCOME = "var(--color-brand-600)";
+const EXPENSE = "var(--color-expense)";
+
+function download(bytes: Uint8Array, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function OverviewScreen() {
-  const { ready, state, monthView, months, views } = useFinance();
-  if (!ready) return <LoadingState />;
-  if (!monthView) {
+  const { ws, demo, ai, aiCode } = useFinance();
+  const [f, setF] = useState<OverviewFilter>({ period: "lifetime" });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [aiItems, setAiItems] = useState<{ title: string; text: string }[] | null>(null);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+  const model = useMemo(() => (ws ? overviewModel(ws, f) : null), [ws, f]);
+  if (!ws || !model) return null;
+  const cur = model.currency;
+  const T = model.totals;
+  const years = [...new Set(model.approvedMonths.map((m) => m.slice(0, 4)))];
+  const safe = ws.engine.profile.id.replace(/[^a-z0-9-]/gi, "-");
+
+  if (model.approvedMonths.length === 0) {
     return (
       <>
-        <PageHeader title="Overview" description="Import statements to reconcile your first month." />
-        <EmptyWorkspace />
+        <PageHeader title="Overview" description="Your approved finances at a glance." />
+        <EmptyState title="No approved months yet" action={<Link href="/reconcile" className="inline-flex h-10 items-center rounded-lg bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800">Go to Monthly Reconciliation</Link>}>
+          The Overview shows only months you have reviewed and approved, so every figure is official.{model.draftMonths.length ? ` In progress: ${model.draftMonths.map((m) => fmtMonth(m)).join(", ")}.` : " Start by reconciling your first month."}
+        </EmptyState>
       </>
     );
   }
-
-  const currency = state.profile.baseCurrency;
-  const totals = monthView.officialTotals ?? monthView.draftTotals;
-  const approved = monthView.locked;
-  const owed = profileObligations(state);
-  const categories = Object.entries(totals.expensesByCategory)
-    .filter(([, v]) => v !== 0)
-    .sort((a, b) => b[1] - a[1]);
-  const maxCategory = Math.max(...categories.map(([, v]) => Math.abs(v)), 1);
-  const recent = [...monthView.transactions].sort((a, b) => b.txn.txnDate.localeCompare(a.txn.txnDate)).slice(0, 8);
-  const figureLabel = approved ? "Approved" : "Draft — not yet approved";
-
+  const excel = async () => {
+    setBusy("excel");
+    setError(null);
+    try {
+      const official = buildOfficialModel(ws);
+      const bytes = await buildConsolidatedWorkbook(ws, official);
+      const checks = await validateConsolidatedWorkbook(bytes, official);
+      const bad = checks.filter((c) => !c.ok);
+      if (bad.length) throw new Error(`The workbook failed ${bad.length} check(s): ${bad[0].check}. Nothing was downloaded.`);
+      download(bytes, `MoneyBhai-${safe}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The workbook could not be built.");
+    }
+    setBusy(null);
+  };
+  const pdf = async () => {
+    setBusy("pdf");
+    setError(null);
+    try {
+      const { buildPdfReport } = await import("@/lib/reports/pdf");
+      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(aiItems ?? []).map((x) => ({ ...x, source: "Live AI — synthetic demo" }))];
+      download(await buildPdfReport({ profileName: ws.engine.profile.name, generatedAt: new Date().toISOString(), model, insights }), `MoneyBhai-${safe}-report.pdf`, "application/pdf");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The PDF could not be built.");
+    }
+    setBusy(null);
+  };
+  const maxCat = Math.max(1, ...model.categories.map((c) => c.totalMinor));
   return (
     <>
-      <PageHeader
-        eyebrow={
-          <span className="flex flex-wrap items-center gap-2">
-            <span>{state.profile.name}</span>
-            <MonthStatusBadge status={monthView.status} />
-          </span>
-        }
-        title={fmtMonth(monthView.month)}
-        description={approved ? "Approved figures from your master ledger." : "Draft figures — they become official when you approve the month."}
-      />
-
-      <section aria-label="Monthly totals" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Income" value={<Amount minor={totals.incomeMinor} currency={currency} />} sub={figureLabel} testId="kpi-income" />
-        <Stat label="Expenses" value={<Amount minor={totals.expensesMinor} currency={currency} />} sub={figureLabel} testId="kpi-expenses" />
-        <Stat label="Net savings" value={<Amount minor={totals.netSavingsMinor} currency={currency} />} sub={figureLabel} testId="kpi-net-savings" />
-        <Stat
-          label="Savings rate"
-          value={totals.savingsRatePercent === null ? "—" : `${totals.savingsRatePercent.toFixed(2)}%`}
-          sub={totals.savingsRatePercent === null ? "Unavailable without income" : figureLabel}
-          testId="kpi-savings-rate"
-        />
-        <Stat label="Investments" value={<Amount minor={totals.investmentsMinor} currency={currency} />} sub="Tracked separately" testId="kpi-investments" />
-      </section>
-
-      <section aria-label="Quick actions" className="mb-5 grid grid-cols-2 gap-2 sm:gap-3">
-        {[
-          { href: "/import", label: "Import Statements", icon: Upload },
-          { href: "/transactions?add=1", label: "Add Transaction", icon: Plus },
-        ].map(({ href, label, icon: Icon }) => (
-          <Link key={label} href={href} className="group flex flex-col items-start gap-2 rounded-[var(--radius-card)] border border-line bg-surface p-3 text-sm font-medium shadow-[var(--shadow-card)] hover:border-brand-200 sm:flex-row sm:items-center sm:p-4">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-brand-700 text-white">
-              <Icon className="size-4" aria-hidden />
-            </span>
-            <span className="flex-1">{label}</span>
-          </Link>
-        ))}
-      </section>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Spending breakdown</CardTitle>
-            <span className="text-xs text-ink-muted">{figureLabel}</span>
-          </CardHeader>
-          <CardContent>
-            {categories.length === 0 ? (
-              <p className="text-sm text-ink-muted">No categorised spending yet.</p>
-            ) : (
-              <ul className="space-y-3">
-                {categories.map(([id, value]) => (
-                  <li key={id}>
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span>{categoryName(state.categories, id)}</span>
-                      <Amount minor={value} currency={currency} className={value < 0 ? "text-brand-700" : ""} />
-                    </div>
-                    <div className="mt-1 h-2 rounded-full bg-surface-muted" aria-hidden>
-                      <div className={`h-2 rounded-full ${value < 0 ? "bg-brand-300" : "bg-brand-600"}`} style={{ width: `${(Math.abs(value) / maxCategory) * 100}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {categories.some(([, v]) => v < 0) && <p className="mt-3 text-xs text-ink-muted">Negative amounts are refunds larger than purchases in that category.</p>}
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ClipboardCheck className="size-4 text-brand-700" aria-hidden /> Needs review
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {approved ? (
-                <p className="text-sm text-ink-muted">This month is approved and closed.</p>
-              ) : (
-                <>
-                  <p className="figure text-2xl font-semibold" data-testid="review-count">
-                    {monthView.issues.length}
-                  </p>
-                  <p className="text-sm text-ink-muted">{monthView.issues.length === 0 ? "Ready for approval." : "open items before approval"}</p>
-                </>
-              )}
-              <Link href="/review" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
-                Review Centre <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <HandCoins className="size-4 text-brand-700" aria-hidden /> Outstanding money
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1 text-sm">
-              <p className="flex justify-between">
-                <span className="text-ink-muted">Owed to you</span>
-                <Amount minor={owed.receivablesMinor} currency={currency} className="font-medium" />
-              </p>
-              <p className="flex justify-between">
-                <span className="text-ink-muted">You owe</span>
-                <Amount minor={owed.payablesMinor} currency={currency} className="font-medium" />
-              </p>
-              <Link href="/money-owed" className="mt-2 inline-flex items-center gap-1 font-medium text-brand-700 hover:text-brand-800">
-                Money Owed <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Receipt className="size-4 text-brand-700" aria-hidden /> Pending bills
-              </CardTitle>
-              <Badge>Phase 3</Badge>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-ink-muted">The monthly bill checklist with manual payment confirmation arrives in Phase 3.</p>
-            </CardContent>
-          </Card>
-        </div>
+      <PageHeader title="Overview" description={`${model.periodLabel} · approved figures only${model.draftMonths.length ? ` · not yet approved: ${model.draftMonths.map((m) => fmtMonth(m, "short")).join(", ")}` : ""}`}>
+        <Button variant="secondary" onClick={excel} disabled={!!busy} data-testid="download-excel">{busy === "excel" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileSpreadsheet className="size-4" aria-hidden />} Excel workbook</Button>
+        <Button variant="secondary" onClick={pdf} disabled={!!busy} data-testid="download-pdf">{busy === "pdf" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileText className="size-4" aria-hidden />} PDF report</Button>
+      </PageHeader>
+      <ErrorNote message={error} />
+      {model.revisionMonths.length > 0 && <p className="mb-3 rounded-lg bg-caution-50 px-3 py-2 text-sm text-caution-800">Revision in progress for {model.revisionMonths.map((m) => fmtMonth(m)).join(", ")} — the approved version is shown until you approve the revision.</p>}
+      <Card className="mb-4">
+        <CardContent className="grid gap-2 pt-4 sm:grid-cols-5">
+          <Field label="Period"><Select aria-label="Period" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value as OverviewFilter["period"], month: model.approvedMonths.at(-1), year: years.at(-1) })}><option value="lifetime">Lifetime</option><option value="year">Year</option><option value="month">Month</option><option value="range">Custom range</option></Select></Field>
+          {f.period === "month" && <Field label="Month"><Select aria-label="Overview month" value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })}>{model.approvedMonths.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}</Select></Field>}
+          {f.period === "year" && <Field label="Year"><Select value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })}>{years.map((y) => <option key={y}>{y}</option>)}</Select></Field>}
+          {f.period === "range" && <><Field label="From"><Input type="month" value={f.from ?? ""} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field><Field label="To"><Input type="month" value={f.to ?? ""} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field></>}
+          <Field label="Account"><Select aria-label="Account filter" value={f.accountId ?? ""} onChange={(e) => setF({ ...f, accountId: e.target.value || undefined })}><option value="">All accounts</option>{ws.engine.accounts.map((a) => <option key={a.id} value={a.id}>{a.alias}</option>)}</Select></Field>
+          <Field label="Category"><Select aria-label="Category filter" value={f.categoryId ?? ""} onChange={(e) => setF({ ...f, categoryId: e.target.value || undefined })}><option value="">All categories</option>{ws.engine.categories.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+        </CardContent>
+      </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="kpis">
+        <Stat label="Total income" value={fmt(T.incomeMinor, cur)} testId="kpi-income" />
+        <Stat label="Personal expenditure" value={fmt(T.expensesMinor, cur)} testId="kpi-expenses" />
+        <Stat label="Net savings" value={fmt(T.netSavingsMinor, cur)} testId="kpi-net" />
+        <Stat label="Savings rate" value={T.savingsRatePercent === null ? "—" : `${T.savingsRatePercent.toFixed(2)}%`} testId="kpi-rate" />
+        <Stat label="Investments (net)" value={fmt(T.investmentsMinor, cur)} testId="kpi-investments" />
+        <Stat label="Transfers between your accounts" value={fmt(model.transfersMinor, cur)} sub="Not income or spending" />
+        <Stat label="Money sent" value={fmt(T.otherEntriesSentMinor ?? T.otherSentMinor, cur)} testId="kpi-sent" sub={T.reportedSentMinor ? `${fmt(T.reportedSentMinor, cur)} also counted as expenses, once` : undefined} />
+        <Stat label="Money received · other credits" value={fmt(T.otherEntriesReceivedMinor ?? T.otherReceivedMinor, cur)} testId="kpi-received" sub={`Credits (rewards): ${fmt(T.rewardsMinor, cur)}`} />
       </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Recent transactions</CardTitle>
-            <Link href="/transactions" className="text-sm font-medium text-brand-700 hover:text-brand-800">
-              View all
-            </Link>
-          </CardHeader>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+        <Card>
+          <CardHeader><CardTitle>Income and expenditure by month</CardTitle></CardHeader>
+          <CardContent><MonthBars months={model.months.map((m) => m.month)} bases={model.months.map(() => "approved")} series={[{ key: "income", label: "Income", color: INCOME, values: model.months.map((m) => m.totals.incomeMinor) }, { key: "expenses", label: "Expenditure", color: EXPENSE, values: model.months.map((m) => m.totals.expensesMinor) }]} line={{ label: "Net savings", color: "var(--color-ink)", values: model.months.map((m) => m.totals.netSavingsMinor) }} currency={cur} label="Monthly income, expenditure and net savings" /></CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Where the money went</CardTitle></CardHeader>
           <CardContent>
-            <ul className="divide-y divide-line">
-              {recent.map((v) => (
-                <li key={v.txn.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{v.txn.merchant}</p>
-                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      {fmtDate(v.txn.txnDate)} · <TypeBadge type={v.effectiveType} />
-                    </p>
-                  </div>
-                  <Amount minor={v.txn.amountMinor} currency={v.txn.currency} colored className="text-sm" />
+            <ul className="space-y-2" data-testid="overview-categories">
+              {model.categories.map((c) => (
+                <li key={c.id} className="text-sm">
+                  <div className="flex justify-between"><span>{c.name}</span><Amount minor={c.totalMinor} currency={cur} /></div>
+                  <div className="mt-1 h-2 rounded-full bg-surface-muted"><div className="h-2 rounded-full" style={{ width: `${Math.max(0, (c.totalMinor / maxCat) * 100)}%`, background: EXPENSE }} /></div>
                 </li>
               ))}
             </ul>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader>
-            <CardTitle>All months</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-2.5">
-              {months.map((m) => {
-                const mv = buildMonthView(state, m, views);
-                const t = mv.officialTotals ?? mv.draftTotals;
-                return (
-                  <li key={m} className="flex items-center justify-between gap-2 text-sm">
-                    <span>
-                      {fmtMonth(m, "short")}
-                      <span className="ml-2">
-                        <MonthStatusBadge status={mv.status} />
-                      </span>
-                    </span>
-                    <Amount minor={t.netSavingsMinor} currency={currency} className="text-ink-muted" />
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="mt-3 text-xs text-ink-muted">
-              Net savings per month.{" "}
-              <Link href="/insights" className="font-medium text-brand-700 hover:text-brand-800">
-                Open dashboards →
-              </Link>
-            </p>
+          <CardHeader><CardTitle>Cumulative savings</CardTitle></CardHeader>
+          <CardContent><MonthBars months={model.months.map((m) => m.month)} bases={model.months.map(() => "approved")} series={[{ key: "net", label: "Net savings", color: INCOME, values: model.months.map((m) => m.totals.netSavingsMinor) }]} line={{ label: "Cumulative", color: "var(--color-ink)", values: model.months.map((m) => m.cumulativeSavingsMinor) }} currency={cur} label="Monthly and cumulative net savings" /></CardContent>
+        </Card>
+        <Card>
+          <CardHeader><div><CardTitle>Insights</CardTitle><CardDescription>Calculated by MoneyBhai from your approved figures — no AI.</CardDescription></div></CardHeader>
+          <CardContent className="space-y-2">
+            {model.insights.map((x) => <p key={x.title} className="text-sm"><Badge className="mr-2">Calculated</Badge><strong>{x.title}:</strong> {x.text}</p>)}
+            {demo && ai?.configured && (
+              <>
+                <Button size="sm" variant="secondary" onClick={async () => {
+                  const out = await aiInsights(new RemoteAiRunner({ accessCode: aiCode }), ws, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
+                  if (out.liveAi && out.data && "insights" in (out.data as object)) { setAiItems((out.data as { insights: { title: string; text: string }[] }).insights); setAiNote(`Live AI (${out.model}), synthetic demo figures only; every number was checked against the approved figures.`); }
+                  else setAiNote(`AI not used: ${out.error?.message ?? "unavailable"}.`);
+                }}><Bot className="size-4" aria-hidden /> Ask AI for more insights</Button>
+                {aiNote && <p className="text-xs text-ink-muted">{aiNote}</p>}
+                {aiItems?.map((x) => <p key={x.title} className="text-sm"><Badge tone="caution" className="mr-2">Live AI</Badge><strong>{x.title}:</strong> {x.text}</p>)}
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
+      <Card className="mt-4">
+        <CardHeader><CardTitle>Category by month</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm" data-testid="category-matrix">
+            <thead><tr className="text-left text-xs text-ink-muted"><th className="py-1 pr-3">Category</th>{model.matrix.months.map((m) => <th key={m} className="py-1 pr-3 text-right">{fmtMonth(m, "short")}</th>)}<th className="py-1 text-right">Total</th></tr></thead>
+            <tbody>{model.matrix.rows.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1 pr-3">{r.name}</td>{r.cells.map((c, i) => <td key={i} className="figure py-1 pr-3 text-right">{fmt(c, cur)}</td>)}<td className="figure py-1 text-right font-medium">{fmt(r.totalMinor, cur)}</td></tr>)}</tbody>
+          </table>
+          {model.comparison && (
+            <p className="mt-3 text-xs text-ink-muted">Compared with {fmtMonth(model.comparison.from)}: {model.comparison.rows.filter((r) => r.changeMinor !== 0).map((r) => `${r.name} ${r.changeMinor > 0 ? "+" : "−"}${fmt(Math.abs(r.changeMinor), cur)}`).join(" · ") || "no change by category"}.</p>
+          )}
+        </CardContent>
+      </Card>
+      <p className="mt-3 flex items-center gap-1 text-xs text-ink-muted"><Download className="size-3" aria-hidden /> Downloads use the same approved ledger ({model.validationOk ? `all ${model.validationCount} checks passed` : "validation failed"}).</p>
     </>
   );
 }

@@ -1,56 +1,79 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { importStatement, type ImportOutcome } from "@/lib/finance/actions";
-import { applyMapping, parseCsvText } from "@/lib/finance/csv";
-import { sha256Hex } from "@/lib/finance/ids";
-import { buildMonthView, buildTxnViews, knownMonths, type MonthView, type TxnView } from "@/lib/finance/reconcile";
-import { initialAppState, SAMPLE_STATEMENTS } from "@/lib/finance/state";
-import type { AppState, MonthKey, ProfileState } from "@/lib/finance/types";
-import { clearState, loadState, saveState } from "@/lib/store/local-store";
+import { createDemoWorkspace, createPersonalWorkspace, emptyApp, isDemo, removeWorkspace, resetDemo as resetDemoData, restoreFrom, type AppData } from "@/lib/app/state";
+import { buildTxnViews, type TxnView } from "@/lib/finance/reconcile";
+import type { MonthKey, ProfileState } from "@/lib/finance/types";
+import { applyDecisions, decisionInput, type DecisionInput, type OnboardingInput, type Workspace } from "@/lib/reconciliation";
+import { loadState, saveState } from "@/lib/store/local-store";
+
+export interface AiStatus {
+  provider: string;
+  model: string | null;
+  configured: boolean;
+  live: boolean;
+  mode: string;
+  privateDataAllowed: boolean;
+  accessCodeRequired: boolean;
+}
 
 interface FinanceContextValue {
   ready: boolean;
-  app: AppState;
-  state: ProfileState;
+  app: AppData;
+  /** The active profile's workspace, or null before onboarding. */
+  ws: Workspace | null;
+  state: ProfileState | null;
   views: TxnView[];
-  months: MonthKey[];
+  demo: boolean;
   month: MonthKey | null;
-  monthView: MonthView | null;
-  setMonth: (month: MonthKey) => void;
-  /** Apply a pure engine action to the active profile. Returns an error message, or null on success. */
-  run: (action: (state: ProfileState) => ProfileState) => string | null;
-  /** Replace the active profile with a state computed from the current one. */
-  commit: (state: ProfileState) => void;
-  switchProfile: (profileId: string) => void;
-  resetDemo: () => Promise<void>;
-  loadSampleStatements: () => Promise<{ files: number; imported: number; skipped: number; error: string | null }>;
+  setMonth: (month: MonthKey | null) => void;
+  /** Apply a pure workspace update. Returns an error message, or null on success. */
+  update: (fn: (ws: Workspace) => Workspace) => string | null;
+  /** Apply user decisions (each with the user's statement) through the reconciliation library. */
+  decide: (decisions: unknown[]) => string | null;
+  startPersonal: (input: OnboardingInput, month: MonthKey) => string | null;
+  startDemo: () => void;
+  switchProfile: (id: string) => void;
+  deleteProfile: (id: string) => void;
+  resetDemo: () => void;
+  restore: (json: unknown) => string | null;
   storage: "indexeddb" | "memory" | "pending";
-  /** True while the latest change has not yet been written to browser storage. */
   saving: boolean;
+  ai: AiStatus | null;
+  /** Optional owner access code for live AI in the synthetic demo — kept in memory only. */
+  aiCode: string;
+  setAiCode: (code: string) => void;
 }
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
+const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
-  const [app, setApp] = useState<AppState>(initialAppState);
+  const [app, setApp] = useState<AppData>(emptyApp);
   const [ready, setReady] = useState(false);
-  const [month, setMonthState] = useState<MonthKey | null>(null);
+  const [month, setMonth] = useState<MonthKey | null>(null);
   const [storage, setStorage] = useState<FinanceContextValue["storage"]>("pending");
-  const [savedApp, setSavedApp] = useState<AppState | null>(null);
+  const [savedApp, setSavedApp] = useState<AppData | null>(null);
+  const [ai, setAi] = useState<AiStatus | null>(null);
+  const [aiCode, setAiCode] = useState("");
   const loaded = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     loadState().then((saved) => {
       if (cancelled) return;
-      if (saved?.schemaVersion === 1 && saved.profiles[saved.activeProfileId]) {
+      if (saved?.schemaVersion === 2) {
         setApp(saved);
         setSavedApp(saved);
       }
       loaded.current = true;
       setReady(true);
     });
+    // One local request for the server's AI configuration (no external call is made by this).
+    fetch("/api/ai")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s: Omit<AiStatus, "live"> | null) => !cancelled && setAi(s ? { ...s, live: s.configured } : { provider: "none", model: null, configured: false, live: false, mode: "demo", privateDataAllowed: false, accessCodeRequired: false }))
+      .catch(() => !cancelled && setAi({ provider: "none", model: null, configured: false, live: false, mode: "demo", privateDataAllowed: false, accessCodeRequired: false }));
     return () => {
       cancelled = true;
     };
@@ -64,88 +87,86 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     });
   }, [app]);
 
-  const state = app.profiles[app.activeProfileId];
-  const views = useMemo(() => buildTxnViews(state), [state]);
-  const months = useMemo(() => knownMonths(state), [state]);
-  const activeMonth = month && months.includes(month) ? month : (months[0] ?? null);
-  const monthView = useMemo(() => (activeMonth ? buildMonthView(state, activeMonth, views) : null), [state, activeMonth, views]);
+  const ws = app.activeId ? (app.workspaces[app.activeId] ?? null) : null;
+  const state = ws?.engine ?? null;
+  const views = useMemo(() => (state ? buildTxnViews(state) : []), [state]);
 
-  const commit = useCallback((next: ProfileState) => {
-    setApp((current) => ({ ...current, profiles: { ...current.profiles, [current.activeProfileId]: next } }));
-  }, []);
-
-  const run = useCallback(
-    (action: (s: ProfileState) => ProfileState) => {
+  const update = useCallback(
+    (fn: (w: Workspace) => Workspace) => {
+      if (!ws || !app.activeId) return "Create or open a profile first.";
       try {
-        commit(action(state));
+        const next = fn(ws);
+        const id = app.activeId;
+        setApp((current) => ({ ...current, workspaces: { ...current.workspaces, [id]: next } }));
         return null;
       } catch (error) {
-        return error instanceof Error ? error.message : "Something went wrong.";
+        return message(error);
       }
     },
-    [state, commit],
+    [ws, app.activeId],
   );
 
-  const switchProfile = useCallback((profileId: string) => {
-    setApp((current) => (current.profiles[profileId] ? { ...current, activeProfileId: profileId } : current));
-    setMonthState(null);
-  }, []);
-
-  const resetDemo = useCallback(async () => {
-    await clearState();
-    setApp(initialAppState());
-    setMonthState(null);
-  }, []);
-
-  const loadSampleStatements = useCallback(async () => {
-    let next = state;
-    let imported = 0;
-    let skipped = 0;
-    const samples = SAMPLE_STATEMENTS.filter((s) => s.profileId === state.profile.id);
-    try {
-      for (const sample of samples) {
-        const response = await fetch(`/samples/${sample.file}`);
-        if (!response.ok) throw new Error(`Could not load ${sample.file}`);
-        const text = await response.text();
-        const account = next.accounts.find((a) => a.id === sample.accountId)!;
-        const mapping = next.mappings[sample.accountId];
-        const mapped = applyMapping(parseCsvText(text).rows, mapping, account.currency);
-        if (mapped.errors.length) throw new Error(`${sample.file}: ${mapped.errors[0].message}`);
-        const outcome: ImportOutcome = importStatement(next, {
-          accountId: sample.accountId,
-          fileName: sample.file,
-          fileFingerprint: await sha256Hex(text),
-          rows: mapped.rows,
-          balanceCheck: mapped.balanceCheck,
-          mapping,
+  const decide = useCallback(
+    (raw: unknown[]) =>
+      update((w) => {
+        const parsed: DecisionInput[] = raw.map((r) => {
+          const p = decisionInput.safeParse(r);
+          if (!p.success) throw new Error(p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+          return p.data;
         });
-        next = outcome.state;
-        imported += outcome.imported;
-        skipped += outcome.skippedDuplicate + outcome.skippedLockedMonth;
-      }
-      commit(next);
-      return { files: samples.length, imported, skipped, error: null };
-    } catch (error) {
-      return { files: samples.length, imported: 0, skipped: 0, error: error instanceof Error ? error.message : "Import failed." };
-    }
-  }, [state, commit]);
+        return applyDecisions(w, parsed).ws;
+      }),
+    [update],
+  );
 
   const value: FinanceContextValue = {
     ready,
     app,
+    ws,
     state,
     views,
-    months,
-    month: activeMonth,
-    monthView,
-    setMonth: setMonthState,
-    run,
-    commit,
-    switchProfile,
-    resetDemo,
-    loadSampleStatements,
+    demo: isDemo(app, app.activeId),
+    month,
+    setMonth,
+    update,
+    decide,
+    startPersonal: (input, m) => {
+      try {
+        setApp((current) => createPersonalWorkspace(current, input, m));
+        setMonth(m);
+        return null;
+      } catch (error) {
+        return message(error);
+      }
+    },
+    startDemo: () => {
+      setApp((current) => createDemoWorkspace(current));
+      setMonth(null);
+    },
+    switchProfile: (id) => {
+      setApp((current) => (current.workspaces[id] ? { ...current, activeId: id } : current));
+      setMonth(null);
+    },
+    deleteProfile: (id) => setApp((current) => removeWorkspace(current, id)),
+    resetDemo: () => {
+      setApp((current) => resetDemoData(current));
+      setMonth(null);
+    },
+    restore: (json) => {
+      try {
+        const next = restoreFrom(json);
+        setApp(next);
+        setMonth(null);
+        return null;
+      } catch (error) {
+        return message(error);
+      }
+    },
     storage,
     saving: ready && savedApp !== app,
+    ai,
+    aiCode,
+    setAiCode,
   };
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }

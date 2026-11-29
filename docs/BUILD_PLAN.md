@@ -63,3 +63,17 @@ Owner-directed restructuring (2026-11-28). Details: [RECONCILIATION_SKILL.md](RE
 | CLI runtime | ✅ | `scripts/moneybhai-skill.ts` |
 | Synthetic test documents with hand-computed totals | ✅ | `fixtures/reconciliation-skill/` |
 | Live session with real (private) documents | ⬜ | Manual validation by the owner — next step |
+
+## Frontend integration — five-tab app ✅ (2026-11-29)
+
+| Item | Status | Notes |
+|---|---|---|
+| Five tabs only; Money Owed, Bills, Review Centre, Import, Dashboards, Master Data, Reports and Ask screens removed | ✅ | `src/lib/navigation.ts`; removed routes return 404 |
+| Start My Finances (empty profile, dynamic onboarding) and Explore Demo (isolated, resettable) | ✅ | `src/lib/app/state.ts`, `screens/onboarding.tsx`, `screens/welcome.tsx` |
+| Eight-stage Monthly Reconciliation on the skill library | ✅ | `screens/reconcile.tsx`, `reconcile/documents.tsx`, `reconcile/stages.tsx` |
+| Overview BI, Excel (consolidated workbook) and PDF from the approved ledger | ✅ | `src/lib/app/overview.ts`, `src/lib/reports/pdf.ts` |
+| All Transactions, Rulebook, Settings | ✅ | `screens/` |
+| Backup/restore, MoneyBhai workbook restore | ✅ | Settings |
+| Optional AI wired with owner access code; local mode by default | ✅ | `/api/ai`, `RemoteAiRunner` |
+| Generic historical workbook mapping in the app | ⬜ | CLI only (`npm run skill -- history`) |
+| Vercel deployment | ⬜ | Awaits the owner ([DEPLOYMENT.md](DEPLOYMENT.md)) |

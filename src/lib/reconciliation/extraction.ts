@@ -190,7 +190,7 @@ export function extractTabular(ws0: Workspace, input: TabularExtractionInput): E
 // Interpreted (PDF / text) documents
 // ---------------------------------------------------------------------------
 
-const DATE_SCAN: Record<StatementDateFormat, RegExp> = {
+export const DATE_SCAN: Record<StatementDateFormat, RegExp> = {
   "YYYY-MM-DD": /\b\d{4}-\d{1,2}-\d{1,2}\b/g,
   "DD/MM/YYYY": /\b\d{1,2}\/\d{1,2}\/\d{4}\b/g,
   "MM/DD/YYYY": /\b\d{1,2}\/\d{1,2}\/\d{4}\b/g,

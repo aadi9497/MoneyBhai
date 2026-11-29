@@ -1,13 +1,8 @@
 "use client";
 
 import { Database, Loader2 } from "lucide-react";
-import Link from "next/link";
-import { useState } from "react";
-import { useFinance } from "@/components/providers/finance-provider";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ErrorNote } from "@/components/ui/field";
 import type { MonthStatus } from "@/lib/finance/reconcile";
 import type { TransactionType } from "@/lib/finance/types";
 import { fmt, MONTH_STATUS_LABEL, TYPE_LABELS } from "@/lib/format";
@@ -35,48 +30,40 @@ export function MonthStatusBadge({ status }: { status: MonthStatus }) {
 export function LoadingState() {
   return (
     <div className="flex items-center gap-2 py-16 text-sm text-ink-muted" role="status">
-      <Loader2 className="size-4 animate-spin" aria-hidden /> Loading your demo workspace…
+      <Loader2 className="size-4 animate-spin" aria-hidden /> Loading your workspace…
     </div>
   );
 }
 
-export function EmptyWorkspace() {
-  const { loadSampleStatements, state } = useFinance();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <Card className="flex flex-col items-center gap-4 px-6 py-12 text-center">
       <span className="flex size-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
         <Database className="size-6" aria-hidden />
       </span>
       <div>
-        <h2 className="text-lg font-semibold">No statements in {state.profile.name} yet</h2>
-        <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-          Load the synthetic sample statements to try the full workflow, or import a CSV yourself. Files are processed in your browser.
-        </p>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {children && <div className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{children}</div>}
       </div>
-      <ErrorNote message={error} />
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const result = await loadSampleStatements();
-            setError(result.error);
-            setBusy(false);
-          }}
-        >
-          {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          Load sample statements
-        </Button>
-        <Link href="/import" className="inline-flex h-10 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-muted">
-          Import a CSV or Excel file
-        </Link>
-        <Link href="/import?mode=history" className="inline-flex h-10 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-muted">
-          Import historical workbook
-        </Link>
-      </div>
+      {action}
     </Card>
+  );
+}
+
+/** Where a classification came from — always shown, so live AI, rules and the user's own decisions are never confused. */
+const LAYER: Record<string, { label: string; tone: "brand" | "caution" | "neutral" | "dark"; title: string }> = {
+  user_decision: { label: "Your decision", tone: "brand", title: "Decided by you" },
+  user_historical_workbook: { label: "Your workbook", tone: "brand", title: "From your own historical workbook" },
+  deterministic_rule: { label: "Rule", tone: "neutral", title: "Deterministic rule or policy (no AI)" },
+  llm_interpretation_provisional: { label: "AI suggestion", tone: "caution", title: "Provisional suggestion from a live AI model — becomes official only when you approve the month" },
+  unresolved: { label: "Needs you", tone: "caution", title: "Waiting for your decision" },
+};
+export function LayerBadge({ layer }: { layer: string }) {
+  const l = LAYER[layer] ?? { label: layer, tone: "neutral" as const, title: layer };
+  return (
+    <Badge tone={l.tone} title={l.title} data-layer={layer}>
+      {l.label}
+    </Badge>
   );
 }
 

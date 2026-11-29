@@ -27,7 +27,7 @@ Work one phase at a time and stop when the phase is done.
 - Original statements stay on the user's device. Never add code that uploads statement files or sends them to an AI provider by default.
 - Do not assume runtime access to any LLM API. Features must work without one and must say so. AI output is always provisional and validated; it never calculates money, approves months or writes the ledger. Never label a deterministic fallback as AI.
 - Money Owed and a standalone Bills & Obligations feature are permanently out of scope.
-- Never present unfinished features as working. Later-phase screens use `ModulePlaceholder`.
+- Never present unfinished features as working. The app has exactly five tabs (Overview, Monthly Reconciliation, All Transactions, Rulebook, Settings); do not add placeholder screens.
 - Do not fabricate test results, integrations or deliveries.
 - Work on the assigned branch; open PRs; never merge to `main` without the owner's approval.
 
@@ -35,12 +35,18 @@ Work one phase at a time and stop when the phase is done.
 
 Next.js 16 App Router (`cacheComponents` on) + React 19 + TypeScript + Tailwind v4.
 The financial engine in `src/lib/finance/` is a set of **pure functions over
-`ProfileState`**: `csv.ts` (local parsing/mapping), `classify.ts` (rule
-precedence), `reconcile.ts` (contributions, review issues, month status,
-totals, ledger), `shared.ts` (splits, receivables/payables), `actions.ts`
-(every state transition, with validation and audit). UI screens in
-`src/components/screens/` call these through `FinanceProvider`, which persists
-demo state in IndexedDB. The UI never calculates financial figures itself.
+`ProfileState`** (parsing, rule precedence, reconciliation, totals, ledger,
+audited actions). The reconciliation workflow in `src/lib/reconciliation/`
+(the skill library: workspace, extraction, decisions, review gates, preview,
+hash-bound approval, revisions, official model, consolidated workbook) wraps
+it in a `Workspace`. The app keeps one `Workspace` per local profile
+(`src/lib/app/state.ts`: personal profiles, an isolated synthetic demo,
+backup/restore), persisted in IndexedDB by `FinanceProvider` through
+`src/lib/store/`. Screens (`src/components/screens/`, `src/components/reconcile/`)
+call the library through `useFinance().decide/update`. The Overview and PDF
+read `overviewModel()` (`src/lib/app/overview.ts`) and the Excel export uses
+`buildConsolidatedWorkbook`, both over the approved ledger. The UI never
+calculates financial figures itself.
 
 ## Commands
 

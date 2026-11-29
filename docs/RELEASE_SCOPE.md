@@ -23,7 +23,7 @@ acceptance tests must be preserved.
 
 ## Permanently removed from scope (owner decision)
 
-Money Owed (receivables, payables, settlements, outstanding-payment indicators) and a standalone Bills & Obligations feature. Earlier mentions in [PRODUCT_SPEC.md](PRODUCT_SPEC.md) are superseded. The existing frontend still contains them until frontend integration removes them (see [GENERALISATION_AUDIT.md](GENERALISATION_AUDIT.md), F3–F5).
+Money Owed (receivables, payables, settlements, outstanding-payment indicators) and a standalone Bills & Obligations feature. Earlier mentions in [PRODUCT_SPEC.md](PRODUCT_SPEC.md) are superseded. Frontend integration (2026-11-29) removed them from the app, the Excel workbook and the PDF report.
 
 ## Deferred to v2.0 (after the hackathon) — do not build, configure or install
 
@@ -44,8 +44,8 @@ Ask Bhai assistant · PWA and push notifications. (External AI is no longer defe
 |---|---|---|
 | 1 | Reconciliation, CSV import, classification, shared expenses, review, monthly approval | ✅ Done |
 | 2 | Dashboards, historical analysis, master ledger, Excel import/export, PDF reports | ✅ Done |
-| 3 | Onboarding, local profiles, backup and restore | ⬜ |
-| 4 | UI refinement, regression tests, desktop and mobile verification, Vercel deployment, demo preparation | ⬜ |
+| 3 | Onboarding, local profiles, backup and restore — delivered by frontend integration (five tabs on the skill library) | ✅ Done |
+| 4 | UI refinement, regression tests, desktop and mobile verification, Vercel deployment, demo preparation | 🟡 Verified locally; deployment awaits the owner |
 
 **Backend-first restructuring (owner instruction, 2026-11-28).** Before Phases 3–4, the
 reconciliation workflow is built backend-first as a Claude Code skill

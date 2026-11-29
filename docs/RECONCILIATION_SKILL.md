@@ -1,6 +1,6 @@
 # Backend-first Phase 1 — Financial reconciliation skill
 
-_Branch `claude/backend-first-reconciliation-skill` (from `2df235d`, Correction 1). Frontend unchanged._
+_Branch `claude/backend-first-reconciliation-skill` (from `2df235d`, Correction 1). Since frontend integration (2026-11-29) the five-tab app calls this same library directly; see [PROJECT_STATUS.md](PROJECT_STATUS.md)._
 
 The owner restructured the sequence to build the backend first. Phase 1
 delivers **`moneybhai-financial-reconciliation`**: a Claude Code project skill
@@ -110,7 +110,7 @@ The tests also cover: fabricated, omitted or misdirected PDF rows and unreconcil
 
 ## Checkpoint corrections (before live acceptance testing)
 
-**1. Reopening is a draft revision.** `reopen` starts an editable draft of an approved month. Its latest approved version stays authoritative in the master ledger, the dashboards' month figures, Master Data, the Excel/PDF report model and every skill output. The preview shows the official version next to the draft. Only an explicitly approved revised preview creates the next version. `cancel-revision` restores the month's working records exactly as they were at reopening (transactions, corrections, suggestions, shares, FX amounts, duplicate and date decisions, coverage, month questions, splits, settlements, documents and the session) and leaves the approved version unchanged. Engine: `reopenMonth` captures `closure.revision`, `cancelRevision` restores it, `approveMonth` clears it, and `masterLedger`/`monthFigures` report reopened months from their latest approved version. Frontend code is unchanged; the Overview and Approve screens still show the draft for a reopened month.
+**1. Reopening is a draft revision.** `reopen` starts an editable draft of an approved month. Its latest approved version stays authoritative in the master ledger, the dashboards' month figures, Master Data, the Excel/PDF report model and every skill output. The preview shows the official version next to the draft. Only an explicitly approved revised preview creates the next version. `cancel-revision` restores the month's working records exactly as they were at reopening (transactions, corrections, suggestions, shares, FX amounts, duplicate and date decisions, coverage, month questions, splits, settlements, documents and the session) and leaves the approved version unchanged. Engine: `reopenMonth` captures `closure.revision`, `cancelRevision` restores it, `approveMonth` clears it, and `masterLedger`/`monthFigures` report reopened months from their latest approved version. In the app, the Overview, downloads and All Transactions show the approved version while a revision is open; Monthly Reconciliation shows the draft beside it.
 
 **2. Financial rule parity** (all deterministic; nothing about any person is hardcoded — checked by a test):
 
@@ -149,11 +149,10 @@ The tests also cover: fabricated, omitted or misdirected PDF rows and unreconcil
 
 - Text-based PDFs only — no OCR for scanned statements or images.
 - Pending: the user's original workbook layout is not reproduced (a standard workbook is produced; the original is untouched), and the workbook has no embedded charts.
-- The app's Overview and Approve screens (frontend, unchanged) show the draft figures for a reopened month; dashboards, Master Data and reports show the approved version.
 - Eight date formats; 2-digit years are not supported.
 - Generic historical workbooks need a confirmed column/label mapping; the original file is never edited (a new consolidated workbook is produced).
 - Restoring needs the profile to have the workbook's account IDs (or a confirmed account map).
-- One workspace per person; there is no multi-user runtime or storage yet. The frontend does not read the skill's outputs yet.
+- One workspace per person; there is no multi-user runtime or storage yet. The app keeps one workspace per local profile in the browser.
 - `npm audit` still reports the existing moderate `uuid` advisory via `exceljs`.
 
 ## Not in this phase

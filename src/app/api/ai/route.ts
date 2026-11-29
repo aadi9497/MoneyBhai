@@ -5,16 +5,27 @@
  *  - private mode: minimal structured input, only with the owner's opt-in
  *    (MONEYBHAI_AI_PRIVATE_DATA_ALLOWED=true) AND the user's consent;
  *  - same-origin only, size-limited, rate-limited, schema-validated.
- * GET /api/ai — configuration status (never secrets).
+ * * GET /api/ai — configuration status (never secrets).
+ *  - live AI needs the owner's access code (MONEYBHAI_AI_ACCESS_CODE); other requests get the manual fallback.
  */
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { AI_OPERATIONS, APPROVED_DATASET_IDS, AiRuntime, DEMO_DATASETS, aiConfigFromEnv, providerFromConfig, runDemoOperation } from "@/lib/ai";
+import { AI_OPERATIONS, APPROVED_DATASET_IDS, AiRuntime, DEMO_DATASETS, ManualProvider, aiConfigFromEnv, providerFromConfig, runDemoOperation } from "@/lib/ai";
 
 export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 256 * 1024;
 const config = aiConfigFromEnv(process.env);
 const ai = new AiRuntime({ config, provider: providerFromConfig(config), approvedDatasets: APPROVED_DATASET_IDS });
+/** Requests without the owner's access code get the labelled manual fallback — they can never spend the owner's quota. */
+const manual = new AiRuntime({ config, provider: new ManualProvider(), approvedDatasets: APPROVED_DATASET_IDS });
+
+function authorised(request: Request): boolean {
+  if (!config.accessCode) return false;
+  const given = Buffer.from(request.headers.get("x-moneybhai-ai-code") ?? "");
+  const expected = Buffer.from(config.accessCode);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
 const perIp = new Map<string, number[]>();
 
 const body = z.union([
@@ -48,6 +59,8 @@ export async function GET() {
     provider: config.provider,
     model: config.provider === "gemini" ? config.geminiModel : null,
     configured: config.provider === "gemini" && Boolean(config.geminiApiKey),
+    accessCodeRequired: true,
+    accessCodeConfigured: Boolean(config.accessCode),
     mode: config.mode,
     privateDataAllowed: config.mode === "private" && config.privateDataAllowed,
     demoDatasets: DEMO_DATASETS.map((d) => ({ id: d.id, label: d.label })),
@@ -69,7 +82,8 @@ export async function POST(request: Request) {
     return json(400, { error: { code: "bad_request", message: "Body must be JSON." } });
   }
   try {
-    const outcome = "datasetId" in parsed ? await runDemoOperation(ai, parsed.datasetId, parsed.operation) : await ai.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
+    const rt = authorised(request) ? ai : manual;
+    const outcome = "datasetId" in parsed ? await runDemoOperation(rt, parsed.datasetId, parsed.operation) : await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
     return json(200, outcome);
   } catch {
     // Never echo internals (or data) back.

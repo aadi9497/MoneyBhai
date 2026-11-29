@@ -13,6 +13,8 @@ export interface AiConfig {
   timeoutMs: number;
   maxRetries: number;
   requestsPerMinute: number;
+  /** Owner's access code: with a live provider, only requests carrying it may use live AI (protects the quota). */
+  accessCode: string | null;
 }
 
 export const AI_ENV = {
@@ -23,6 +25,7 @@ export const AI_ENV = {
   privateDataAllowed: "MONEYBHAI_AI_PRIVATE_DATA_ALLOWED",
   timeoutMs: "MONEYBHAI_AI_TIMEOUT_MS",
   requestsPerMinute: "MONEYBHAI_AI_REQUESTS_PER_MINUTE",
+  accessCode: "MONEYBHAI_AI_ACCESS_CODE",
 } as const;
 
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
@@ -43,5 +46,6 @@ export function aiConfigFromEnv(env: Readonly<Record<string, string | undefined>
     timeoutMs: int(env[AI_ENV.timeoutMs], 20_000, 2_000, 60_000),
     maxRetries: 2,
     requestsPerMinute: int(env[AI_ENV.requestsPerMinute], 10, 1, 60),
+    accessCode: env[AI_ENV.accessCode]?.trim() || null,
   };
 }

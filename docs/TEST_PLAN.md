@@ -6,8 +6,8 @@ Run everything with `npm run verify` (lint → typecheck → unit → build → 
 
 Fixture: `fixtures/synthetic/acceptance/`. This holds a checking CSV (rent
 1,000; card repayment 500; investment 400; reimbursement +60; salary +3,000)
-and a card CSV (repayment credit −500; restaurant 180; groceries 80; refund
-−20). `expected-results.json` records the user decisions and the expected
+and a card CSV (repayment credit −500; restaurant 180, of which the user's exact
+share is 60; groceries 80; refund −20). `expected-results.json` records the user decisions and the expected
 values in minor units.
 
 | Expected | Value | Engine test | UI test |
@@ -18,12 +18,14 @@ values in minor units.
 | Net savings | 1,880 | ✅ | ✅ |
 | Savings rate | 62.67% | ✅ | ✅ |
 | Investments | 400 | ✅ | ✅ |
-| Outstanding receivables | 60 | ✅ | ✅ |
+| Other Entries – Received (Priya's 60, not income) | 60 | ✅ | ✅ |
 | Card repayment adds no spending (both sides) | 0 | ✅ | — |
 | Reimbursement adds no income and no second expense reduction | 0 | ✅ | — |
 | Re-import changes nothing (same file, same rows in a new file, after approval) | — | ✅ | ✅ |
 | Approved snapshot totals equal the draft | — | ✅ | ✅ |
 | State survives reload | — | — | ✅ |
+| Overview, Excel workbook and PDF show the same approved figures | — | — | ✅ |
+| Downloaded workbook restores the month exactly into another profile | — | ✅ | ✅ |
 
 - Engine: `tests/acceptance.test.ts`
 - UI: `e2e/acceptance-workflow.spec.ts`, on desktop and Pixel 7 Chromium
@@ -39,17 +41,12 @@ values in minor units.
 | Unknown currency conversions flagged | ✅ | engine: Currency |
 | One-time corrections not permanent | ✅ | engine: Rule precedence |
 | Splits reconcile exactly after rounding | ✅ | engine: Shared expenses; money tests |
-| Partial settlements reduce balances | ✅ | engine |
-| Full settlements stop reminder eligibility | ✅ | engine (`isReminderEligible`) |
-| Payable settlements not counted twice | ✅ | engine |
 | Closed months retain approval history | ✅ | engine: reopen → v1 and v2 |
 | Rules created later never change approved months | ✅ | engine |
-| Historical imports do not duplicate | 🟡 | CSV re-import covered; workbook import is Phase 2 |
-| Dashboard, Excel and PDF totals agree | 🟡 | Dashboard = approval = engine ✅; Excel/PDF are Phase 2 |
-| Bills, checklists, due-date alerts | ⬜ | Phase 3 |
-| Unapproved months do not send reports; scheduler idempotency | ⬜ | Phase 3 |
+| Historical imports do not duplicate | ✅ | skill tests; MoneyBhai workbook restore round-trip (e2e) |
+| Dashboard, Excel and PDF totals agree | ✅ | `tests/reports.test.ts`; acceptance e2e reads the downloaded files |
 | Demo mode cannot send emails or Calendar events | ✅ by construction | no network-sending code exists; hygiene test blocks POST code paths |
-| Cross-user and cross-profile isolation | 🟡 | Profiles are isolated in local state; RLS tests are Phase 3 |
+| Cross-profile isolation | ✅ | e2e: demo vs personal profile, second profile, backup/restore |
 | Original statements not uploaded | ✅ | no upload code path (hygiene test) |
 | Secrets absent from the repository | ✅ | `tests/repo-hygiene.test.ts` |
 | Invalid documents fail gracefully | ✅ | CSV row errors, size limits, invalid dates and amounts |
@@ -63,4 +60,8 @@ values in minor units.
 - `tests/demo-fixtures.test.ts`: all 115 demo rows import cleanly and surface the documented edge cases.
 - `tests/fixtures.test.ts`: fixtures match the generator byte for byte; fingerprints, row counts, parsable dates and amounts; no real-looking identifiers.
 - `tests/repo-hygiene.test.ts`: no `.env` files, placeholder-only `.env.example`, no secret patterns, no upload code paths.
-- `e2e/shell.spec.ts`: every route loads (200, h1, no console errors, no overflow), real 404, honest placeholders, navigation order, demo load and reset.
+- `e2e/shell.spec.ts`: first-run choices; the five tabs (and nothing else) on desktop and mobile; every route loads with no console errors and no sideways scrolling; no Money Owed/Bills/receivable wording; removed routes return 404; "Local mode" status.
+- `e2e/acceptance-workflow.spec.ts`: the mandatory acceptance month through the UI (above), including the unproven-sign question, re-import, an exact personal share set in the editable preview, explicit approval, the Overview, Excel and PDF, locked approved rows with evidence, reload, and a workbook restore into a fresh profile.
+- `e2e/demo.spec.ts`: Explore Demo opened from a device that already has a personal profile; posting-date-only CSV; a text wallet statement with a prompt-injection line (shown, never read as a transaction); no housing questions; nine decisions including a permanent rule; preview figures; approval; isolation from the personal profile; demo reset.
+- `e2e/profiles.spec.ts`: a JPY profile with no housing and a custom category; pasted rows whose date format and sign must be confirmed; a manual cash entry; a structured rule; a revision that is cancelled, then one re-approved as version 2; backup, a second profile, then restore.
+- `e2e/ai-endpoint.spec.ts`: with no provider, `/api/ai` reports local mode, returns no live result for demo or private requests, never echoes private input, rejects malformed requests with 4xx; the app works fully when the status request fails (503).

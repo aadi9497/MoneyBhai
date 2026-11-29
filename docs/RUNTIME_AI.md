@@ -44,6 +44,11 @@ deterministic code calculates; only an approved preview becomes official.**
 - **Demo mode (default, server-enforced):** a request can only *name* an
   approved synthetic dataset held on the server; the endpoint cannot be used
   as a general LLM proxy.
+- **Owner access code (quota protection):** live AI runs only for requests
+  carrying `MONEYBHAI_AI_ACCESS_CODE` in the `x-moneybhai-ai-code` header
+  (compared in constant time). Every other request is answered by the
+  labelled manual fallback, so a public deployment cannot exhaust the owner's
+  free-tier quota. With no code configured, live AI is never used.
 - **Private mode:** only when `MONEYBHAI_AI_MODE=private` **and**
   `MONEYBHAI_AI_PRIVATE_DATA_ALLOWED=true` (set by the owner after verifying the
   provider's data-handling terms) **and** the user consents per request.
@@ -69,6 +74,7 @@ deterministic code calculates; only an approved preview becomes official.**
 | `MONEYBHAI_AI_PROVIDER` | `gemini` to enable; empty = manual mode |
 | `GEMINI_API_KEY` | your Google AI Studio API key (free tier) |
 | `GEMINI_MODEL` | optional; default `gemini-2.5-flash-lite` |
+| `MONEYBHAI_AI_ACCESS_CODE` | required for any live request; without it everything runs in local mode |
 | `MONEYBHAI_AI_MODE` | `demo` (default) or `private` |
 | `MONEYBHAI_AI_PRIVATE_DATA_ALLOWED` | `true` only after verifying the provider's data terms |
 | `MONEYBHAI_AI_TIMEOUT_MS`, `MONEYBHAI_AI_REQUESTS_PER_MINUTE` | optional limits |
@@ -78,6 +84,26 @@ Environment Variables. Then `npm run ai:live-check` sends the synthetic demo
 dataset through every operation and reports which ones a live model answered.
 Free-tier providers may use submitted data to improve their products: keep
 `demo` mode until that is acceptable for private financial data.
+
+## In the app (frontend integration)
+
+- On load, the browser asks `GET /api/ai` once for the status. It shows
+  **"Local mode — no external AI provider configured"** unless a provider is
+  configured. If the request fails, the app stays in local mode. No other AI
+  request is made unless the user presses an "Ask AI" button.
+- "Ask AI" buttons appear **only in the synthetic demo** and only when a
+  provider is configured. They cover column mapping, reading a text
+  statement, document-specific questions, classifying the month,
+  interpreting the demo's sample rule, and insights. Each one sends only the
+  approved demo dataset's id and the operation (`origin:
+  approved_synthetic`).
+- **Private cloud AI is disabled in this release.** No screen sends a
+  personal profile's data to `/api/ai`.
+- Results are labelled by source: *Your decision*, *Rule* (deterministic),
+  *AI suggestion* (provisional, needs approval), *Calculated* (insights with
+  no AI), and *Live AI (model)*. A fallback is never labelled as AI.
+- The access code is entered in Settings → AI assistance and kept in memory
+  only, never in storage.
 
 ## Tests
 

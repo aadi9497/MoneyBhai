@@ -37,7 +37,7 @@ describe("repository hygiene", () => {
   });
 
   it("never stores original statement uploads in the app (no upload code paths)", () => {
-    const sources = tracked.filter((f) => f.startsWith("src/") && /\.(ts|tsx)$/.test(f));
+    const sources = tracked.filter((f) => f.startsWith("src/") && /\.(ts|tsx)$/.test(f) && existsSync(f));
     for (const file of sources) {
       const text = readFileSync(file, "utf8");
       expect(text, file).not.toMatch(/fetch\([^)]*,\s*\{[^}]*method:\s*["']POST/);
