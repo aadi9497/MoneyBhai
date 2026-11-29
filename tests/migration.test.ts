@@ -197,7 +197,7 @@ describe("6–8. Imported history: income, expenses, refunds, Other Entries; app
     expect(buildOfficialModel(out.ws).months).toHaveLength(0); // nothing official yet
     expect(out.months.every((m) => out.ws.months[m].kind === "historical_workbook")).toBe(true);
     expect(out.ws.months["2026-09"].kind).not.toBe("historical_workbook");
-    expect(() => approveHistoricalMonths(out.ws, ["2026-06"], "Yes, I approve June 2026 as final.", NOW)).toThrow(/open items/); // housing amount first
+    expect(() => approveHistoricalMonths(out.ws, ["2026-06"], "Yes, I approve June 2026 as final.", NOW)).toThrow(/open item/); // housing amount first
     const ws1 = confirmHistoricalHousing(out.ws, historicalHousingRows(out.ws, out.months).map((h) => h.txnId), "Recorded rent was mine.", NOW);
     expect(() => approveHistoricalMonths(ws1, ["2026-06"], "ok but wait", NOW)).toThrow(/not an explicit, unconditional approval/);
     const ws = approveHistoricalMonths(ws1, out.months, "Yes, I approve these historical months as final.", NOW);

@@ -145,14 +145,12 @@ test("a new user migrates a classic tracker, approves history and rules, then re
   // Mandatory monthly questions are still asked — including a fresh housing amount.
   await page.getByTestId("step-questions").click();
   await expect(page.locator('[data-question="mandatory:housing"]')).toHaveCount(1);
-  await answerQuestions(page, { "mandatory:housing": { text: "Rent 1500 is all mine.", housingTotal: "1500.00" } });
+  // The rent amount is asked again — never carried forward from the history.
+  await expect(page.locator('[data-question="mandatory:housing"]').getByLabel("Rent amount", { exact: true })).toHaveValue("");
+  await answerQuestions(page, { "mandatory:housing": { text: "Rent 1500 is all mine.", housing: { Rent: "1500.00" }, payments: { Rent: "RENT OAK ST" } } });
   await page.getByTestId("step-classify").click();
   const q = (t: string) => page.getByTestId("txn-question").filter({ hasText: t });
-  // The rent amount is asked again — never carried forward.
-  await q("RENT OAK ST").getByRole("button", { name: "Decide" }).click();
-  await page.getByTestId("txn-editor").getByLabel("Personal housing amount").fill("1500.00");
-  await page.getByTestId("txn-editor").getByRole("button", { name: /Save/ }).nth(1).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(q("RENT OAK ST")).toHaveCount(0);
   for (const [t, cat] of [["PETBARN", "pets"], ["HARBOUR HARDWARE", "miscellaneous"]] as const) {
     await q(t).getByRole("button", { name: "Decide" }).click();
     await page.getByTestId("txn-editor").getByLabel("Category").selectOption(cat);

@@ -153,6 +153,33 @@ export async function fractionalWorkbook(): Promise<Uint8Array> {
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
 
+/**
+ * D. "ambiguous-history" (USD): a plain ledger with no category or type column, so MoneyBhai's generic
+ * rules classify what they can and the rest (an unknown shop, person-to-person transfers, housing
+ * amounts) must be decided by the user, across two months.
+ */
+export const AMBIGUOUS_ROWS: [date: string, description: string, amount: number][] = [
+  ["2026-06-01", "RENT OAK ST", -1500],
+  ["2026-06-05", "MYSTERY SHOP 42", -45.1],
+  ["2026-06-12", "ZELLE TO SAM", -30],
+  ["2026-06-15", "CORNER BAKERY", -12.5],
+  ["2026-06-30", "ACME CORP SALARY", 5000],
+  ["2026-07-01", "RENT OAK ST", -1500],
+  ["2026-07-06", "MYSTERY SHOP 42", -38],
+  ["2026-07-14", "ZELLE FROM SAM", 30],
+  ["2026-07-31", "ACME CORP SALARY", 5000],
+];
+
+export async function ambiguousWorkbook(): Promise<Uint8Array> {
+  const wb = new ExcelJS.Workbook();
+  wb.created = wb.modified = FIXED;
+  wb.creator = "MoneyBhai synthetic fixtures";
+  const sheet = wb.addWorksheet("My ledger");
+  sheet.addRow(["Date", "Description", "Amount"]);
+  for (const [date, desc, amount] of AMBIGUOUS_ROWS) sheet.addRow([d(date), desc, amount]);
+  return new Uint8Array(await wb.xlsx.writeBuffer());
+}
+
 /** The month after tracker A, as a bank CSV (signed amounts, running balance). */
 export const SEPTEMBER_STATEMENT = [
   "Date,Description,Amount,Balance",
@@ -166,12 +193,28 @@ export const SEPTEMBER_STATEMENT = [
   "30/09/2026,ACME CORP SALARY,5000.00,8313.51",
 ].join("\n");
 
+/**
+ * A September statement for the housing scenario: the rent is paid in full to the landlord by a
+ * person-to-person transfer (the user's share is half), the electricity bill is split, the user's WiFi
+ * share goes to a housemate, and renters insurance is on no statement at all.
+ */
+export const HOUSING_STATEMENT = [
+  "Date,Description,Amount,Balance",
+  "01/09/2026,ZELLE TO OAK ST LANDLORD,-2044.00,2956.00",
+  "05/09/2026,CITY POWER ELECTRIC,-116.00,2840.00",
+  "10/09/2026,ZELLE TO SAM WIFI SHARE,-25.00,2815.00",
+  "15/09/2026,COLES 1234 SYDNEY,-76.40,2738.60",
+  "30/09/2026,ACME CORP SALARY,5000.00,7738.60",
+].join("\n");
+
 async function main() {
   const dir = join(process.cwd(), "fixtures", "synthetic", "migration");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "classic-tracker-2026-06-to-08.xlsx"), await classicTrackerWorkbook());
   writeFileSync(join(dir, "custom-ledger-2026-04-to-05.xlsx"), await customLedgerWorkbook());
   writeFileSync(join(dir, "everyday-account-2026-09.csv"), `${SEPTEMBER_STATEMENT}\n`);
+  writeFileSync(join(dir, "housing-account-2026-09.csv"), `${HOUSING_STATEMENT}\n`);
+  writeFileSync(join(dir, "ambiguous-history-2026-06-to-07.xlsx"), await ambiguousWorkbook());
   writeFileSync(join(dir, "fractional-amounts-2026-06-to-07.xlsx"), await fractionalWorkbook());
   console.log(`Wrote synthetic migration fixtures to ${dir}`);
 }

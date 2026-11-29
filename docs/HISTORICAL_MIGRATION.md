@@ -99,6 +99,40 @@ Conditional or unclear written rules are kept as **guidance only**. They are not
 
 Every mandatory monthly question is still asked, including a fresh housing amount, and no amount is carried forward.
 
+## Editing, housing amounts and approval blockers
+
+Nothing decided before approval is final. In Monthly Reconciliation (historical months included):
+
+- **Every answered question has "Edit answer".** An edited answer replaces the earlier one everywhere, including the engine's month-end checks.
+- **Every decision can be undone or changed** from the transaction editor:
+  - classification, exclusion and housing or personal amounts;
+  - duplicate, posting-date, "not shared" and base-currency decisions;
+  - a manual entry's description, amount, date and comment. Its ID stays the same, so its other decisions are kept.
+- **Changes take effect immediately.** The preview is always recalculated from the engine. "I have reviewed the preview" applies only to the preview that was on screen: after any change it is cleared, with a note to review again. The preview hash covers manual-entry edits, so an approval of an outdated preview is refused.
+
+**Housing.** The housing question has an editable field for each housing expense the user listed (never hardcoded), and the total is calculated from them.
+- **Text input:** a sentence such as "Rent: USD 1022, Electricity 58…" can be read into those fields. The reading is shown for review, and anything not understood is listed rather than guessed.
+- **Linking payments:** each amount is linked to its payment. That can be a statement transaction (for example, a transfer to the landlord), an existing manual entry, or a new manual entry the user adds with its account and date. The payment then counts at the user's amount, once.
+- **The summary** shows the amounts recorded in statements, the manual entries, the confirmed amounts, what is not counted (others' part) and what is counted.
+- **Unlinked housing payments** are still asked about, so nothing is counted twice.
+- **The housing check** compares the confirmed total with the housing counted (Rent with its subcategories, plus linked payments). It shows expected and actual amounts.
+- Nothing is carried over from another month.
+
+**Answered is not applied.** Each actionable answer shows whether it has been applied:
+- Housing is checked against the records automatically.
+- Shared expenses, reimbursements, manual items and other answers list the records that reflect them. The user then confirms "Yes, it is applied" or "Nothing to record". Free text is never interpreted on its own.
+
+**Approval blockers.** While approval is disabled, the preview and each historical month in the migration review list every blocker. Each shows the exact failure, with expected and actual amounts for a failed check, and a direct Resolve or Edit action. Resolving one never changes other decisions.
+
+**Root causes fixed (PR #7 acceptance test):**
+1. A personal amount of 0.00 was treated as unresolved. It blocked approval while no open item was listed.
+2. An account added after the import left those months unresolvable ("not in the inventory"). Saved records are repaired on load, and the user then confirms the workbook covers the new account.
+3. A workbook label without a category outranked the user's rules. A permanent rule chosen for a workbook row did not apply to that row either.
+4. "Was this shared?" had no answer button.
+5. The housing answer was only a total, cross-checked against the Rent category. A housing payment made by transfer, or in another category, showed Rent as 0.00, and the answer could not be changed.
+6. Edited answers were not reflected in the engine's month-end checks.
+7. Updates made in quick succession could overwrite each other.
+
 ## Supported structures (tested with synthetic workbooks)
 
 | Structure | Example (`fixtures/synthetic/migration/`) |

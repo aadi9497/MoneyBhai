@@ -88,7 +88,7 @@ describe("housing — asked every month, never assumed", () => {
     expect(ws.months["2026-10"].clarifications.find((c) => c.id === "mandatory:housing")!.answer).toBeNull();
     ws = confirmSourceGate(ws, "2026-09", "That's everything.", T0);
     ws = recordClarifications(ws, "2026-09", clarificationsInput.parse({ answers: [{ id: "mandatory:housing", answer: "My share was 400.", finalPersonalHousing: "400.00" }] }), T0);
-    const check = buildPreview(ws, "2026-09", T0).validation.find((v) => v.check.startsWith("Rent (housing) total"))!;
+    const check = buildPreview(ws, "2026-09", T0).validation.find((v) => v.check.startsWith("Housing counted"))!;
     expect(check).toMatchObject({ ok: false, expected: "40000", actual: "45000" });
   });
 });

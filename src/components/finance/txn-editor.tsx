@@ -8,6 +8,7 @@ import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
 import type { TxnView } from "@/lib/finance/reconcile";
 import type { TransactionType } from "@/lib/finance/types";
 import { fmt, fmtDate, TYPE_LABELS } from "@/lib/format";
+import { money, toDecimalString } from "@/lib/money";
 import { layerOf, reportingCategory, TRANSACTION_TYPES } from "@/lib/reconciliation";
 
 /** Types a user can choose directly (shared splits and reimbursements are recorded as personal amounts / money received). */
@@ -60,6 +61,7 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
   const [share, setShare] = useState("");
   const [reason, setReason] = useState("");
   const [fx, setFx] = useState("");
+  const [manual, setManual] = useState({ description: t.description, amount: toDecimalString(money(Math.abs(t.amountMinor), t.currency)), date: t.txnDate, note: t.note ?? "" });
   const isRent = !!view.classification.categoryId && reportingCategory(ws!, view.classification.categoryId) === "rent";
   const run = (decisions: unknown[]) => {
     const err = decide(decisions);
@@ -75,6 +77,14 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
     );
   }
   const label = `${t.description} (${fmtDate(t.txnDate)})`;
+  const r = ws!.engine.resolutions;
+  const sharedQuestion = view.effectiveType === "personal_expense" && t.amountMinor < 0 && (view.classification.categoryId === "food" || view.classification.categoryId === "household") && -t.amountMinor >= ws!.engine.profile.sharedExpenseSuggestionMinor && !r.notShared[t.id];
+  const undoable: [string, "duplicate" | "confirmed_date" | "not_shared" | "fx_amount"][] = [
+    ...(r.duplicates[t.id] ? [[r.duplicates[t.id] === "exclude" ? "Left out as a duplicate" : "Kept as a separate payment (not a duplicate)", "duplicate"] as [string, "duplicate"]] : []),
+    ...(r.confirmedDates[t.id] ? [["Posting date confirmed as the transaction date", "confirmed_date"] as [string, "confirmed_date"]] : []),
+    ...(r.notShared[t.id] ? [["Not shared — it was all mine", "not_shared"] as [string, "not_shared"]] : []),
+    ...(r.fxBaseAmounts[t.id] ? [[`Charged ${fmt(r.fxBaseAmounts[t.id].baseAmountMinor, cur)}`, "fx_amount"] as [string, "fx_amount"]] : []),
+  ];
   return (
     <div className="space-y-4" data-testid="txn-editor">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -138,7 +148,50 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
               Save amount
             </Button>
             {view.personalShare && <Button size="sm" variant="ghost" onClick={() => run([{ kind: "remove_personal_share", txnId: t.id, userStatement: said(`count the full amount of ${label}`) }])}>Count the full amount</Button>}
+            {view.housingShareMinor !== null && <Button size="sm" variant="ghost" onClick={() => run([{ kind: "remove_housing_share", txnId: t.id, userStatement: said(`remove my personal housing amount for ${label}`) }])}>Remove my housing amount</Button>}
           </div>
+          {(view.housingShareMinor !== null || view.personalShare) && <p className="text-xs text-ink-muted" data-testid="current-amount">Counted now: {fmt(view.housingShareMinor ?? view.personalShare!.shareMinor, cur)} (your amount) of {fmt(Math.abs(t.amountMinor), t.currency)}.</p>}
+          {sharedQuestion && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+              <span className="text-xs text-ink-muted">Asked because it is larger than your usual purchases in this category.</span>
+              <Button size="sm" variant="secondary" onClick={() => run([{ kind: "not_shared", txnId: t.id, userStatement: said(`${label} was mine alone, not shared`) }])}>Not shared — it was all mine</Button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {view.effectiveType !== "personal_expense" && (view.personalShare || view.housingShareMinor !== null) && (
+        <section className="space-y-2 rounded-xl border border-caution-200 bg-caution-50 p-3">
+          <p className="text-xs text-caution-800">You recorded {view.housingShareMinor !== null ? "a personal housing amount" : "a personal amount"} for this transaction, but it is no longer a personal expense.</p>
+          {view.personalShare && <Button size="sm" variant="secondary" onClick={() => run([{ kind: "remove_personal_share", txnId: t.id, userStatement: said(`remove the personal amount of ${label}`) }])}>Remove the personal amount</Button>}
+          {view.housingShareMinor !== null && <Button size="sm" variant="secondary" onClick={() => run([{ kind: "remove_housing_share", txnId: t.id, userStatement: said(`remove my personal housing amount for ${label}`) }])}>Remove the housing amount</Button>}
+        </section>
+      )}
+
+      {t.origin === "manual" && (
+        <section className="space-y-2 rounded-xl border border-line p-3" data-testid="manual-edit">
+          <h3 className="text-sm font-semibold">Edit this manual entry</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="Description"><Input aria-label="Manual description" value={manual.description} onChange={(e) => setManual({ ...manual, description: e.target.value })} /></Field>
+            <Field label={`Amount (${t.currency})`}><Input aria-label="Manual amount" inputMode="decimal" value={manual.amount} onChange={(e) => setManual({ ...manual, amount: e.target.value })} /></Field>
+            <Field label="Date"><Input aria-label="Manual date" type="date" value={manual.date} onChange={(e) => setManual({ ...manual, date: e.target.value })} /></Field>
+            <Field label="Comment"><Input aria-label="Manual comment" value={manual.note} onChange={(e) => setManual({ ...manual, note: e.target.value })} /></Field>
+          </div>
+          <Button size="sm" variant="secondary" disabled={!manual.description.trim() || !manual.amount || !manual.date} onClick={() => run([{ kind: "edit_manual_entry", txnId: t.id, description: manual.description.trim(), amount: manual.amount.trim(), date: manual.date, note: manual.note.trim() || null, userStatement: said(`correct my manual entry ${label} to “${manual.description.trim()}”, ${manual.amount.trim()} ${t.currency} on ${manual.date}`) }])}>Save changes</Button>
+        </section>
+      )}
+
+      {undoable.length > 0 && (
+        <section className="space-y-2 rounded-xl border border-line p-3" data-testid="earlier-decisions">
+          <h3 className="text-sm font-semibold">Your earlier decisions</h3>
+          <ul className="space-y-1 text-sm">
+            {undoable.map(([what, resolution]) => (
+              <li key={resolution} className="flex items-center justify-between gap-2">
+                <span>{what}</span>
+                <Button size="sm" variant="ghost" onClick={() => run([{ kind: "undo_resolution", txnId: t.id, resolution, userStatement: said(`undo my decision on ${label}: ${what}`) }])}>Undo</Button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

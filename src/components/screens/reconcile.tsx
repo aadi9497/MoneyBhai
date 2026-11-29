@@ -26,13 +26,15 @@ const STEPS = [
 type StepId = (typeof STEPS)[number]["id"];
 
 export function ReconcileScreen() {
-  const { ws, month, setMonth, update } = useFinance();
+  const { ws, month, setMonth, update, focus } = useFinance();
   const sessions = ws ? Object.keys(ws.months).sort().reverse() : [];
   const active = month && ws?.months[month] ? month : (sessions[0] ?? null);
   const [pick, setPick] = useState(currentMonth());
   // The step is chosen once when a month is opened and then changes only when the user moves.
   const [step, setStep] = useState<{ month: string; id: StepId } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [questionFocus, setQuestionFocus] = useState<string | null>(null);
+  const [consumed, setConsumed] = useState<typeof focus>(null);
 
   const progress = (() => {
     if (!ws || !active) return null;
@@ -46,10 +48,18 @@ export function ReconcileScreen() {
     return { done, next, w };
   })();
 
-  if (active && progress && step?.month !== active) setStep({ month: active, id: progress.next });
+  // A blocker elsewhere (e.g. the historical review) can ask for a step; otherwise the next open step is shown.
+  if (active && focus && focus !== consumed && focus.month === active && STEPS.some((x) => x.id === focus.step)) {
+    setConsumed(focus);
+    setStep({ month: active, id: focus.step as StepId });
+    setQuestionFocus(focus.questionId ?? null);
+  } else if (active && progress && step?.month !== active) setStep({ month: active, id: progress.next });
   if (!ws) return null;
   const current = step?.month === active ? step.id : (progress?.next ?? "documents");
-  const go = (id: StepId) => setStep({ month: active!, id });
+  const go = (id: StepId, questionId?: string) => {
+    setStep({ month: active!, id });
+    setQuestionFocus(questionId ?? null);
+  };
   return (
     <>
       <PageHeader title="Monthly Reconciliation" description="Bring in this month's statements, confirm they are complete, answer what only you know, review every figure and approve.">
@@ -92,11 +102,11 @@ export function ReconcileScreen() {
             })}
           </ol>
           <h2 className="mb-3 text-lg font-semibold">{fmtMonth(active)} · {STEPS.find((x) => x.id === current)!.title}</h2>
-          {current === "documents" && <DocumentIntake month={active} />}
-          {current === "sources" && <SourcesStage month={active} />}
-          {current === "questions" && <QuestionsStage month={active} />}
-          {current === "classify" && <ClassifyStage month={active} />}
-          {current === "preview" && <PreviewStage month={active} />}
+          {current === "documents" && <DocumentIntake key={active} month={active} />}
+          {current === "sources" && <SourcesStage key={active} month={active} />}
+          {current === "questions" && <QuestionsStage key={`${active}-${questionFocus ?? ""}`} month={active} focus={questionFocus} onGo={go} />}
+          {current === "classify" && <ClassifyStage key={active} month={active} onGo={go} />}
+          {current === "preview" && <PreviewStage key={active} month={active} onGo={go} />}
           <div className="mt-4 flex justify-between">
             <Button variant="ghost" disabled={current === "documents"} onClick={() => go(STEPS[Math.max(0, STEPS.findIndex((x) => x.id === current) - 1)].id)}>Back</Button>
             <Button variant="secondary" disabled={current === "preview"} onClick={() => go(STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((x) => x.id === current) + 1)].id)}>Next step</Button>

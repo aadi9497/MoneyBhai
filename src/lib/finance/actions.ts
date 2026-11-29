@@ -371,6 +371,63 @@ export function setHousingShare(state: ProfileState, txnId: string, shareMinor: 
   return audit(withResolutions(state, { housingShares: { ...state.resolutions.housingShares, [txnId]: shareMinor } }), "housing_share", `${txn.description}: ${shareMinor}`);
 }
 
+/** Remove a recorded personal housing amount: the bill counts in full again (and is asked about again if it is housing). */
+export function clearHousingShare(state: ProfileState, txnId: string): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  if (!(txnId in state.resolutions.housingShares)) throw new FinanceError("This transaction has no personal housing amount to remove.");
+  const housingShares = { ...state.resolutions.housingShares };
+  delete housingShares[txnId];
+  return audit(withResolutions(state, { housingShares }), "housing_share_removed", txn.description);
+}
+
+export type UndoableResolution = "duplicate" | "confirmed_date" | "not_shared" | "fx_amount";
+
+/** Undo one review decision on an open month's transaction (the question it answered is asked again). */
+export function clearResolution(state: ProfileState, txnId: string, resolution: UndoableResolution): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  assertTxnOpen(state, txn);
+  const key = ({ duplicate: "duplicates", confirmed_date: "confirmedDates", not_shared: "notShared", fx_amount: "fxBaseAmounts" } as const)[resolution];
+  const current = state.resolutions[key] as Record<string, unknown>;
+  if (!(txnId in current)) throw new FinanceError("There is no such decision to undo for this transaction.");
+  const next = { ...current };
+  delete next[txnId];
+  return audit(withResolutions(state, { [key]: next }), `${resolution}_undone`, txn.description);
+}
+
+export interface ManualTransactionPatch {
+  date?: string;
+  description?: string;
+  amountMinor?: number;
+  note?: string | null;
+}
+
+/**
+ * Edit a manual entry in an open month. Its ID stays the same, so every decision attached to it is kept;
+ * a change that would make an attached decision invalid (a housing or personal amount above the new amount,
+ * a split, a different month) is refused with the reason.
+ */
+export function updateManualTransaction(state: ProfileState, txnId: string, patch: ManualTransactionPatch, now?: Date): ProfileState {
+  const txn = txnOrThrow(state, txnId);
+  if (txn.origin !== "manual") throw new FinanceError("Only manual entries can be edited. Imported transactions keep their source evidence; correct their classification or amount counted instead.");
+  assertTxnOpen(state, txn);
+  const date = patch.date ?? txn.txnDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new FinanceError("Enter a valid date.");
+  if (monthKey(date) !== monthKey(txn.txnDate)) throw new FinanceError("A manual entry can only move within its month. Delete it and add it to the other month instead.");
+  const description = (patch.description ?? txn.description).trim();
+  if (!description) throw new FinanceError("Enter a description.");
+  const amountMinor = patch.amountMinor ?? txn.amountMinor;
+  if (!Number.isSafeInteger(amountMinor) || amountMinor === 0) throw new FinanceError("Enter a non-zero amount.");
+  if (Math.sign(amountMinor) !== Math.sign(txn.amountMinor)) throw new FinanceError("The direction (money in or out) cannot change; delete the entry and add a new one.");
+  if (state.sharedExpenses.some((s) => s.txnId === txnId) && amountMinor !== txn.amountMinor) throw new FinanceError("This entry has a shared-expense split; remove the split before changing the amount.");
+  const housing = state.resolutions.housingShares[txnId];
+  if (housing !== undefined && housing > Math.abs(amountMinor)) throw new FinanceError("Your personal housing amount for this entry is more than the new amount; change the housing amount first.");
+  const personal = state.resolutions.personalShares?.[txnId];
+  if (personal && personal.shareMinor > Math.abs(amountMinor)) throw new FinanceError("Your personal amount for this entry is more than the new amount; change it first.");
+  const updated: SourceTransaction = { ...txn, txnDate: date, description, merchant: normaliseMerchant(description), amountMinor, note: patch.note === undefined ? txn.note : patch.note?.trim() || null };
+  return audit({ ...state, transactions: state.transactions.map((t) => (t.id === txnId ? updated : t)) }, "manual_edit", `${txn.description} → ${description}, ${amountMinor} on ${date}`, now);
+}
+
 /**
  * The user's exact personal amount for one expense (not housing — housing bills
  * use setHousingShare). Only this amount counts as expenditure; the original

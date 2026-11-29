@@ -295,17 +295,31 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
   const adjustment = ctx.monthlyAdjustments.find((a) => a.month === month && a.merchant === txn.merchant);
   if (adjustment) return fromCorrection(adjustment.correction, "monthly_adjustment", adjustment.id, `Your adjustment for ${txn.merchant} in ${month}.`);
 
-  // 2b. The user's own classification from an imported historical workbook
-  if (txn.hint) {
-    return { type: txn.hint.type, categoryId: txn.hint.categoryId, incomeSourceId: null, source: "workbook", ruleId: null, reason: `Classified in your workbook (${txn.fileName ?? "workbook"}, row ${txn.rowRef ?? "?"}): “${txn.hint.label}”.` };
-  }
-
   // 3. Approved explicit user rule (highest priority, then newest version), then
   // 3b. approved learned historical rule — a learned rule never outranks an explicit one, whatever its priority or age.
   const learned = (r: FinancialRule) => (r.tier === "learned" ? 1 : 0);
-  const rule = [...ctx.rules]
-    .filter((r) => ruleMatches(r, txn))
-    .sort((a, b) => learned(a) - learned(b) || b.priority - a.priority || b.version - a.version || b.updatedAt.localeCompare(a.updatedAt))[0];
+  const matchingRule = () =>
+    [...ctx.rules]
+      .filter((r) => ruleMatches(r, txn))
+      .sort((a, b) => learned(a) - learned(b) || b.priority - a.priority || b.version - a.version || b.updatedAt.localeCompare(a.updatedAt))[0];
+
+  // 2b. The user's own classification from an imported historical workbook
+  if (txn.hint) {
+    const fromWorkbook: Classification = { type: txn.hint.type, categoryId: txn.hint.categoryId, incomeSourceId: null, source: "workbook", ruleId: null, reason: `Classified in your workbook (${txn.fileName ?? "workbook"}, row ${txn.rowRef ?? "?"}): “${txn.hint.label}”.` };
+    // A workbook row that gives a type but no category is incomplete: the user's rules (and, for purchases,
+    // merchant memory) may supply the category. Otherwise it stays as the workbook says and the category is asked.
+    if ((txn.hint.type === "personal_expense" || txn.hint.type === "merchant_refund") && !txn.hint.categoryId) {
+      const r = matchingRule();
+      if (r && r.action.type === txn.hint.type && r.action.categoryId) return fromCorrection(r.action, "user_rule", r.id, `Your rule “${r.name}” (your workbook gave no category).`);
+      const memory = txn.hint.type === "personal_expense" && txn.amountMinor < 0 ? ctx.learned?.get(txn.merchant) : undefined;
+      if (memory && (!ctx.activeCategoryIds || ctx.activeCategoryIds.has(memory))) return { ...fromWorkbook, categoryId: memory, source: "merchant_rule", reason: `Learned from your approved history for ${txn.merchant} (your workbook gave no category).` };
+      const known = txn.hint.type === "personal_expense" && txn.amountMinor < 0 ? knownMerchantCategory(txn.merchant, { demo: ctx.profile.isDemo, activeCategoryIds: ctx.activeCategoryIds }) : null;
+      if (known) return { ...fromWorkbook, categoryId: known, source: "merchant_rule", reason: `Known merchant pattern for ${txn.merchant} (your workbook gave no category).` };
+    }
+    return fromWorkbook;
+  }
+
+  const rule = matchingRule();
   if (rule) return fromCorrection(rule.action, "user_rule", rule.id, `Your rule “${rule.name}”.`);
 
   // 4. Profile accounting policy

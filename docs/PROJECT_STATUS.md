@@ -46,7 +46,9 @@ A wizard at `/migrate` imports an existing Excel tracker in the browser, with no
 
 A category-only migration is also available.
 
-**Tests:** unit `tests/migration.test.ts` (12) and Playwright `e2e/migration.spec.ts` (3 journeys × desktop and mobile), on two independently built synthetic workbook structures.
+**Tests:** unit `tests/migration.test.ts` (14), `tests/rule-precedence.test.ts` (8) and `tests/editable-reconciliation.test.ts` (15); Playwright `e2e/migration.spec.ts` (4 journeys) and `e2e/reconciliation-editing.spec.ts` (ambiguous history resolved across months, then September housing reconciled, edited and approved), each on desktop and mobile. All use synthetic workbooks and statements.
+
+**Acceptance-test fixes:** every decision before approval is editable or undoable. Housing amounts are structured per expense and linked to their payments, so nothing is counted twice. Each answer shows whether it has been applied. Approval blockers are listed with expected and actual amounts and a Resolve action. Saved records from earlier versions are repaired on load. See "Editing, housing amounts and approval blockers" in [HISTORICAL_MIGRATION.md](HISTORICAL_MIGRATION.md).
 
 ## Backend-first phases (2026-11-28 → 2026-11-29)
 

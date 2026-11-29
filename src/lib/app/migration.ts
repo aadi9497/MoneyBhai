@@ -36,6 +36,7 @@ import { TYPE_LABELS, fmtMonth } from "@/lib/format";
 import {
   applyCategoryOp,
   applyDecisions,
+  approvalBlockers,
   approveMonthFromPreview,
   buildOfficialModel,
   buildPreview,
@@ -43,6 +44,7 @@ import {
   generatedQuestions,
   importGenericHistory,
   recordPreview,
+  type Blocker,
   type Workspace,
 } from "@/lib/reconciliation";
 
@@ -544,6 +546,8 @@ export interface HistoricalMonthReview {
   transactions: number;
   ready: boolean;
   open: string[];
+  /** Each open item with its exact failure and where to resolve it. */
+  blockers: Blocker[];
   totals: ReturnType<typeof buildPreview>["totals"];
   categories: { name: string; totalMinor: number }[];
 }
@@ -554,12 +558,15 @@ export function historicalMonths(ws: Workspace, now: Date = new Date()): Histori
     .map((s) => {
       const approved = isLocked(ws.engine, s.month);
       const p = buildPreview(ws, s.month, now);
+      // Every specific blocker of this month (the same ones the preview shows), never a summary count only.
+      const blockers = approved ? [] : approvalBlockers(ws, s.month, p);
       return {
         month: s.month,
         approved,
         transactions: ws.engine.transactions.filter((t) => t.txnDate.startsWith(s.month)).length,
-        ready: approved || p.readyForApproval,
-        open: approved ? [] : [...p.gates.sources.problems, ...p.gates.clarifications.unanswered.map((q) => q.question), ...p.gates.clarifications.generated.map((q) => q.question), ...p.validation.filter((v) => !v.ok).map((v) => `Check failed: ${v.check}`)],
+        ready: approved || (p.readyForApproval && blockers.length === 0),
+        open: blockers.map((b) => `${b.title}${b.expected !== null ? ` (expected ${b.expected}, actual ${b.actual})` : ""}`),
+        blockers,
         totals: p.totals,
         categories: p.categoryTotals.map((c) => ({ name: c.name, totalMinor: c.totalMinor })),
       };
@@ -596,7 +603,8 @@ export function approveHistoricalMonths(ws0: Workspace, months: readonly MonthKe
   for (const month of [...months].sort()) {
     if (ws.months[month]?.kind !== "historical_workbook") throw new Error(`${fmtMonth(month)} is not an imported historical month.`);
     const p = buildPreview(ws, month, now);
-    if (!p.readyForApproval) throw new Error(`${fmtMonth(month)} still has open items; resolve them first.`);
+    const blockers = approvalBlockers(ws, month, p);
+    if (!p.readyForApproval || blockers.length) throw new Error(`${fmtMonth(month)} still has ${blockers.length || "open"} open item(s)${blockers.length ? `: ${blockers.slice(0, 3).map((b) => b.title).join("; ")}` : ""}. Resolve them first.`);
     ws = approveMonthFromPreview(recordPreview(ws, p), month, { previewHash: p.hash, userStatement, now });
   }
   return ws;

@@ -11,12 +11,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
 import { classificationSources } from "@/lib/app/migration";
+import { BlockerList } from "@/components/reconcile/blockers";
+import { ManualEntry } from "@/components/reconcile/documents";
+import { HousingAnswer, HousingSummary } from "@/components/reconcile/housing";
 import { aiAvailability, aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import type { TxnView } from "@/lib/finance/reconcile";
 import { fmt, fmtDate, fmtMonth } from "@/lib/format";
 import {
   ACCOUNT_KINDS,
+  answerTreatments,
+  approvalBlockers,
+  clearAnswerTreatment,
+  confirmAnswerTreatment,
+  housingModel,
   approveMonthFromPreview,
   buildPreview,
   cancelRevisionWithReason,
@@ -76,7 +84,7 @@ export function SourcesStage({ month }: { month: string }) {
   const [acc, setAcc] = useState({ alias: "", kind: "bank", currency: "", last4: "", requiresStatements: true });
   const s = ws!.months[month];
   const g = gateStatus(ws!, month);
-  const act = (accountId: string, action: "confirm_coverage" | "accept_gap" | "missing" | "no_activity" | "reopen", text: string) => setError(update((w) => updateInventory(w, { month, accountId, action, userStatement: said(text) })));
+  const act = (accountId: string, action: "confirm_coverage" | "accept_gap" | "missing" | "no_activity" | "reopen" | "covered_by_history", text: string) => setError(update((w) => updateInventory(w, { month, accountId, action, userStatement: said(text) })));
   return (
     <div className="space-y-4">
       <Card>
@@ -100,10 +108,13 @@ export function SourcesStage({ month }: { month: string }) {
                         <Button size="sm" variant="secondary" onClick={() => act(a.id, "accept_gap", `${a.alias} had no activity in the uncovered part of ${fmtMonth(month)}`)}>No activity in the gap</Button>
                       </>
                     )}
-                    {(item?.status === "expected" || item?.status === "missing") && !item.documentIds.length && (
+                    {ws!.months[month].kind === "historical_workbook" && (!item || item.status === "expected") && (
+                      <Button size="sm" variant="secondary" onClick={() => item ? act(a.id, "covered_by_history", `my historical workbook already covers ${a.alias} for ${fmtMonth(month)}`) : setError("Reload the page: this account is being added to the month.")}>My workbook covers it</Button>
+                    )}
+                    {(!item || item.status === "expected" || item.status === "missing") && !item?.documentIds.length && (
                       <>
                         <Button size="sm" variant="secondary" onClick={() => act(a.id, "no_activity", `${a.alias} had no activity in ${fmtMonth(month)}`)}>No activity this month</Button>
-                        {item.status !== "missing" && <Button size="sm" variant="ghost" onClick={() => act(a.id, "missing", `I cannot supply the ${fmtMonth(month)} statement for ${a.alias}`)}>I can&apos;t get it</Button>}
+                        {item?.status !== "missing" && <Button size="sm" variant="ghost" onClick={() => act(a.id, "missing", `I cannot supply the ${fmtMonth(month)} statement for ${a.alias}`)}>I can&apos;t get it</Button>}
                       </>
                     )}
                     {(item?.status === "complete" || item?.status === "no_activity" || item?.status === "missing") && <Button size="sm" variant="ghost" onClick={() => act(a.id, "reopen", `reopen ${a.alias} for ${fmtMonth(month)}`)}>Undo</Button>}
@@ -154,23 +165,34 @@ export function SourcesStage({ month }: { month: string }) {
 // Stage 4: mandatory questions
 // ---------------------------------------------------------------------------
 
-export function QuestionsStage({ month }: { month: string }) {
-  const { ws, update, demo, ai, aiCode } = useFinance();
+export function QuestionsStage({ month, focus, onGo }: { month: string; focus?: string | null; onGo?: (step: "documents" | "sources" | "questions" | "classify" | "preview", questionId?: string) => void }) {
+  const { ws, views, update, demo, ai, aiCode } = useFinance();
   const s = ws!.months[month];
   const g = gateStatus(ws!, month);
   const housing = housingQuestionApplies(ws!, month);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [housingTotal, setHousingTotal] = useState("");
+  const [editing, setEditing] = useState<Record<string, boolean>>(focus ? { [focus]: true } : {});
   const [error, setError] = useState<string | null>(null);
   const [aiNote, setAiNote] = useState<string | null>(null);
+  const treatments = useMemo(() => new Map(answerTreatments(ws!, month, views).map((t) => [t.id, t])), [ws, month, views]);
+  const hm = useMemo(() => housingModel(ws!, month, views), [ws, month, views]);
   if (!s.sourceGate) return <Card className="p-5 text-sm">First confirm your sources in the previous step — the month-end questions are asked once every document is in.</Card>;
+  const locked = ws!.engine.closures[month]?.state === "approved";
   const open = new Set(g.clarifications.unanswered.map((q) => q.id));
   const items = s.clarifications.filter((c) => c.id !== "mandatory:housing" || housing);
   const save = (id: string, value: string) => {
     const answer = value.trim();
     if (!answer) return;
-    setError(update((w) => recordClarifications(w, month, { answers: [{ id, answer, finalPersonalHousing: id === "mandatory:housing" ? (housingTotal || null) : null }], add: [] })));
+    const err = update((w) => recordClarifications(w, month, { answers: [{ id, answer, finalPersonalHousing: null }], add: [] }));
+    setError(err);
+    if (!err) setEditing({ ...editing, [id]: false });
   };
+  const startEdit = (id: string, current: string) => {
+    setAnswers({ ...answers, [id]: current });
+    setEditing({ ...editing, [id]: true });
+  };
+  const TONE: Record<string, "brand" | "caution" | "neutral"> = { applied: "brand", nothing_to_apply: "neutral", needs_confirmation: "caution", needs_action: "caution", not_answered: "caution" };
+  const LABEL: Record<string, string> = { applied: "Applied", nothing_to_apply: "Nothing to apply", needs_confirmation: "Not yet applied", needs_action: "Needs action", not_answered: "" };
   return (
     <div className="space-y-3">
       {!housing && <p className="rounded-lg bg-surface-muted px-3 py-2 text-sm text-ink-muted">You have no housing expenses configured and none appear this month, so MoneyBhai does not ask about rent or utilities.</p>}
@@ -188,26 +210,55 @@ export function QuestionsStage({ month }: { month: string }) {
       )}
       {items.map((q) => {
         const isOpen = open.has(q.id);
+        const isEditing = !locked && (isOpen || !!editing[q.id]);
+        const t = treatments.get(q.id);
+        const isHousing = q.id === "mandatory:housing";
         return (
           <Card key={q.id} data-testid="question-card" data-question={q.id}>
             <CardContent className="space-y-2 pt-5">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium">{q.question}</p>
-                <Badge tone={isOpen ? "caution" : "brand"}>{isOpen ? "To answer" : "Answered"}</Badge>
+                <span className="flex shrink-0 gap-1">
+                  <Badge tone={isOpen ? "caution" : "brand"}>{isOpen ? "To answer" : "Answered"}</Badge>
+                  {!isOpen && t && LABEL[t.status] && <Badge tone={TONE[t.status]} data-testid="treatment-status">{LABEL[t.status]}</Badge>}
+                </span>
               </div>
               {q.kind === "interpreter" && <p className="text-xs text-ink-muted">Added for this month&apos;s documents.</p>}
-              {!isOpen && q.answer && <p className="text-sm text-ink-muted">Your answer: “{q.answer}”{q.finalPersonalHousingMinor != null ? ` · housing total ${fmt(q.finalPersonalHousingMinor, ws!.engine.profile.baseCurrency)}` : ""}</p>}
-              {isOpen && (
+              {!isEditing && q.answer && (
+                <>
+                  <p className="text-sm text-ink-muted">Your answer: “{q.answer}”{q.finalPersonalHousingMinor != null ? ` · housing total ${fmt(q.finalPersonalHousingMinor, ws!.engine.profile.baseCurrency)}` : ""}</p>
+                  {isHousing && hm.answered && <HousingSummary model={hm} />}
+                  {t && t.status !== "nothing_to_apply" && !isHousing && (
+                    <div className="rounded-lg bg-surface-muted p-2 text-xs" data-testid="treatment">
+                      <p>{t.detail}</p>
+                      {t.records.length > 0 && <ul className="ml-4 list-disc">{t.records.map((r) => <li key={r}>{r}</li>)}</ul>}
+                    </div>
+                  )}
+                  {isHousing && t?.status === "needs_action" && <p className="text-xs text-caution-800" data-testid="treatment">{t.detail}</p>}
+                  {!locked && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => startEdit(q.id, q.answer ?? "")}>Edit answer</Button>
+                      {t?.status === "needs_confirmation" && (
+                        <>
+                          {t.records.length > 0 && <Button size="sm" onClick={() => setError(update((w) => confirmAnswerTreatment(w, month, q.id, "applied", said(`my answer “${q.answer}” is fully applied in the records`))))}>Yes, it is applied</Button>}
+                          <Button size="sm" variant="ghost" onClick={() => setError(update((w) => confirmAnswerTreatment(w, month, q.id, "nothing_to_record", said(`my answer “${q.answer}” needs nothing recorded`))))}>Nothing to record</Button>
+                          {(q.id === "mandatory:shared" || q.id === "mandatory:reimbursements" || q.id === "mandatory:other") && onGo && <Button size="sm" variant="ghost" onClick={() => onGo("classify")}>Record it in Transactions</Button>}
+                        </>
+                      )}
+                      {q.treatment && <Button size="sm" variant="ghost" onClick={() => setError(update((w) => clearAnswerTreatment(w, month, q.id, said(`my answer to “${q.question}” is not fully applied yet`))))}>Not applied after all</Button>}
+                    </div>
+                  )}
+                  {(q.id === "mandatory:manual_items" || q.id === "mandatory:additional_sources") && t?.status === "needs_confirmation" && !locked && <ManualEntry month={month} />}
+                </>
+              )}
+              {isEditing && isHousing && <HousingAnswer month={month} onSaved={() => setEditing({ ...editing, [q.id]: false })} onCancel={isOpen ? undefined : () => setEditing({ ...editing, [q.id]: false })} />}
+              {isEditing && !isHousing && (
                 <>
                   <Textarea aria-label={`Answer: ${q.question}`} value={answers[q.id] ?? ""} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} placeholder="Your answer in your own words" />
-                  {q.id === "mandatory:housing" && (
-                    <Field label={`Total of your final personal housing amounts this month (${ws!.engine.profile.baseCurrency})`} hint="Each housing bill's own amount is set in the next step. Enter 0 if you had none.">
-                      <Input inputMode="decimal" value={housingTotal} onChange={(e) => setHousingTotal(e.target.value)} className="w-44" />
-                    </Field>
-                  )}
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" disabled={!(answers[q.id] ?? "").trim() || (q.id === "mandatory:housing" && !housingTotal)} onClick={() => save(q.id, answers[q.id] ?? "")}>Save answer</Button>
-                    {q.kind === "mandatory" && q.id !== "mandatory:housing" && <Button size="sm" variant="secondary" onClick={() => save(q.id, "No.")}>No</Button>}
+                    <Button size="sm" disabled={!(answers[q.id] ?? "").trim()} onClick={() => save(q.id, answers[q.id] ?? "")}>Save answer</Button>
+                    {q.kind === "mandatory" && <Button size="sm" variant="secondary" onClick={() => save(q.id, "No.")}>No</Button>}
+                    {!isOpen && <Button size="sm" variant="ghost" onClick={() => setEditing({ ...editing, [q.id]: false })}>Cancel</Button>}
                   </div>
                 </>
               )}
@@ -226,10 +277,10 @@ export function QuestionsStage({ month }: { month: string }) {
 
 const KIND_TITLE: Record<string, string> = {
   classify: "What are these?", low_confidence: "Please check these suggestions", category: "Choose a category", housing_share: "Your personal housing amounts", housing_confirm: "Your personal housing amounts",
-  fx_rate: "Foreign-currency amounts", duplicate: "Possible duplicates", date: "Posting dates", interpretation_conflict: "Conflicting readings", cross_document_duplicate: "Same payment in two documents?", fee_link: "Fees", shared_details: "Shared expenses", shared_suggestion: "Was this shared?", coverage: "Statements",
+  fx_rate: "Foreign-currency amounts", duplicate: "Possible duplicates", date: "Posting dates", interpretation_conflict: "Conflicting readings", cross_document_duplicate: "Same payment in two documents?", fee_link: "Fees", shared_details: "Shared expenses", shared_suggestion: "Was this shared?", coverage: "Statements", housing_item: "Your housing amounts", housing_unmatched: "Housing payments not linked to your amounts",
 };
 
-export function ClassifyStage({ month }: { month: string }) {
+export function ClassifyStage({ month, onGo }: { month: string; onGo?: (step: "documents" | "sources" | "questions" | "classify" | "preview", questionId?: string) => void }) {
   const { ws, views, update, decide, demo, ai, aiCode } = useFinance();
   const [editing, setEditing] = useState<TxnView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -280,7 +331,9 @@ export function ClassifyStage({ month }: { month: string }) {
                           <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "duplicate", txnId: v.txn.id, decision: "exclude", userStatement: said(`${v.txn.description} on ${v.txn.txnDate} is a duplicate`) }]))}>Duplicate — leave out</Button>
                         </>
                       )}
+                      {q.kind === "shared_suggestion" && v && <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "not_shared", txnId: v.txn.id, userStatement: said(`${v.txn.description} on ${v.txn.txnDate} was mine alone, not shared`) }]))}>Not shared</Button>}
                       {q.kind === "date" && v && <Button size="sm" variant="secondary" onClick={() => setError(decide([{ kind: "confirm_date", txnId: v.txn.id, userStatement: said(`${v.txn.txnDate} is the right date for ${v.txn.description}`) }]))}>Date is right</Button>}
+                      {(q.kind === "housing_item" || q.kind === "housing_unmatched") && onGo && <Button size="sm" variant="secondary" onClick={() => onGo("questions", "mandatory:housing")}>Edit housing amounts</Button>}
                       {v && <Button size="sm" onClick={() => setEditing(v)}>Decide</Button>}
                     </div>
                   </li>
@@ -326,15 +379,19 @@ function Rows({ rows, value, onEdit }: { rows: PreviewRow[]; value: (r: PreviewR
   );
 }
 
-export function PreviewStage({ month }: { month: string }) {
+export function PreviewStage({ month, onGo }: { month: string; onGo?: (step: "documents" | "sources" | "questions" | "classify" | "preview", questionId?: string) => void }) {
   const { ws, views, update } = useFinance();
   const [editing, setEditing] = useState<string | null>(null);
-  const [reviewed, setReviewed] = useState(false);
+  // The review confirmation belongs to one preview: any change to the records makes it outdated.
+  const [reviewedHash, setReviewedHash] = useState<string | null>(null);
   const [statement, setStatement] = useState(`Yes, I approve this complete preview for ${fmtMonth(month)} as final.`);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const closure = ws!.engine.closures[month];
   const p: Preview = useMemo(() => buildPreview(ws!, month), [ws, month]);
+  const blockers = useMemo(() => approvalBlockers(ws!, month, p, views), [ws, month, p, views]);
+  const reviewed = reviewedHash === p.hash;
+  const outdated = reviewedHash !== null && !reviewed;
   const cur = p.currency;
   const m = (minor: number) => fmt(minor, cur);
   if (closure?.state === "approved") {
@@ -419,10 +476,11 @@ export function PreviewStage({ month }: { month: string }) {
           <ul className="space-y-1 text-sm" data-testid="validation">
             {p.validation.map((v) => <li key={v.check} className="flex items-start gap-2">{v.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-700" aria-label="pass" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-negative-600" aria-label="fail" />}<span>{plain(v.check)}</span></li>)}
           </ul>
-          {!p.gates.ready && (
-            <div className="mt-3 rounded-lg bg-caution-50 p-3 text-sm text-caution-800" data-testid="open-items">
-              <p className="font-medium">Still open before approval:</p>
-              <ul className="ml-4 list-disc">{[...p.gates.sources.problems.map((x) => x.replace("The user has not yet confirmed", "You have not yet confirmed")), ...p.gates.clarifications.unanswered.map((q) => q.question), ...p.gates.clarifications.generated.map((q) => q.question)].slice(0, 12).map((x) => <li key={x}>{plain(x)}</li>)}</ul>
+          {p.validation.filter((v) => !v.ok).map((v) => <p key={v.check} className="mt-1 text-xs text-negative-600" data-testid="failed-check">{plain(v.check)}: expected {v.unit === "money" ? m(Number(v.expected)) : v.expected}, actual {v.unit === "money" ? m(Number(v.actual)) : v.actual}.</p>)}
+          {blockers.length > 0 && (
+            <div className="mt-3 space-y-2" data-testid="open-items">
+              <p className="text-sm font-medium text-caution-800">Still open before approval ({blockers.length}) — each with what to do:</p>
+              <BlockerList month={month} blockers={blockers.map((b) => ({ ...b, title: plain(b.title.replace("The user has not yet confirmed", "You have not yet confirmed")) }))} onGo={onGo} />
             </div>
           )}
         </CardContent>
@@ -430,12 +488,13 @@ export function PreviewStage({ month }: { month: string }) {
       <Card data-testid="approval">
         <CardHeader><div><CardTitle>Approve {fmtMonth(month)}</CardTitle><CardDescription>Approval makes this preview your official record. Only you can approve — never AI. Preview reference {p.hash}.</CardDescription></div></CardHeader>
         <CardContent className="space-y-3">
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} /> I have reviewed the complete preview above.</label>
+          {outdated && <p className="rounded-lg bg-caution-50 px-3 py-2 text-xs text-caution-800" data-testid="preview-outdated">The records changed after you reviewed the preview. It has been recalculated above — review it again before approving.</p>}
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => setReviewedHash(e.target.checked ? p.hash : null)} /> I have reviewed the complete preview above.</label>
           <Field label="Your approval"><Input aria-label="Approval statement" value={statement} onChange={(e) => setStatement(e.target.value)} /></Field>
-          <Button disabled={!p.readyForApproval || !reviewed} onClick={() => setError(update((w) => { const fresh = buildPreview(w, month); if (fresh.hash !== p.hash) throw new Error("The records changed since this preview. Review the updated preview."); return approveMonthFromPreview(recordPreview(w, fresh), month, { previewHash: fresh.hash, userStatement: statement }); }))}>
+          <Button disabled={!p.readyForApproval || blockers.length > 0 || !reviewed} onClick={() => setError(update((w) => { const fresh = buildPreview(w, month); if (fresh.hash !== p.hash) throw new Error("The records changed since this preview. Review the updated preview."); return approveMonthFromPreview(recordPreview(w, fresh), month, { previewHash: fresh.hash, userStatement: statement }); }))}>
             Approve {fmtMonth(month)}
           </Button>
-          {!p.readyForApproval && <p className="text-xs text-ink-muted">Approval is available once every open item above is resolved.</p>}
+          {(!p.readyForApproval || blockers.length > 0) && <p className="text-xs text-ink-muted" data-testid="approval-disabled">Approval is available once the {blockers.length || ""} open item(s) listed under Checks are resolved. Your decisions so far are kept.</p>}
           <ErrorNote message={error} />
         </CardContent>
       </Card>

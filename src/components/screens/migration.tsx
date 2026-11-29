@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { OnboardingScreen } from "@/components/screens/onboarding";
+import { BlockerList } from "@/components/reconcile/blockers";
 import { useFinance } from "@/components/providers/finance-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -611,7 +612,7 @@ function ReviewStep({ onDone }: { onDone: () => void }) {
             </div>
             <p className="text-xs text-ink-muted">{m.transactions} transaction(s) · income {fmt(m.totals.incomeMinor, cur)} · personal expenditure {fmt(m.totals.expensesMinor, cur)} · net savings {fmt(m.totals.netSavingsMinor, cur)} · investments {fmt(m.totals.investmentsMinor, cur)} · Other Entries sent {fmt(m.totals.otherEntriesSentMinor ?? m.totals.otherSentMinor, cur)}, received {fmt(m.totals.otherEntriesReceivedMinor ?? m.totals.otherReceivedMinor, cur)}</p>
             <p className="text-xs text-ink-muted">{m.categories.filter((c) => c.totalMinor !== 0).map((c) => `${c.name} ${fmt(c.totalMinor, cur)}`).join(" · ")}</p>
-            {m.open.length > 0 && <ul className="ml-4 list-disc text-xs text-caution-800">{m.open.slice(0, 6).map((q) => <li key={q}>{q}</li>)}</ul>}
+            {m.blockers.length > 0 && <div className="mt-2"><BlockerList month={m.month} blockers={m.blockers} limit={6} /></div>}
           </div>
         ))}
         {housing.length > 0 && (

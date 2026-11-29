@@ -120,6 +120,22 @@ export interface ClarificationItem {
   answeredAt: string | null;
   /** Housing question only: the confirmed final personal housing amount (minor units), cross-checked against Rent. */
   finalPersonalHousingMinor?: number | null;
+  /** Housing question only: the final personal amount of each housing expense and the payment(s) it applies to. The total is their sum. */
+  housingItems?: HousingItem[] | null;
+  /**
+   * The user's explicit confirmation that an actionable answer has been applied to the records
+   * (or that it needs nothing recorded). Cleared when the answer changes.
+   */
+  treatment?: { status: "applied" | "nothing_to_record"; at: string; userStatement: string } | null;
+}
+
+export interface HousingItem {
+  /** The housing expense in the user's own words (e.g. "Rent", "Electricity"). */
+  name: string;
+  /** The user's final personal amount for it this month (minor units). */
+  amountMinor: number;
+  /** The payments it applies to, with the personal amount counted for each (their sum is amountMinor). */
+  links: { txnId: string; shareMinor: number; reclassified?: boolean; createdManual?: boolean }[];
 }
 
 export interface PreviewRecord {

@@ -77,6 +77,9 @@ Mandatory IDs: `mandatory:additional_sources`, `mandatory:housing` (needs `final
 | `housing_share` | `txnId`, `personalShare` |
 | `personal_share` | `txnId`, `personalShare`, `reason` (default “Original expense adjusted to your final personal share”) — the user's exact final personal amount for one non-housing expense. Only it counts; the original stays as evidence. **No participant, receivable, payable or settlement** |
 | `remove_personal_share` | `txnId` |
+| `remove_housing_share` | `txnId` — the bill counts in full again and its housing question is asked again |
+| `undo_resolution` | `txnId`, `resolution` duplicate/confirmed_date/not_shared/fx_amount — undo one earlier review decision |
+| `edit_manual_entry` | `txnId`, optional `date` (same month), `description`, `amount`, `note` — same ID, so its decisions are kept; refused if an attached housing/personal amount would exceed the new amount |
 | `report_movement` | `txnId`, `report` sent/received/null — reporting attribute: also list the transaction in Other Entries (e.g. an expense paid to a person). Never changes expenditure or income; counted once, under its disposition |
 | `fx_amount` | `txnId`, `baseAmount` (what the user was charged in base currency), `note` |
 | `duplicate` | `txnId` (the later one), `decision` keep/exclude |

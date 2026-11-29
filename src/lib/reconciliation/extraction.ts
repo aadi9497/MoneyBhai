@@ -507,7 +507,8 @@ export function refreshInventory(ws: Workspace, month: MonthKey, accountId: stri
 export interface InventoryUpdate {
   month: MonthKey;
   accountId: string;
-  action: "confirm_coverage" | "accept_gap" | "missing" | "no_activity" | "reopen";
+  /** covered_by_history: an imported historical month — the user confirms their workbook already covers this account. */
+  action: "confirm_coverage" | "accept_gap" | "missing" | "no_activity" | "reopen" | "covered_by_history";
   userStatement: string;
   now?: Date;
 }
@@ -540,8 +541,13 @@ export function updateInventory(ws0: Workspace, u: InventoryUpdate): Workspace {
     case "reopen":
       patch = { status: item.documentIds.length ? "received" : "expected", userStatement: null, note: "Reset by the user." };
       break;
+    case "covered_by_history":
+      if (s.kind !== "historical_workbook") throw new SkillError("Only an imported historical month can be covered by the historical workbook.");
+      patch = { status: "complete", note: "The user confirmed their historical workbook already covers this account for the month.", userStatement: u.userStatement };
+      break;
   }
-  const engine = u.action === "no_activity" ? confirmNoActivity(ws.engine, u.month, u.accountId) : ws.engine;
+  let engine = u.action === "no_activity" ? confirmNoActivity(ws.engine, u.month, u.accountId) : ws.engine;
+  if (u.action === "covered_by_history") engine = { ...engine, resolutions: { ...engine.resolutions, coverage: { ...engine.resolutions.coverage, [`${u.month}|${u.accountId}`]: "historical_workbook" } } };
   const next = { ...ws, engine, months: { ...ws.months, [u.month]: { ...s, inventory: { ...s.inventory, [u.accountId]: { ...item, ...patch } } } } };
   return recordDecision(next, { month: u.month, kind: `inventory_${u.action}`, userStatement: u.userStatement, input: { accountId: u.accountId }, result: `${u.accountId}: ${patch.status}` }, now);
 }

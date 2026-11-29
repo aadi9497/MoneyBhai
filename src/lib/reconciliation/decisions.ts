@@ -20,6 +20,9 @@ import {
   recordSettlement,
   resolveDuplicate,
   clearPersonalShare,
+  clearHousingShare,
+  clearResolution,
+  updateManualTransaction,
   setFxBaseAmount,
   setHousingShare,
   setMovementReport,
@@ -27,7 +30,8 @@ import {
   updateProfile,
 } from "@/lib/finance/actions";
 import { newId } from "@/lib/finance/ids";
-import { buildTxnViews, isLocked } from "@/lib/finance/reconcile";
+import { classifyTransaction } from "@/lib/finance/classify";
+import { buildTxnViews, classificationContext, isLocked } from "@/lib/finance/reconcile";
 import { YOU, type SplitInput } from "@/lib/finance/shared";
 import type { ClassificationSuggestion, Correction, MonthKey, ProfileState, SourceTransaction } from "@/lib/finance/types";
 import { type DecisionInput, type SuggestionsInput } from "./schemas";
@@ -175,6 +179,12 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         const correction = correctionOf(d.classification, d.note);
         validateClassification(engine, correction);
         engine = correctTransaction(engine, d.txnId, correction, d.scope, now);
+        // The transaction the user decided on must show their decision. A new rule can be outranked for it
+        // (its own workbook classification, or a higher-priority explicit rule), so it then also gets the correction.
+        const applied = classifyTransaction(txn, classificationContext(engine));
+        if (d.scope !== "this" && (applied.type !== correction.type || applied.categoryId !== correction.categoryId || (correction.type === "income" && applied.incomeSourceId !== correction.incomeSourceId))) {
+          engine = correctTransaction(engine, d.txnId, correction, "this", now);
+        }
         result = `${txn.description}: ${d.classification.type}${d.classification.categoryId ? ` / ${d.classification.categoryId}` : ""} (scope: ${d.scope})`;
         break;
       }
@@ -207,6 +217,29 @@ export function applyDecision(ws: Workspace, d0: DecisionInput, now: Date = new 
         month = monthKey(txn.txnDate);
         engine = clearPersonalShare(engine, d.txnId);
         result = `${txn.description}: personal amount removed`;
+        break;
+      }
+      case "remove_housing_share": {
+        const txn = txnOf(engine, d.txnId);
+        month = monthKey(txn.txnDate);
+        engine = clearHousingShare(engine, d.txnId);
+        result = `${txn.description}: personal housing amount removed`;
+        break;
+      }
+      case "undo_resolution": {
+        const txn = txnOf(engine, d.txnId);
+        month = monthKey(txn.txnDate);
+        engine = clearResolution(engine, d.txnId, d.resolution);
+        result = `${txn.description}: ${d.resolution.replace(/_/g, " ")} decision undone`;
+        break;
+      }
+      case "edit_manual_entry": {
+        const txn = txnOf(engine, d.txnId);
+        month = monthKey(txn.txnDate);
+        const amountMinor = d.amount === undefined ? undefined : Math.sign(txn.amountMinor) * amountToMinor(d.amount, txn.currency);
+        engine = updateManualTransaction(engine, d.txnId, { date: d.date, description: d.description, amountMinor, note: d.note }, now);
+        const after = engine.transactions.find((t) => t.id === txn.id)!;
+        result = `Manual entry ${txn.id}: “${txn.description}” ${toDecimalString(money(txn.amountMinor, txn.currency))} on ${txn.txnDate} → “${after.description}” ${toDecimalString(money(after.amountMinor, after.currency))} on ${after.txnDate}`;
         break;
       }
       case "report_movement": {

@@ -82,15 +82,25 @@ export async function confirmSources(page: Page) {
   await saved(page);
 }
 
-/** Answers every open month-end question with "No", except those given explicitly. */
-export async function answerQuestions(page: Page, answers: Record<string, { text: string; housingTotal?: string }> = {}) {
+/**
+ * Answers every open month-end question with "No", except those given explicitly. A housing answer gives each
+ * expense's final personal amount (and, optionally, the payment it applies to by part of its label).
+ */
+export async function answerQuestions(page: Page, answers: Record<string, { text: string; housing?: Record<string, string>; payments?: Record<string, string> }> = {}) {
   await page.getByTestId("step-questions").click();
   for (const [id, a] of Object.entries(answers)) {
     const card = page.locator(`[data-testid="question-card"][data-question="${id}"]`);
     await card.getByRole("textbox").first().fill(a.text);
-    if (a.housingTotal) await card.getByLabel(/Total of your final personal housing amounts/).fill(a.housingTotal);
-    await card.getByRole("button", { name: "Save answer" }).click();
-    await expect(card.getByText("Answered")).toBeVisible();
+    if (a.housing) {
+      for (const [name, amount] of Object.entries(a.housing)) await card.getByLabel(`${name} amount`, { exact: true }).fill(amount);
+      for (const [name, label] of Object.entries(a.payments ?? {})) {
+        const select = card.getByLabel(`${name} payment`, { exact: true });
+        const value = await select.locator("option").filter({ hasText: label }).first().getAttribute("value");
+        await select.selectOption(value!);
+      }
+      await card.getByRole("button", { name: "Save and apply housing amounts" }).click();
+    } else await card.getByRole("button", { name: "Save answer" }).click();
+    await expect(card.getByText("Answered", { exact: true })).toBeVisible();
   }
   const noButtons = page.getByTestId("question-card").getByRole("button", { name: "No", exact: true });
   while ((await noButtons.count()) > 0) {
@@ -98,6 +108,18 @@ export async function answerQuestions(page: Page, answers: Record<string, { text
     await saved(page);
   }
   await expect(page.getByTestId("step-questions")).toHaveAttribute("data-done", "true");
+}
+
+/** Confirms, on the Questions step, that each named answer is applied in the records (answered is not applied). */
+export async function confirmApplied(page: Page, ids: string[]) {
+  await page.getByTestId("step-questions").click();
+  for (const id of ids) {
+    const card = page.locator(`[data-testid="question-card"][data-question="${id}"]`);
+    await expect(card.getByTestId("treatment-status")).toHaveText("Not yet applied");
+    await card.getByRole("button", { name: "Yes, it is applied" }).click();
+    await expect(card.getByTestId("treatment-status")).toHaveText("Applied");
+  }
+  await saved(page);
 }
 
 /** Approves the preview with an explicit statement. */
