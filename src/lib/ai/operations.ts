@@ -8,7 +8,7 @@
  * The model never calculates money, approves, or writes the ledger.
  */
 import { z } from "zod";
-import { checkInsightClaims } from "@/lib/app/insights-context";
+import { describeDiagnostics, INSIGHT_TYPES, insightFacts, periodYears, validateInsights, type InsightDiagnostics, type InsightMetric, type ValidInsight } from "@/lib/app/insights-context";
 import { STATEMENT_DATE_FORMATS } from "@/lib/dates";
 import type { TextPage } from "@/lib/files/pdf";
 import { ACCOUNT_KINDS, TRANSACTION_TYPES, interpretedDocument, ruleInput } from "@/lib/reconciliation/schemas";
@@ -361,37 +361,61 @@ export const generateQuestions: OperationSpec<z.infer<typeof questionsInput>, z.
 export const insightsInput = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   period: z.string().max(120),
-  metrics: z.array(z.object({ key: z.string().regex(/^[A-Za-z0-9:._-]{1,80}$/), label: z.string().max(120), family: z.enum(["income", "expenditure", "category", "netSavings", "savingsRate", "investments", "sent", "received", "transfers"]), kind: z.enum(["amount", "percent"]), value: z.string().regex(/^-?\d+(\.\d+)?$/) })).max(150),
+  metrics: z
+    .array(
+      z.object({
+        key: z.string().regex(/^[A-Za-z0-9:._-]{1,80}$/),
+        label: z.string().max(120),
+        family: z.enum(["income", "expenditure", "category", "share", "change", "netSavings", "savingsRate", "investments", "sent", "received", "transfers"]),
+        kind: z.enum(["amount", "percent"]),
+        value: z.string().regex(/^-?\d+(\.\d+)?$/),
+        minor: z.number().int(),
+        subject: z.string().max(80).optional(),
+      }),
+    )
+    .max(200),
 });
 export const insightsReply = z.object({
-  insights: z.array(z.object({ title: z.string().max(80), kind: z.enum(["observation", "hypothetical"]), text: z.string().max(400), metricsUsed: z.array(z.string()).max(8) })).max(6),
+  insights: z
+    .array(
+      z.object({
+        type: z.string().max(40),
+        title: z.string().max(100),
+        metricIds: z.array(z.string().max(120)).max(8),
+        observation: z.string().max(500),
+        action: z.string().max(300),
+      }),
+    )
+    .max(6),
 });
 export type InsightsReply = z.infer<typeof insightsReply>;
-export const insights: OperationSpec<z.infer<typeof insightsInput>, InsightsReply, InsightsReply> = {
+export type InsightsResult = { insights: ValidInsight[]; diagnostics: InsightDiagnostics };
+export const insights: OperationSpec<z.infer<typeof insightsInput>, InsightsReply, InsightsResult> = {
   operation: "insights",
   input: insightsInput,
   reply: insightsReply,
-  build: (i) =>
-    req(
+  build: (i) => {
+    const { facts, categoryRanking } = insightFacts(i.metrics as InsightMetric[]);
+    return req(
       system(S.metrics),
       [
-        `Write up to 5 short, practical insights about the user's APPROVED figures for ${i.period}.`,
-        "NEVER write a digit or an amount yourself. Refer to a figure ONLY with its placeholder {{key}}, copied exactly from the list; MoneyBhai inserts the approved value together with its label. Use a placeholder only for what its label says: a category's expenditure is never total expenditure, spending is never income, savings are never spending.",
-        "List the keys you used in metricsUsed. Use kind \"observation\" for statements about these figures and kind \"hypothetical\" for a clearly hypothetical idea (still with no numbers of your own). Never compute new totals, differences, percentages or projections. No investment, tax or legal advice.",
+        `Find up to 5 useful insights in the user's APPROVED finances for ${i.period}: meaningful patterns, possible spending concerns, practical actions and savings opportunities.`,
+        "MoneyBhai has already calculated every figure and shows it next to your insight. You only choose and explain:",
+        `- type: one of ${INSIGHT_TYPES.join(", ")}.`,
+        "- metricIds: 1 to 4 ids copied exactly from the FACTS list — the figures your insight is about.",
+        "- title and observation: plain words explaining the pattern. action: one practical, optional suggestion (empty string if none).",
+        "Rules: write NO digits, amounts or percentages anywhere — MoneyBhai inserts the verified figures. Use only the facts given (rank, share, direction, surplus or deficit); do not invent causes, merchants, budgets or projections. A category's spending is never total spending. Use top_category only for the largest category. No investment, tax or legal advice.",
         `Currency: ${i.currency}`,
-        untrusted("APPROVED FIGURES (key — label = value)", i.metrics.map((m) => `{{${m.key}}} — ${m.label} = ${m.value}${m.kind === "percent" ? "%" : ` ${i.currency}`}`).join("\n")),
+        untrusted("FACTS (id — label: calculated fact)", [...facts.map((f) => `${f.id} — ${f.label}: ${f.fact}`), `Category ranking, largest first: ${categoryRanking.join(", ") || "no category spending"}`].join("\n")),
       ].join("\n\n"),
       insightsReply,
-      900,
-    ),
+      1200,
+    );
+  },
   validate: (r, i) => {
-    const notes: string[] = [];
-    const kept = r.insights.filter((x) => {
-      const c = checkInsightClaims(x, i.metrics);
-      if (!c.ok) notes.push(`Dropped insight “${x.title.slice(0, 60)}”: ${c.problem}.`);
-      return c.ok;
-    });
-    return { ok: true, notes, data: { insights: kept } };
+    const { insights: kept, diagnostics } = validateInsights(r.insights, i.metrics, periodYears(i.period, i.metrics));
+    const why = describeDiagnostics(diagnostics);
+    return { ok: true, notes: why ? [`${diagnostics.received - diagnostics.kept} of ${diagnostics.received} AI insight(s) rejected: ${why}.`] : [], data: { insights: kept, diagnostics } };
   },
 };
 

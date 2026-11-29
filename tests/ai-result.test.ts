@@ -162,7 +162,7 @@ describe("production path: server cache → JSON → browser runner → client v
   });
 
   it("cached insights are usable too (the Overview had the same defect)", async () => {
-    const model = new ScriptedGemini(() => ({ insights: [{ title: "Hobbies", kind: "observation", text: "Most of the month went on hobbies: {{category:hobbies}}.", metricsUsed: ["category:hobbies"] }] }));
+    const model = new ScriptedGemini(() => ({ insights: [{ type: "top_category", title: "Hobbies", metricIds: ["category:hobbies"], observation: "Most of the month went on hobbies.", action: "" }] }));
     const rt = serverRuntime(model);
     const { context } = syntheticDemoContext(D, ["csv"], (t) => (t.effectiveType !== "pending" ? { type: t.effectiveType as "personal_expense", categoryId: t.categoryId } : t.amountMinor > 0 ? { type: "income", categoryId: null } : { type: "personal_expense", categoryId: "hobbies" }));
     const first = (await runDemoOperation(rt, D.id, "insights", context)) as AiOutcome<{ insights: unknown[] }>;

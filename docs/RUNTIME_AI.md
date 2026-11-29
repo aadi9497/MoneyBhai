@@ -129,13 +129,20 @@ A preview counts toward the approval step only if it was shown after the latest 
 
 AI insights use the same approved overview model (`overviewModel`, with the user's filters) as the Overview KPIs, charts, calculated insights and the PDF (`src/lib/app/insights-context.ts`):
 
-- **Metric references only.** The model receives the approved metrics as `{{key}} — label = value` and may refer to a figure only by its `{{key}}`. MoneyBhai inserts the value together with its label, so a value can never appear under another meaning.
-- **Claim checks.** An insight is rejected if it:
-  - contains a digit outside a reference;
-  - refers to an unknown key;
-  - lists `metricsUsed` that differ from the references it actually uses;
-  - has words just before a reference that give it another metric's meaning (for example a category's expenditure presented as total expenditure).
-- **Hypothetical ideas** are allowed only without numbers of their own, and are labelled as hypothetical.
+- **Structured insights, no model-written numbers.**
+  - The deterministic engine supplies the approved metrics and the calculated relationships: each category's share of personal expenditure, month-on-month changes, the category ranking, surplus or deficit, and savings-rate bands.
+  - The model receives only labels and these relationships, in words. It is given no value it could copy.
+  - It returns structured insights: `type` (`top_category`, `spending_concern`, `savings_opportunity`, `savings_performance`, `income_vs_expenditure`, `category_change`, `money_flows`, `general_observation`), `metricIds`, `title`, `observation` and an optional `action`.
+  - MoneyBhai shows every cited figure itself, with its label ("Figures (verified by MoneyBhai): …").
+- **Claim checks** (`validateInsight`). An insight is rejected if it:
+  - writes any digit (except a year that names the period);
+  - cites an unknown metric, no metric or more than four;
+  - cites metrics that do not fit its type;
+  - calls a category the largest when it is not;
+  - contradicts the sign of net savings or the direction of a change;
+  - has no explanation.
+  Ordinary formatting is accepted: ids in `{{ }}`, a metric's exact label instead of its id, different case, Title Case types, Markdown emphasis.
+- **Sanitised diagnostics.** Rejections are counted by reason code only (for example "1 wrote a number itself"), with no figures, records or prompts, and shown to the user. If every insight fails, no AI insight is shown and the calculated insights remain.
 - **Synthetic demo, privacy-preserving.** The browser sends only references to the server-held dataset: which of its documents, each of its own transaction ids with the chosen type and category id, the filters, and the hash of the figures it shows. It sends no amounts and no text. The server rebuilds that approved ledger from its own synthetic statements with the deterministic engine (`src/lib/app/demo-ledger.ts`, outside `src/lib/ai`). It calls the model only if its metrics hash equals the browser's.
 - **Unreproducible views get calculated insights only.** This covers manual entries, other files, personal amounts, renamed categories and other approved months. The app never uses an unreconciled draft.
 - **Exact context or nothing.** The browser accepts a reply only if it carries the same context hash, and re-checks every claim.
