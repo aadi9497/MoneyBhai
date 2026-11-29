@@ -10,6 +10,7 @@ export type AiOperation = (typeof AI_OPERATIONS)[number];
 
 export type AiErrorCode =
   | "ai_disabled" // no provider configured (manual mode)
+  | "access_code_required" // a provider is configured, but this request lacks the owner's access code
   | "missing_credentials"
   | "auth_error"
   | "quota_exhausted"

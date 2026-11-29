@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { aiInterpretText, aiMapTabular, RemoteAiRunner } from "@/lib/ai";
+import { aiInterpretText, aiMapTabular, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import { readStatementLines } from "@/lib/app/line-reader";
 import { STATEMENT_DATE_FORMATS, type StatementDateFormat } from "@/lib/dates";
@@ -212,8 +212,9 @@ function TabularDoc({ doc, accountId, month, aiOn }: { doc: Extract<Doc, { kind:
         {aiOn && (
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiMapTabular(new RemoteAiRunner({ accessCode: aiCode }), ws!, { fileName: doc.name, rows: sheet.rows, accountId }, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
-            if (out.liveAi && out.data) { setRoles(rolesFromMapping({ ...s.mapping, ...out.data.mappingOverride } as typeof s.mapping, s.headers.length)); setAiNote(`Live AI (${out.model}) proposed these column roles — check them. ${out.data.questionsForUser.join(" ")}`); }
-            else setAiNote(`AI not used: ${out.error?.message ?? "unavailable"}. The automatic detection above is unchanged (no AI).`);
+            const r = describeAiResult(out);
+            if (r.usable && r.data) { setRoles(rolesFromMapping({ ...s.mapping, ...r.data.mappingOverride } as typeof s.mapping, s.headers.length)); setAiNote(`${r.label}: proposed column roles — check them. ${r.data.questionsForUser.join(" ")}`); }
+            else setAiNote(`${r.label}. The automatic detection above is unchanged (no AI).`);
           }}><Bot className="size-4" aria-hidden /> Ask AI to map columns</Button>
         )}
       </div>
@@ -300,14 +301,15 @@ function TextDoc({ doc, accountId, month, aiOn }: { doc: Extract<Doc, { kind: "t
         {aiOn && (
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiInterpretText(new RemoteAiRunner({ accessCode: aiCode }), ws!, { fileName: doc.name, pages: doc.pages, accountId }, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
-            if (out.liveAi && out.data) setReading({ doc: out.data, source: `Read by live AI (${out.model}); every row was checked against its line.` });
-            else setError(`AI not used: ${out.error?.message ?? "unavailable"} Use “Read transaction lines” instead (no AI).`);
+            const r = describeAiResult(out);
+            if (r.usable && r.data) { setError(null); setReading({ doc: r.data, source: `${r.label}; every row was checked against its line.` }); }
+            else setError(`${r.label}. Use “Read transaction lines” instead (no AI).`);
           }}><Bot className="size-4" aria-hidden /> Ask AI to read it</Button>
         )}
       </div>
       {reading && (
         <div className="space-y-2">
-          <Badge tone={reading.doc.by === "deterministic-line-reader" ? "neutral" : "caution"}>{reading.source}</Badge>
+          <Badge tone={reading.doc.by === "deterministic-line-reader" ? "neutral" : "caution"} className="max-w-full whitespace-normal rounded-lg">{reading.source}</Badge>
           <ul className="divide-y divide-line rounded-lg border border-line text-xs">
             {reading.doc.rows.map((r) => (
               <li key={`${r.page}-${r.line}`} className="flex justify-between gap-2 px-2 py-1"><span className="truncate">line {r.line} · {r.dateText} · {r.description}</span><span className={r.direction === "money_out" ? "text-ink" : "text-brand-700"}>{r.direction === "money_out" ? "out" : "in"} {r.amountText}</span></li>

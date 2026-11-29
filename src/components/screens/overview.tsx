@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
-import { aiInsights, RemoteAiRunner } from "@/lib/ai";
+import { aiInsights, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { overviewModel, type OverviewFilter } from "@/lib/app/overview";
 import { DEMO_DATASET } from "@/lib/app/state";
 import { fmt, fmtMonth } from "@/lib/format";
@@ -34,7 +34,7 @@ export function OverviewScreen() {
   const [f, setF] = useState<OverviewFilter>({ period: "lifetime" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [aiItems, setAiItems] = useState<{ title: string; text: string }[] | null>(null);
+  const [aiItems, setAiItems] = useState<{ badge: string; label: string; items: { title: string; text: string }[] } | null>(null);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const model = useMemo(() => (ws ? overviewModel(ws, f) : null), [ws, f]);
   if (!ws || !model) return null;
@@ -73,7 +73,7 @@ export function OverviewScreen() {
     setError(null);
     try {
       const { buildPdfReport } = await import("@/lib/reports/pdf");
-      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(aiItems ?? []).map((x) => ({ ...x, source: "Live AI — synthetic demo" }))];
+      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(aiItems?.items ?? []).map((x) => ({ ...x, source: `${aiItems!.label} (synthetic demo dataset)` }))];
       download(await buildPdfReport({ profileName: ws.engine.profile.name, generatedAt: new Date().toISOString(), model, insights }), `MoneyBhai-${safe}-report.pdf`, "application/pdf");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
@@ -139,11 +139,12 @@ export function OverviewScreen() {
               <>
                 <Button size="sm" variant="secondary" onClick={async () => {
                   const out = await aiInsights(new RemoteAiRunner({ accessCode: aiCode }), ws, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
-                  if (out.liveAi && out.data && "insights" in (out.data as object)) { setAiItems((out.data as { insights: { title: string; text: string }[] }).insights); setAiNote(`Live AI (${out.model}), synthetic demo figures only; every number was checked against the approved figures.`); }
-                  else setAiNote(`AI not used: ${out.error?.message ?? "unavailable"}.`);
+                  const r = describeAiResult(out);
+                  if (r.usable && r.data && "insights" in (r.data as object)) { setAiItems({ badge: r.badge, label: r.label, items: (r.data as { insights: { title: string; text: string }[] }).insights }); setAiNote(`${r.label}. These use the built-in synthetic demo dataset's figures (not your approved ledger); every number was checked against those figures.`); }
+                  else { setAiItems(null); setAiNote(`${r.label}.`); }
                 }}><Bot className="size-4" aria-hidden /> Ask AI for more insights</Button>
                 {aiNote && <p className="text-xs text-ink-muted">{aiNote}</p>}
-                {aiItems?.map((x) => <p key={x.title} className="text-sm"><Badge tone="caution" className="mr-2">Live AI</Badge><strong>{x.title}:</strong> {x.text}</p>)}
+                {aiItems?.items.map((x) => <p key={x.title} className="text-sm"><Badge tone="caution" className="mr-2">{aiItems.badge}</Badge><strong>{x.title}:</strong> {x.text}</p>)}
               </>
             )}
           </CardContent>

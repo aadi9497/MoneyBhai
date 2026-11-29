@@ -16,7 +16,8 @@ export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 256 * 1024;
 const config = aiConfigFromEnv(process.env);
-const ai = new AiRuntime({ config, provider: providerFromConfig(config), approvedDatasets: APPROVED_DATASET_IDS });
+const liveProvider = providerFromConfig(config);
+const ai = new AiRuntime({ config, provider: liveProvider, approvedDatasets: APPROVED_DATASET_IDS });
 /** Requests without the owner's access code get the labelled manual fallback — they can never spend the owner's quota. */
 const manual = new AiRuntime({ config, provider: new ManualProvider(), approvedDatasets: APPROVED_DATASET_IDS });
 
@@ -82,8 +83,13 @@ export async function POST(request: Request) {
     return json(400, { error: { code: "bad_request", message: "Body must be JSON." } });
   }
   try {
-    const rt = authorised(request) ? ai : manual;
+    const allowed = authorised(request);
+    const rt = allowed ? ai : manual;
     const outcome = "datasetId" in parsed ? await runDemoOperation(rt, parsed.datasetId, parsed.operation) : await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
+    // A provider is configured but this request has no valid access code: say so, rather than "not configured".
+    if (!allowed && liveProvider.live && outcome && "error" in outcome && typeof outcome.error === "object" && outcome.error?.code === "ai_disabled") {
+      return json(200, { ...outcome, error: { code: "access_code_required", message: "Live AI needs the owner's access code. No model was called." } });
+    }
     return json(200, outcome);
   } catch {
     // Never echo internals (or data) back.
