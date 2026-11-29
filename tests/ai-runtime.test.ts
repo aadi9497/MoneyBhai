@@ -177,10 +177,10 @@ describe("insights use approved figures only", () => {
     ws = recordClarifications(ws, D.month, clarificationsInput.parse({ answers: ["additional_sources", "shared", "reimbursements", "manual_items", "other"].map((id) => ({ id: `mandatory:${id}`, answer: "No." })) }), NOW);
     const p = buildPreview(ws, D.month, NOW);
     ws = approveMonthFromPreview(recordPreview(ws, p), D.month, { previewHash: p.hash, userStatement: "Yes, I approve this preview as final.", now: NOW }); // the user's approval
-    const reply = { insights: [{ title: "Food", kind: "observation", text: "You spent {{category:food}}.", metricsUsed: ["category:food"] }, { title: "Invented", kind: "observation", text: "You could save 500.00 more.", metricsUsed: [] }] };
+    const reply = { insights: [{ type: "general_observation", title: "Food", metricIds: ["category:food"], observation: "Food was your only spending.", action: "" }, { type: "savings_opportunity", title: "Invented", metricIds: ["category:food"], observation: "You could save 500.00 more.", action: "" }] };
     const out = await aiInsights(runtime(new ScriptedModel(() => reply)), ws, DEMO);
     expect(out.data!.insights.map((i) => i.title)).toEqual(["Food"]);
-    expect(out.notes.join(" ")).toMatch(/Dropped insight “Invented”: it states a number that is not a reference to an approved figure/);
+    expect(out.notes.join(" ")).toMatch(/1 of 2 AI insight\(s\) rejected: 1 wrote a number itself/);
   });
 });
 

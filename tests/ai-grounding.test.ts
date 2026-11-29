@@ -21,11 +21,11 @@ import {
   type LlmResult,
 } from "@/lib/ai";
 import { buildDemoInsightsContext, rebuildApprovedDemo, type DemoInsightsContext } from "@/lib/app/demo-ledger";
-import { checkInsightClaims, insightsContext, renderInsightText } from "@/lib/app/insights-context";
+import { insightFigures, insightsContext, validateInsight } from "@/lib/app/insights-context";
 import { overviewModel } from "@/lib/app/overview";
 import { buildTxnViews } from "@/lib/finance/reconcile";
 import { fmt } from "@/lib/format";
-import { applyDecisions, approveMonthFromPreview, buildPreview, decisionInput, recordPreview, reopenMonthWithReason, type Workspace } from "@/lib/reconciliation";
+import { applyDecisions, approveMonthFromPreview, buildPreview, confirmSourceGate, createWorkspace, decisionInput, onboardingInput, recordClarifications, recordPreview, reopenMonthWithReason, type Workspace } from "@/lib/reconciliation";
 import { browserDemo, D, NOW, USER_CHOICES } from "./helpers-demo-browser";
 
 class ScriptedGemini implements LlmProvider {
@@ -55,8 +55,8 @@ function browserRunner(rt: AiRuntime, bodies: string[] = []) {
 
 const goodReply = () => ({
   insights: [
-    { title: "Where the money went", kind: "observation", text: "Hobbies took the largest share: {{category:hobbies}}, out of {{expenditure}}.", metricsUsed: ["category:hobbies", "expenditure"] },
-    { title: "Savings", kind: "observation", text: "You kept {{netSavings}}, a {{savingsRate}}.", metricsUsed: ["netSavings", "savingsRate"] },
+    { type: "top_category", title: "Hobbies lead your spending", metricIds: ["category:hobbies", "share:hobbies"], observation: "Hobbies is your largest category by a wide margin.", action: "Check whether every hobby purchase this month was planned." },
+    { type: "savings_performance", title: "You kept part of your income", metricIds: ["netSavings", "savingsRate"], observation: "Income exceeded personal expenditure, leaving a surplus.", action: "" },
   ],
 });
 
@@ -140,16 +140,65 @@ describe("3. AI insights agree with the approved dashboard", () => {
     const r = describeAiResult(out);
     expect(r).toMatchObject({ kind: "live", usable: true });
     expect(r.data!.contextHash).toBe(req.local.hash);
-    // What the model saw: the approved totals, as the Overview computes them.
+    // What the model saw: labels and calculated relationships in words — never a value it could copy.
     const sent = model.requests[0].user;
-    expect(sent).toContain(`{{income}} — total income = ${(dashboard.totals.incomeMinor / 100).toFixed(2)} AUD`);
-    expect(sent).toContain(`{{expenditure}} — total personal expenditure = ${(dashboard.totals.expensesMinor / 100).toFixed(2)} AUD`);
     const hobbies = dashboard.categories.find((c) => c.id === "hobbies")!;
-    expect(sent).toContain(`{{category:hobbies}} — Hobbies expenditure = ${(hobbies.totalMinor / 100).toFixed(2)} AUD`);
-    // What the user sees: every value is inserted by MoneyBhai, with its meaning.
-    const text = renderInsightText(r.data!.insights[0].text, req.local.metrics, "AUD");
-    expect(text).toBe(`Hobbies took the largest share: Hobbies expenditure (${fmt(hobbies.totalMinor, "AUD")}), out of total personal expenditure (${fmt(dashboard.totals.expensesMinor, "AUD")}).`);
-    expect(renderInsightText(r.data!.insights[1].text, req.local.metrics, "AUD")).toContain(`savings rate (${dashboard.totals.savingsRatePercent!.toFixed(2)}%)`);
+    expect(sent).toContain("category:hobbies — Hobbies expenditure: the largest category");
+    expect(sent).toContain("netSavings — net savings: income exceeded personal expenditure (a surplus)");
+    for (const v of [dashboard.totals.incomeMinor, dashboard.totals.expensesMinor, hobbies.totalMinor]) expect(sent).not.toContain((v / 100).toFixed(2));
+    // What the user sees: every value inserted by MoneyBhai, with its label, equal to the dashboard's.
+    const figures = insightFigures(r.data!.insights[0].metricIds, req.local.metrics, "AUD");
+    expect(figures[0]).toBe(`Hobbies expenditure: ${fmt(hobbies.totalMinor, "AUD")}`);
+    expect(figures[1]).toMatch(/^Hobbies share of personal expenditure: \d+\.\d{2}%$/);
+    expect(insightFigures(r.data!.insights[1].metricIds, req.local.metrics, "AUD")).toEqual([`Net savings: ${fmt(dashboard.totals.netSavingsMinor, "AUD")}`, `Savings rate: ${dashboard.totals.savingsRatePercent!.toFixed(2)}%`]);
+  });
+});
+
+describe("3b. Custom categories work dynamically (any supported profile, no demo specifics)", () => {
+  async function petOwner(): Promise<Workspace> {
+    let ws = createWorkspace(onboardingInput.parse({
+      profile: { id: "pet-owner", alias: "Pet owner (synthetic)", country: "GB", baseCurrency: "GBP", timezone: "Europe/London", sharedHousing: false, cashPolicy: "withdrawal_expense", sharedExpenseQuestionThreshold: null, housingExpenses: [] },
+      accounts: [{ id: "purse", alias: "Purse", kind: "cash", currency: "GBP", institution: null, last4: null, documentTypes: [], requiresStatements: false }],
+      incomeSources: [{ id: "wages", name: "Wages", kind: "salary", keywords: [] }],
+      categories: [
+        { op: "add", id: "pets", name: "Pets", description: "Pet food and vet visits", parentId: null, userStatement: "Add Pets." },
+        { op: "add", id: "garden", name: "Garden", description: "Plants and tools", parentId: null, userStatement: "Add Garden." },
+      ],
+      rules: [],
+      userStatement: "Synthetic test profile.",
+    }), "2026-03", NOW);
+    const entry = (date: string, description: string, amount: string, direction: "money_in" | "money_out", type: string, categoryId: string | null, incomeSourceId: string | null = null) =>
+      decisionInput.parse({ kind: "manual_entry", accountId: "purse", date, description, direction, amount, currency: "GBP", classification: { type, categoryId, incomeSourceId }, evidence: "synthetic receipt", dateBasis: "actual", userStatement: `${description} ${amount}` });
+    ws = applyDecisions(ws, [
+      entry("2026-03-01", "Wages", "1500.00", "money_in", "income", null, "wages"),
+      entry("2026-03-05", "Vet visit", "240.00", "money_out", "personal_expense", "pets"),
+      entry("2026-03-09", "Seed trays", "35.50", "money_out", "personal_expense", "garden"),
+      entry("2026-03-12", "Groceries", "120.00", "money_out", "personal_expense", "food"),
+    ], NOW).ws;
+    ws = confirmSourceGate(ws, "2026-03", "Every source is in.", NOW);
+    ws = recordClarifications(ws, "2026-03", { answers: ws.months["2026-03"].clarifications.filter((c) => c.kind === "mandatory" && c.id !== "mandatory:housing").map((c) => ({ id: c.id, answer: "No.", finalPersonalHousing: null })), add: [] }, NOW);
+    const p = buildPreview(ws, "2026-03", NOW);
+    return approveMonthFromPreview(recordPreview(ws, p), "2026-03", { previewHash: p.hash, userStatement: "Yes, I explicitly approve the complete March 2026 preview as final.", now: NOW });
+  }
+
+  it("the largest custom category is found from the approved figures and its figures are labelled with its own name", async () => {
+    const ws = await petOwner();
+    const ctx = insightsContext(ws, { period: "lifetime" });
+    const largest = ctx.metrics.filter((m) => m.family === "category").sort((a, b) => b.minor - a.minor)[0];
+    const others = ctx.metrics.filter((m) => m.family === "category" && m.minor > 0 && m.key !== largest.key);
+    const model = new ScriptedGemini(() => ({
+      insights: [
+        { type: "top_category", title: "Your biggest cost", metricIds: [largest.key], observation: "This category took the most of your spending.", action: "" },
+        { type: "top_category", title: "Wrong", metricIds: [others[0].key], observation: "This category was the largest.", action: "" },
+      ],
+    }));
+    const out = await aiInsights(serverRuntime(model), ws, ORIGIN, { period: "lifetime" });
+    expect(out.data!.insights.map((x) => x.title)).toEqual(["Your biggest cost"]);
+    expect(out.data!.diagnostics.rejected).toEqual({ not_largest_category: 1 });
+    const dashboard = overviewModel(ws, { period: "lifetime" });
+    const top = dashboard.categories[0];
+    expect(insightFigures(out.data!.insights[0].metricIds, ctx.metrics, "GBP")).toEqual([`${top.name} expenditure: ${fmt(top.totalMinor, "GBP")}`]);
+    expect(model.requests[0].user).toContain(`${largest.key} — ${top.name} expenditure: the largest category`);
   });
 });
 
@@ -250,38 +299,65 @@ describe("7. Fresh and cached grounded insights are usable and labelled correctl
   });
 });
 
-describe("8. Invalid numerical claims are rejected", () => {
+describe("8. Invalid claims are rejected; realistic valid replies survive", () => {
   const metrics = [
-    { key: "income", family: "income" as const },
-    { key: "expenditure", family: "expenditure" as const },
-    { key: "netSavings", family: "netSavings" as const },
-    { key: "category:food", family: "category" as const },
+    { key: "income", label: "total income", family: "income" as const, minor: 42000 },
+    { key: "expenditure", label: "total personal expenditure", family: "expenditure" as const, minor: 33860 },
+    { key: "netSavings", label: "net savings", family: "netSavings" as const, minor: 8140 },
+    { key: "savingsRate", label: "savings rate", family: "savingsRate" as const, minor: 1938 },
+    { key: "category:hobbies", label: "Hobbies expenditure", family: "category" as const, minor: 22520, subject: "hobbies" },
+    { key: "category:food", label: "Food expenditure", family: "category" as const, minor: 4210, subject: "food" },
+    { key: "share:food", label: "Food share of personal expenditure", family: "share" as const, minor: 1243, subject: "food" },
+    { key: "change:food", label: "change in Food expenditure, Jun 2026 to Jul 2026", family: "change" as const, minor: -1500, subject: "food" },
   ];
-  const check = (text: string, metricsUsed: string[], title = "Insight") => checkInsightClaims({ title, text, metricsUsed }, metrics);
-  it("rejects free numbers, wrong meanings, unknown or unlisted references and numeric titles", () => {
-    expect(check("You spent 338.60 this month.", [])).toMatchObject({ ok: false, problem: expect.stringMatching(/states a number/) });
-    expect(check("Your total spending was {{category:food}}.", ["category:food"])).toMatchObject({ ok: false, problem: expect.stringMatching(/different meaning/) });
-    expect(check("Your income was {{expenditure}}.", ["expenditure"])).toMatchObject({ ok: false, problem: expect.stringMatching(/different meaning/) });
-    expect(check("You saved {{income}}.", ["income"])).toMatchObject({ ok: false });
-    expect(check("Rent was {{category:rent}}.", ["category:rent"])).toMatchObject({ ok: false, problem: expect.stringMatching(/unknown figures/) });
-    expect(check("Food was {{category:food}}.", [])).toMatchObject({ ok: false, problem: expect.stringMatching(/metricsUsed/) });
-    expect(check("Food cost {{category:food}}.", ["category:food"], "Top 3 tips")).toMatchObject({ ok: false, problem: expect.stringMatching(/title/) });
-    expect(check("Food came to {{category:food}}, and in total you spent {{expenditure}}.", ["category:food", "expenditure"])).toMatchObject({ ok: true });
-    expect(check("Out of your total spending, food took {{category:food}}.", ["category:food"])).toMatchObject({ ok: true });
+  const years = new Set(["2026"]);
+  const v = (x: Partial<{ type: string; title: string; metricIds: string[]; observation: string; action: string }>) => validateInsight({ type: "general_observation", title: "Insight", metricIds: ["income"], observation: "Words only.", action: "", ...x }, metrics, years);
+
+  it("rejects numbers, wrong 'largest' claims, contradictions, unknown or ill-fitting figures", () => {
+    expect(v({ observation: "You spent 338.60 this month." })).toMatchObject({ ok: false, reason: "stated_number" });
+    expect(v({ title: "Top 3 tips" })).toMatchObject({ ok: false, reason: "stated_number" });
+    expect(v({ observation: "Food was about 12% of spending." })).toMatchObject({ ok: false, reason: "stated_number" });
+    expect(v({ type: "top_category", metricIds: ["category:food"], observation: "Food is your largest category." })).toMatchObject({ ok: false, reason: "not_largest_category" });
+    expect(v({ type: "savings_performance", metricIds: ["netSavings"], observation: "You overspent and ran a deficit." })).toMatchObject({ ok: false, reason: "contradicts_savings" });
+    expect(v({ type: "category_change", metricIds: ["change:food"], observation: "Food spending rose." })).toMatchObject({ ok: false, reason: "contradicts_change" });
+    expect(v({ metricIds: ["category:rent"] })).toMatchObject({ ok: false, reason: "unknown_metric" });
+    expect(v({ metricIds: [] })).toMatchObject({ ok: false, reason: "no_metrics" });
+    expect(v({ type: "income_vs_expenditure", metricIds: ["category:food"] })).toMatchObject({ ok: false, reason: "type_metric_mismatch" });
+    expect(v({ type: "budget_tip" })).toMatchObject({ ok: false, reason: "unknown_type" });
+    expect(v({ observation: "  " })).toMatchObject({ ok: false, reason: "empty_text" });
   });
 
-  it("the server drops invalid insights and keeps valid ones, and hypothetical ideas are labelled as such", async () => {
+  it("accepts realistic Gemini formatting: braces, labels or different case in ids, Title Case types, Markdown, the period's year", () => {
+    const ok = v({ type: "Top Category", title: "**Hobbies** dominate July 2026", metricIds: ["{{category:hobbies}}", "Hobbies expenditure"], observation: "Hobbies is your largest category this month, well ahead of everything else.", action: "Set a monthly limit for hobby supplies." });
+    expect(ok).toMatchObject({ ok: true, insight: { type: "top_category", title: "Hobbies dominate July 2026", metricIds: ["category:hobbies"] } });
+    expect(v({ type: "savings-opportunity", metricIds: ["SHARE:FOOD", "category:food"], observation: "Food is a smaller but regular cost; eating out less often could add to your savings." })).toMatchObject({ ok: true });
+    expect(v({ type: "category_change", metricIds: ["change:food"], observation: "Food spending fell compared with the previous month." })).toMatchObject({ ok: true });
+    expect(v({ type: "savings_performance", metricIds: ["savingsRate", "netSavings"], observation: "You kept a healthy part of your income as savings." })).toMatchObject({ ok: true });
+  });
+
+  it("the server keeps valid insights, drops invalid ones and reports sanitised reasons", async () => {
     const ws = await browserDemo();
     const reply = {
       insights: [
-        { title: "Wrong total", kind: "observation", text: "Your total spending was {{category:hobbies}}.", metricsUsed: ["category:hobbies"] },
-        { title: "Invented", kind: "observation", text: "You spent 500.00 on hobbies.", metricsUsed: [] },
-        { title: "Idea", kind: "hypothetical", text: "If you set a budget for hobbies, {{category:hobbies}} would be the place to start.", metricsUsed: ["category:hobbies"] },
+        { type: "top_category", title: "Food leads", metricIds: ["category:food"], observation: "Food is your largest category.", action: "" },
+        { type: "spending_concern", title: "Big spend", metricIds: ["category:hobbies"], observation: "You spent 225.20 on hobbies.", action: "" },
+        { type: "savings_opportunity", title: "Hobby budget", metricIds: ["category:hobbies", "share:hobbies"], observation: "Hobbies take the biggest share of what you spend, so a small cut there would matter most.", action: "Try a monthly hobby budget." },
       ],
     };
     const { out } = await approvedInsights(ws, { period: "lifetime" }, new ScriptedGemini(() => reply));
-    expect(out.data!.insights.map((x) => [x.title, x.kind])).toEqual([["Idea", "hypothetical"]]);
-    expect(out.notes.join(" ")).toMatch(/Dropped insight “Wrong total”.*Dropped insight “Invented”/);
+    expect(out.data!.insights.map((x) => x.title)).toEqual(["Hobby budget"]);
+    expect(out.data!.diagnostics).toEqual({ received: 3, kept: 1, rejected: { not_largest_category: 1, stated_number: 1 } });
+    expect(out.notes.join(" ")).toMatch(/2 of 3 AI insight\(s\) rejected: 1 called a category the largest when it is not; 1 wrote a number itself/);
+    expect(out.notes.join(" ")).not.toMatch(/225/);
+  });
+
+  it("if every insight is invalid the reply is still labelled as AI but carries no insights (the UI keeps the calculated ones)", async () => {
+    const ws = await browserDemo();
+    const { out } = await approvedInsights(ws, { period: "lifetime" }, new ScriptedGemini(() => ({ insights: [{ type: "general_observation", title: "Spend", metricIds: ["expenditure"], observation: "You spent 338.60.", action: "" }] })));
+    const r = describeAiResult(out);
+    expect(r).toMatchObject({ kind: "live", usable: true });
+    expect(r.data!.insights).toEqual([]);
+    expect(r.data!.diagnostics).toMatchObject({ received: 1, kept: 0, rejected: { stated_number: 1 } });
   });
 });
 

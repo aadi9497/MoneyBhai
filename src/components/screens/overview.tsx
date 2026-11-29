@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
 import { aiInsights, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { buildDemoInsightsContext } from "@/lib/app/demo-ledger";
-import { insightsContextFromModel, renderInsightText } from "@/lib/app/insights-context";
+import { describeDiagnostics, insightFigures, insightsContextFromModel } from "@/lib/app/insights-context";
 import { overviewModel, type OverviewFilter } from "@/lib/app/overview";
 import { DEMO_DATASET } from "@/lib/app/state";
 import { fmt, fmtMonth } from "@/lib/format";
@@ -37,7 +37,7 @@ export function OverviewScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // AI insights are bound to the exact approved context they were made for (figures, filters, ledger versions).
-  const [aiItems, setAiItems] = useState<{ key: string; badge: string; label: string; items: { title: string; text: string; kind: "observation" | "hypothetical" }[] } | null>(null);
+  const [aiItems, setAiItems] = useState<{ key: string; badge: string; label: string; items: { title: string; observation: string; action: string | null; figures: string[]; type: string }[] } | null>(null);
   const [aiNote, setAiNote] = useState<{ key: string; text: string } | null>(null);
   const model = useMemo(() => (ws ? overviewModel(ws, f) : null), [ws, f]);
   if (!ws || !model) return null;
@@ -80,7 +80,7 @@ export function OverviewScreen() {
     setError(null);
     try {
       const { buildPdfReport } = await import("@/lib/reports/pdf");
-      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(currentAi?.items ?? []).map((x) => ({ title: x.title, text: x.text, source: `${currentAi!.label}${x.kind === "hypothetical" ? " — hypothetical" : ""}` }))];
+      const insights = [...model.insights.map((x) => ({ ...x, source: "Calculated by MoneyBhai (no AI)" })), ...(currentAi?.items ?? []).map((x) => ({ title: x.title, text: `${x.observation}${x.figures.length ? ` Figures (verified by MoneyBhai): ${x.figures.join("; ")}.` : ""}${x.action ? ` Suggested action: ${x.action}` : ""}`, source: currentAi!.label }))];
       download(await buildPdfReport({ profileName: ws.engine.profile.name, generatedAt: new Date().toISOString(), model, insights }), `MoneyBhai-${safe}-report.pdf`, "application/pdf");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
@@ -155,16 +155,29 @@ export function OverviewScreen() {
                   const out = await aiInsights(new RemoteAiRunner({ accessCode: aiCode }), ws, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id }, f, request.context);
                   const r = describeAiResult(out);
                   if (r.usable && r.data && r.data.contextHash === at.hash) {
-                    const items = r.data.insights.map((x) => ({ title: x.title, kind: x.kind, text: renderInsightText(x.text, at.metrics, at.currency) }));
-                    setAiItems({ key: at.key, badge: r.badge, label: r.label, items });
-                    setAiNote({ key: at.key, text: items.length ? `${r.label}. Grounded in this view's approved figures (${at.period}); each figure is inserted by MoneyBhai with its label.` : `${r.label}, but no insight passed MoneyBhai's checks, so none is shown.` });
+                    const items = r.data.insights.map((x) => ({ title: x.title, observation: x.observation, action: x.action, type: x.type, figures: insightFigures(x.metricIds, at.metrics, at.currency) }));
+                    const d = r.data.diagnostics;
+                    const why = describeDiagnostics(d);
+                    setAiItems(items.length ? { key: at.key, badge: r.badge, label: r.label, items } : null);
+                    setAiNote({
+                      key: at.key,
+                      text: items.length
+                        ? `${r.label}. Grounded in this view's approved figures (${at.period}); every figure is inserted by MoneyBhai.${why ? ` ${d.received - d.kept} of ${d.received} AI insight(s) were not shown: ${why}.` : ""}`
+                        : `${r.label} responded, but none of its ${d.received} insight(s) passed MoneyBhai's checks${why ? ` (${why})` : ""}. No AI insight is shown; the calculated insights above use your approved figures.`,
+                    });
                   } else {
                     setAiItems(null);
                     setAiNote({ key: at.key, text: `${r.label}. The calculated insights above use your approved figures.` });
                   }
                 }}><Bot className="size-4" aria-hidden /> Ask AI for more insights</Button>
                 {currentNote && <p className="text-xs text-ink-muted" data-testid="ai-insights-note">{currentNote}</p>}
-                {currentAi?.items.map((x) => <p key={x.title} className="text-sm" data-testid="ai-insight"><Badge tone="caution" className="mr-2">{currentAi.badge}{x.kind === "hypothetical" ? " · Hypothetical" : ""}</Badge><strong>{x.title}:</strong> {x.text}</p>)}
+                {currentAi?.items.map((x, n) => (
+                  <div key={`${n}-${x.title}`} className="space-y-1 rounded-lg border border-caution-200 p-2 text-sm" data-testid="ai-insight" data-type={x.type}>
+                    <p><Badge tone="caution" className="mr-2">{currentAi.badge}</Badge><strong>{x.title}:</strong> {x.observation}</p>
+                    {x.figures.length > 0 && <p className="text-xs text-ink-muted" data-testid="ai-insight-figures">Figures (verified by MoneyBhai): {x.figures.join(" · ")}</p>}
+                    {x.action && <p className="text-xs"><strong>Suggested action:</strong> {x.action}</p>}
+                  </div>
+                ))}
               </>
             )}
           </CardContent>

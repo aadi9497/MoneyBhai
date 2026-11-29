@@ -21,9 +21,9 @@ import {
   type Workspace,
 } from "@/lib/reconciliation";
 import type { interpretedDocument } from "@/lib/reconciliation/schemas";
-import { insightsContextFromModel } from "@/lib/app/insights-context";
+import { insightsContextFromModel, periodYears, validateInsights } from "@/lib/app/insights-context";
 import { overviewModel, type OverviewFilter } from "@/lib/app/overview";
-import { OPERATIONS, unredactInterpretation, type ClassifyResult, type InsightsReply, type RuleProposal, type TabularResult } from "./operations";
+import { unredactInterpretation, type ClassifyResult, type InsightsResult, type RuleProposal, type TabularResult } from "./operations";
 import type { DataOrigin } from "./privacy";
 import type { AiRunner as AiRuntime } from "./runtime";
 import type { AiOperation, AiOutcome } from "./types";
@@ -233,25 +233,30 @@ export function applyAiQuestions(ws: Workspace, month: string, outcome: Awaited<
 // 6. Insights from approved figures only
 // ---------------------------------------------------------------------------
 
-export type InsightsData = { insights: InsightsReply["insights"]; contextHash: string };
+export type InsightsData = InsightsResult & { contextHash: string };
 
 /**
  * AI insights grounded in the approved overview model for these filters — the same model the Overview KPIs,
- * charts, deterministic insights and PDF use. The model refers to metrics by key only; every claim is checked
- * here against THIS context, and a reply produced for a different context (hash mismatch) is never used.
+ * charts, deterministic insights and PDF use. The model returns structured insights (type, metric ids,
+ * words); MoneyBhai supplies every figure. Each insight is re-validated here against THIS context, and a reply
+ * produced for a different context (hash mismatch) is never used.
  * For the synthetic demo via the browser, `demoContext` lets the server rebuild the same approved context.
  */
 export async function aiInsights(rt: AiRuntime, ws: Workspace, origin: DataOrigin, filter: OverviewFilter = { period: "lifetime" }, demoContext?: unknown): Promise<AiOutcome<InsightsData>> {
   const model = overviewModel(ws, filter);
   const ctx = insightsContextFromModel(model, filter);
   if (!ctx.approvedMonths) return { operation: "insights", status: "fallback", liveAi: false, provider: rt.provider.name, model: rt.provider.model, data: null, fallback: { label: "No approved months in this view — insights use approved figures only", data: [] }, error: null, provisional: true, notes: [] };
-  const input = { currency: ctx.currency, period: ctx.period, metrics: ctx.metrics.map(({ key, label, family, kind, value }) => ({ key, label, family, kind, value })) };
+  const input = { currency: ctx.currency, period: ctx.period, metrics: ctx.metrics.map(({ key, label, family, kind, value, minor, subject }) => ({ key, label, family, kind, value, minor, ...(subject ? { subject } : {}) })) };
   const out = await rt.run<Partial<InsightsData>>({ operation: "insights", profileId: profileId(ws), origin, input, fallback: { label: "Calculated insights from your approved figures (no AI)", data: model.insights }, ...(demoContext !== undefined ? { demoContext } : {}) });
   if (!out.data || !Array.isArray(out.data.insights)) return { ...out, data: null } as AiOutcome<InsightsData>;
   if (out.data.contextHash !== undefined && out.data.contextHash !== ctx.hash) {
     return { ...out, status: "error", liveAi: false, data: null, error: { code: "context_mismatch", message: "The AI's figures did not match this view's approved figures." }, notes: [...out.notes, "Insights produced for a different financial context are never shown."] };
   }
-  const checked = OPERATIONS.insights.validate({ insights: out.data.insights }, input);
-  const kept = checked.ok ? checked.data.insights : [];
-  return { ...out, data: { insights: kept, contextHash: ctx.hash }, notes: [...out.notes, ...(checked.ok ? checked.notes : [])] };
+  // Re-check every insight against this context (the server already dropped invalid ones; its counts are kept).
+  const again = validateInsights(out.data.insights, ctx.metrics, periodYears(ctx.period, ctx.metrics));
+  const server = out.data.diagnostics;
+  const rejected = { ...(server?.rejected ?? {}) };
+  for (const [k, n] of Object.entries(again.diagnostics.rejected)) rejected[k as keyof typeof rejected] = (rejected[k as keyof typeof rejected] ?? 0) + (n ?? 0);
+  const diagnostics = { received: server?.received ?? again.diagnostics.received, kept: again.insights.length, rejected };
+  return { ...out, data: { insights: again.insights, diagnostics, contextHash: ctx.hash } };
 }
