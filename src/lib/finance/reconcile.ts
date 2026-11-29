@@ -497,9 +497,9 @@ export function ledgerEntry(view: TxnView): LedgerEntry {
     note: view.txn.note,
     reportedSentMinor: c.reportedSentMinor ?? 0,
     reportedReceivedMinor: c.reportedReceivedMinor ?? 0,
-    personalShareMinor: view.housingShareMinor !== null && c.expenseMinor !== 0 ? view.housingShareMinor : personalShareApplies(view) ? view.personalShare!.shareMinor : null,
+    personalShareMinor: view.housingShareMinor !== null && c.categoryId !== null ? view.housingShareMinor : personalShareApplies(view) ? view.personalShare!.shareMinor : null,
     adjustmentReason:
-      view.housingShareMinor !== null && c.expenseMinor !== 0
+      view.housingShareMinor !== null && c.categoryId !== null
         ? "Original bill replaced by your confirmed personal housing amount"
         : personalShareApplies(view)
           ? view.personalShare!.reason

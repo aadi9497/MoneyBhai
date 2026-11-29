@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createDemoWorkspace, createPersonalWorkspace, emptyApp, isDemo, removeWorkspace, resetDemo as resetDemoData, restoreFrom, type AppData } from "@/lib/app/state";
+import { createDemoWorkspace, createPersonalWorkspace, emptyApp, isDemo, removeWorkspace, resetDemo as resetDemoData, restoreFrom, upgradeApp, type AppData } from "@/lib/app/state";
 import { buildTxnViews, type TxnView } from "@/lib/finance/reconcile";
 import type { MonthKey, ProfileState } from "@/lib/finance/types";
 import { applyDecisions, decisionInput, type DecisionInput, type OnboardingInput, type Workspace } from "@/lib/reconciliation";
@@ -27,6 +27,9 @@ interface FinanceContextValue {
   demo: boolean;
   month: MonthKey | null;
   setMonth: (month: MonthKey | null) => void;
+  /** A step of Monthly Reconciliation to open next (e.g. from an approval blocker elsewhere). In memory only. */
+  focus: { month: MonthKey; step: string; questionId?: string } | null;
+  setFocus: (focus: { month: MonthKey; step: string; questionId?: string } | null) => void;
   /** Apply a pure workspace update. Returns an error message, or null on success. */
   update: (fn: (ws: Workspace) => Workspace) => string | null;
   /** Apply user decisions (each with the user's statement) through the reconciliation library. */
@@ -52,18 +55,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [app, setApp] = useState<AppData>(emptyApp);
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState<MonthKey | null>(null);
+  const [focus, setFocus] = useState<FinanceContextValue["focus"]>(null);
   const [storage, setStorage] = useState<FinanceContextValue["storage"]>("pending");
   const [savedApp, setSavedApp] = useState<AppData | null>(null);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [aiCode, setAiCode] = useState("");
   const loaded = useRef(false);
+  // The newest state, updated synchronously: consecutive updates in one event always build on each other (none is lost).
+  const latest = useRef<AppData>(app);
 
   useEffect(() => {
     let cancelled = false;
     loadState().then((saved) => {
       if (cancelled) return;
       if (saved?.schemaVersion === 2) {
-        setApp(saved);
+        const upgraded = upgradeApp(saved);
+        latest.current = upgraded;
+        setApp(upgraded);
         setSavedApp(saved);
       }
       loaded.current = true;
@@ -91,19 +99,27 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const state = ws?.engine ?? null;
   const views = useMemo(() => (state ? buildTxnViews(state) : []), [state]);
 
+  const commit = useCallback((next: AppData) => {
+    latest.current = next;
+    setApp(next);
+  }, []);
+  const mutate = useCallback((fn: (current: AppData) => AppData) => commit(fn(latest.current)), [commit]);
+
   const update = useCallback(
     (fn: (w: Workspace) => Workspace) => {
-      if (!ws || !app.activeId) return "Create or open a profile first.";
+      const current = latest.current;
+      const id = current.activeId;
+      const base = id ? current.workspaces[id] : null;
+      if (!base || !id) return "Create or open a profile first.";
       try {
-        const next = fn(ws);
-        const id = app.activeId;
-        setApp((current) => ({ ...current, workspaces: { ...current.workspaces, [id]: next } }));
+        const next = fn(base);
+        commit({ ...current, workspaces: { ...current.workspaces, [id]: next } });
         return null;
       } catch (error) {
         return message(error);
       }
     },
-    [ws, app.activeId],
+    [commit],
   );
 
   const decide = useCallback(
@@ -128,11 +144,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     demo: isDemo(app, app.activeId),
     month,
     setMonth,
+    focus,
+    setFocus,
     update,
     decide,
     startPersonal: (input, m) => {
       try {
-        setApp((current) => createPersonalWorkspace(current, input, m));
+        mutate((current) => createPersonalWorkspace(current, input, m));
         setMonth(m);
         return null;
       } catch (error) {
@@ -140,22 +158,22 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
     },
     startDemo: () => {
-      setApp((current) => createDemoWorkspace(current));
+      mutate((current) => createDemoWorkspace(current));
       setMonth(null);
     },
     switchProfile: (id) => {
-      setApp((current) => (current.workspaces[id] ? { ...current, activeId: id } : current));
+      mutate((current) => (current.workspaces[id] ? { ...current, activeId: id } : current));
       setMonth(null);
     },
-    deleteProfile: (id) => setApp((current) => removeWorkspace(current, id)),
+    deleteProfile: (id) => mutate((current) => removeWorkspace(current, id)),
     resetDemo: () => {
-      setApp((current) => resetDemoData(current));
+      mutate((current) => resetDemoData(current));
       setMonth(null);
     },
     restore: (json) => {
       try {
         const next = restoreFrom(json);
-        setApp(next);
+        commit(next);
         setMonth(null);
         return null;
       } catch (error) {

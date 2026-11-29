@@ -272,6 +272,12 @@ export interface FinancialRule {
   reason: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * "learned": approved from a recurring historical pattern. Learned rules always rank below every explicit
+   * rule (created by the user or confirmed from their written rules), whatever their priority or age.
+   * Absent = explicit.
+   */
+  tier?: "learned";
 }
 
 // ---------------------------------------------------------------------------

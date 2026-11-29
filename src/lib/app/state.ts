@@ -5,7 +5,7 @@
  * approved synthetic dataset and is flagged, labelled and isolated.
  */
 import { DEMO_DATASETS } from "@/lib/ai/demo-datasets";
-import { createWorkspace, onboardingInput, SKILL_NAME, WORKSPACE_SCHEMA_VERSION, type OnboardingInput, type Workspace } from "@/lib/reconciliation";
+import { createWorkspace, onboardingInput, repairWorkspace, SKILL_NAME, WORKSPACE_SCHEMA_VERSION, type OnboardingInput, type Workspace } from "@/lib/reconciliation";
 
 export const APP_SCHEMA_VERSION = 2 as const;
 
@@ -55,6 +55,22 @@ export function removeWorkspace(app: AppData, id: string): AppData {
   return { ...app, workspaces, demoIds: app.demoIds.filter((x) => x !== id), activeId: app.activeId === id ? (rest[0] ?? null) : app.activeId };
 }
 
+/**
+ * Brings records saved by an earlier version up to date when they are loaded or restored. It only adds
+ * what later versions need (see repairWorkspace); transactions, documents, decisions and approved months are kept exactly.
+ */
+export function upgradeApp(app: AppData): AppData {
+  let changed = false;
+  const workspaces = Object.fromEntries(
+    Object.entries(app.workspaces).map(([id, ws]) => {
+      const next = repairWorkspace(ws);
+      if (next !== ws) changed = true;
+      return [id, next];
+    }),
+  );
+  return changed ? { ...app, workspaces } : app;
+}
+
 export const isDemo = (app: AppData, id: string | null) => !!id && app.demoIds.includes(id);
 
 function uniqueId(app: AppData, base: string): string {
@@ -82,5 +98,5 @@ export function restoreFrom(json: unknown): AppData {
     if (ws?.skill !== SKILL_NAME || ws.schemaVersion !== WORKSPACE_SCHEMA_VERSION || ws.engine?.profile?.id !== id) throw new Error(`Profile “${id}” in the backup is not a valid MoneyBhai workspace.`);
   }
   const ids = Object.keys(b.app.workspaces);
-  return { schemaVersion: APP_SCHEMA_VERSION, workspaces: b.app.workspaces, demoIds: (b.app.demoIds ?? []).filter((id) => ids.includes(id)), activeId: b.app.activeId && ids.includes(b.app.activeId) ? b.app.activeId : (ids[0] ?? null) };
+  return upgradeApp({ schemaVersion: APP_SCHEMA_VERSION, workspaces: b.app.workspaces, demoIds: (b.app.demoIds ?? []).filter((id) => ids.includes(id)), activeId: b.app.activeId && ids.includes(b.app.activeId) ? b.app.activeId : (ids[0] ?? null) });
 }

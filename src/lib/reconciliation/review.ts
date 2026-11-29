@@ -17,6 +17,7 @@ import { buildMonthView, buildTxnViews, ledgerEntry, movementReportApplies, pers
 import type { MonthKey, MonthQuestionId, TransactionType } from "@/lib/finance/types";
 import { TYPE_LABELS } from "@/lib/format";
 import { toDecimalString, money } from "@/lib/money";
+import { HOUSING_QUESTION_ID, housingModel } from "./housing";
 import type { ClarificationsInput } from "./schemas";
 import type { ClarificationItem, InventoryItem, Workspace } from "./types";
 import { SkillError, amountToMinor, recordDecision, reportingCategory, session } from "./workspace";
@@ -51,7 +52,8 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
       if (a.finalPersonalHousing === null) throw new SkillError('The housing answer needs finalPersonalHousing: the confirmed personal housing total for the month ("0.00" if none).');
       finalPersonalHousingMinor = amountToMinor(a.finalPersonalHousing, ws.engine.profile.baseCurrency);
     }
-    items = items.map((i) => (i.id === a.id ? { ...i, answer: a.answer, answeredAt: now.toISOString(), ...(finalPersonalHousingMinor !== undefined ? { finalPersonalHousingMinor } : {}) } : i));
+    // A changed answer needs its treatment confirmed again; a housing answer given here (a total only) replaces any per-expense amounts.
+    items = items.map((i) => (i.id === a.id ? { ...i, answer: a.answer, answeredAt: now.toISOString(), ...(finalPersonalHousingMinor !== undefined ? { finalPersonalHousingMinor } : {}), ...(a.id === "mandatory:housing" ? { housingItems: null } : {}), treatment: i.answer === a.answer ? (i.treatment ?? null) : null } : i));
     ws = recordDecision(ws, { month, kind: "clarification", userStatement: a.answer, input: a, result: `Answered ${a.id}` }, now);
   }
   ws = { ...ws, months: { ...ws.months, [month]: { ...session(ws, month), clarifications: items } } };
@@ -62,13 +64,15 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
   let engine = ws.engine;
   for (const [id, q] of Object.entries(ENGINE_QUESTION)) {
     const text = answered(id);
-    if (text && !engine.resolutions.questions[month]?.[q!]) engine = answerMonthQuestion(engine, month, q!, { answer: label(text), note: text });
+    // An edited answer replaces the earlier one in the engine's month-end checks too.
+    const current = engine.resolutions.questions[month]?.[q!];
+    if (text && (current?.note !== text || current.answer !== label(text))) engine = answerMonthQuestion(engine, month, q!, { answer: label(text), note: text });
   }
   const sources = answered("mandatory:additional_sources");
   const manual = answered("mandatory:manual_items");
-  if (sources && manual && !engine.resolutions.questions[month]?.missing) {
-    engine = answerMonthQuestion(engine, month, "missing", { answer: label(sources) === "no" && label(manual) === "no" ? "no" : "yes_handled", note: `${sources} / ${manual}` });
-  }
+  const missing = sources && manual ? { answer: label(sources) === "no" && label(manual) === "no" ? ("no" as const) : ("yes_handled" as const), note: `${sources} / ${manual}` } : null;
+  const currentMissing = engine.resolutions.questions[month]?.missing;
+  if (missing && (currentMissing?.note !== missing.note || currentMissing.answer !== missing.answer)) engine = answerMonthQuestion(engine, month, "missing", missing);
   return { ...ws, engine };
 }
 
@@ -78,7 +82,7 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
 
 export interface GeneratedQuestion {
   id: string;
-  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate" | "housing_confirm" | "fee_link";
+  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
   txnIds: string[];
   question: string;
   /** Decision kind(s) that resolve it. */
@@ -125,6 +129,20 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
     if (v.effectiveType !== "personal_expense" || v.txn.amountMinor >= 0 || !cat || v.excludedAsDuplicate) continue;
     if (reportingCategory(ws, cat) !== "rent" || v.housingShareMinor !== null || issueIds.has(`housing_share:${v.txn.id}`)) continue;
     out.push({ id: `housing:${v.txn.id}`, kind: "housing_confirm", txnIds: [v.txn.id], question: `${describe(v, currency)} is a housing cost. What is your final personal amount for it this month? (The full amount only if you alone pay it — nothing is assumed from earlier months.)`, resolveWith: "housing_share (personalShare may equal the full amount)" });
+  }
+
+  // Per-expense housing amounts the user confirmed: each must be applied to its payment(s), and a housing payment
+  // left unmatched must not be counted on top of them.
+  const housingQ = ws.months[month]?.clarifications.find((c) => c.id === HOUSING_QUESTION_ID);
+  if (housingQ?.housingItems && housingQ.answer) {
+    const hm = housingModel(ws, month, views);
+    hm.items.forEach((item, i) => {
+      if (item.status !== "applied") out.push({ id: `housing_item:${i}:${item.name}`, kind: "housing_item", txnIds: item.links.map((l) => l.txnId), question: `${item.name}: ${item.message}`, resolveWith: "housing answer (link / manual entry)" });
+    });
+    for (const u of hm.unmatched) {
+      if (u.countedMinor === 0 || u.housingShareMinor === null) continue; // not counted, or asked by housing_confirm above
+      out.push({ id: `housing_unmatched:${u.txnId}`, kind: "housing_unmatched", txnIds: [u.txnId], question: `“${u.description}” (${u.date}) is counted as housing (${dec(u.countedMinor, currency)} ${currency}) but is not linked to any of your confirmed housing amounts, so it would be counted on top of them. Link it to one of your housing expenses, or set its personal amount to 0.00.`, resolveWith: "housing answer / housing_share" });
+    }
   }
 
   // Currency/foreign fees the engine could not tie to a purchase: ask which purchase they belong to.
@@ -425,6 +443,8 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
   const sections = {
     income: byType((r) => r.incomeMinor !== 0),
     expenses: rows.filter((r) => r.expenseMinor !== 0),
+    // Counted at a personal amount of zero that the user confirmed (housing, personal or shared share): decided, not unresolved.
+    zeroPersonal: rows.filter((r) => r.expenseMinor === 0 && r.categoryId !== null && (r.personalShareMinor === 0 || (r.type === "shared_expense" && r.decisionSource === "shared_expense"))),
     otherReceived: byType((r) => r.otherReceivedMinor !== 0 || r.reportedReceivedMinor !== 0),
     otherSent: byType((r) => r.otherSentMinor !== 0 || r.reportedSentMinor !== 0),
     investments: byType((r) => r.investmentMinor !== 0),
@@ -488,8 +508,8 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
   ];
   const housing = s.clarifications.find((c) => c.id === "mandatory:housing");
   if (housing?.finalPersonalHousingMinor != null) {
-    const rent = categoryTotals.find((c) => c.categoryId === "rent")?.totalMinor ?? 0;
-    validation.push(check("Rent (housing) total = the final personal housing amount you confirmed", housing.finalPersonalHousingMinor, rent));
+    // Housing counted: the Rent category (with its subcategories) plus any payment linked to a confirmed housing amount.
+    validation.push(check("Housing counted = the final personal housing amounts you confirmed", housing.finalPersonalHousingMinor, housingModel(ws, month, views).countedTotalMinor));
   }
 
   const layers: Record<DecisionLayer, number> = { user_decision: 0, user_historical_workbook: 0, deterministic_rule: 0, llm_interpretation_provisional: 0, unresolved: 0 };
@@ -525,7 +545,7 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     reportedReceivedMinor: t.reportedReceivedMinor ?? 0,
   };
   const personalShares: Preview["personalShares"] = mv.transactions
-    .filter((v) => (v.housingShareMinor !== null && v.contribution.expenseMinor !== 0) || personalShareApplies(v))
+    .filter((v) => (v.housingShareMinor !== null && v.contribution.categoryId !== null) || personalShareApplies(v))
     .map((v) => ({
       txnId: v.txn.id,
       date: v.txn.txnDate,
@@ -557,6 +577,8 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
     shared: monthShared.map((x) => [x.id, x.totalMinor, x.userShareMinor, x.participants]),
     clarifications: s.clarifications.map((c) => [c.id, c.answer]),
     sourceGate: s.sourceGate?.userStatement ?? null,
+    // Manual entries can be edited (imported rows cannot): an edited date, description or comment is a different preview.
+    ...(mv.transactions.some((v) => v.txn.origin === "manual") ? { manual: mv.transactions.filter((v) => v.txn.origin === "manual").map((v) => [v.txn.id, v.txn.txnDate, v.txn.description, v.txn.note]) } : {}),
   };
   const ready = mv.ready && gates.ready && validation.every((v) => v.ok) && unresolved.length === 0;
   const closure = engine.closures[month];

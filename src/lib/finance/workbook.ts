@@ -115,6 +115,47 @@ export interface HistoricalMapping {
    * user: each confirmation must be within one minor unit of the cell's value.
    */
   confirmedAmounts?: ConfirmedAmount[];
+  /**
+   * Round amounts with more decimal places than the currency allows to its precision, half away from zero,
+   * with exact decimal arithmetic (no floating point). The original value and the difference are kept on
+   * each row for audit. Used by the in-app migration; a confirmed amount for a cell always takes precedence.
+   */
+  roundToCurrency?: boolean;
+}
+
+export interface AmountRounding {
+  /** The cell's value as stored in the workbook. */
+  cellValue: string;
+  /** The amount used, at the currency's precision. */
+  amount: string;
+  /** amount − cellValue, exact (e.g. "0.005", "-0.0000000000000006"). */
+  difference: string;
+}
+
+/**
+ * Round a plain decimal string to `exponent` places, half away from zero, exactly (BigInt on the digits).
+ * Returns null when the text is not a plain decimal or already has at most `exponent` decimals.
+ *   "53.125" → 53.13 · "-20.125" → -20.13 · "1.2799999999999994" → 1.28 · "6.460000000000001" → 6.46
+ */
+export function roundDecimalHalfUp(text: string, exponent: number): AmountRounding | null {
+  const m = /^([-+])?(\d+)\.(\d+)$/.exec(text.trim());
+  if (!m || m[3].length <= exponent) return null;
+  const negative = m[1] === "-";
+  const scale = m[3].length;
+  const original = BigInt(m[2] + m[3]);
+  const drop = 10n ** BigInt(scale - exponent);
+  let kept = original / drop;
+  if ((original % drop) * 2n >= drop) kept += 1n;
+  const format = (v: bigint, places: number) => {
+    const digits = v.toString().padStart(places + 1, "0");
+    return places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits;
+  };
+  const rounded = `${negative && kept !== 0n ? "-" : ""}${format(kept, exponent)}`;
+  const diff = kept * drop - original; // in units of 10^-scale, for the magnitude
+  const signed = negative ? -diff : diff;
+  const abs = signed < 0n ? -signed : signed;
+  const difference = `${signed < 0n ? "-" : ""}${format(abs, scale)}`.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return { cellValue: text.trim(), amount: rounded, difference };
 }
 
 export interface ConfirmedAmount {
@@ -254,6 +295,8 @@ export interface HistoricalRow extends DraftRow {
   amountFormula?: string | null;
   /** The user's confirmation, when the cell was not a whole number of minor units. */
   amountConfirmation?: { cellValue: string; amount: string; userStatement: string } | null;
+  /** Automatic rounding to the currency's precision (roundToCurrency), with the original value and difference. */
+  amountRounding?: AmountRounding | null;
 }
 
 export interface HistoricalResult {
@@ -339,6 +382,20 @@ export function applyHistoricalMapping(
       rows[index][col] = c.amount.trim();
       confirmedAt.set(index, { cellValue, amount: c.amount.trim(), userStatement: c.userStatement });
     }
+    // Automatic, exact rounding of amounts with more decimal places than the currency allows (opt-in).
+    const roundedAt = new Map<number, AmountRounding>();
+    if (mapping.roundToCurrency && base.decimalSeparator === ".") {
+      const roundable = [...amountColumns, ...(mapping.shareColumn !== null ? [mapping.shareColumn] : [])];
+      for (let index = base.headerRow + 1; index < rows.length; index++) {
+        if (source.summaryRowIndices.has(index) || confirmedAt.has(index)) continue;
+        for (const col of roundable) {
+          const r = roundDecimalHalfUp(rows[index]?.[col] ?? "", exponent);
+          if (!r) continue;
+          rows[index][col] = r.amount;
+          if (amountColumns.includes(col)) roundedAt.set(index, r);
+        }
+      }
+    }
     const sheet: SheetRows = { ...source, rows };
     const amountFormulaAt = (index: number) => {
       const cols = source.formulaCells?.get(index);
@@ -403,7 +460,7 @@ export function applyHistoricalMapping(
         if (hint?.categoryId === "rent") personalShareMinor = share;
       }
       const index = base.headerRow + draft.rowRef;
-      out.push({ ...draft, amountMinor, hint, personalShareMinor, sheet: sheet.name, accountId, excelRow, amountFormula: amountFormulaAt(index), amountConfirmation: confirmedAt.get(index) ?? null });
+      out.push({ ...draft, amountMinor, hint, personalShareMinor, sheet: sheet.name, accountId, excelRow, amountFormula: amountFormulaAt(index), amountConfirmation: confirmedAt.get(index) ?? null, amountRounding: roundedAt.get(index) ?? null });
     }
 
     // Validate stated totals against the rows (raw amount column, as written in the sheet).
@@ -418,7 +475,10 @@ export function applyHistoricalMapping(
       let totalConfirmed = 0;
       data.forEach((cells, i) => {
         const rowRef = i + 1;
-        const parsed = parseDecimalAmount(cells[base.amountColumn!] ?? "", currency, { decimalSeparator: base.decimalSeparator });
+        const text = cells[base.amountColumn!] ?? "";
+        // With roundToCurrency, a stated total with extra decimals (e.g. =SUM(...) → 1231.075) is compared at currency precision.
+        const statedText = mapping.roundToCurrency && base.decimalSeparator === "." ? (roundDecimalHalfUp(text, exponent)?.amount ?? text) : text;
+        const parsed = parseDecimalAmount(statedText, currency, { decimalSeparator: base.decimalSeparator });
         if (!parsed.ok) return;
         if (summary.has(rowRef)) {
           const near = (sum: number, slack: number) => Math.abs(parsed.amountMinor - sum) <= slack;
@@ -429,7 +489,7 @@ export function applyHistoricalMapping(
         } else if (valid.has(rowRef)) {
           segment += parsed.amountMinor;
           total += parsed.amountMinor;
-          if (confirmedAt.has(base.headerRow + rowRef)) {
+          if (confirmedAt.has(base.headerRow + rowRef) || roundedAt.has(base.headerRow + rowRef)) {
             segmentConfirmed++;
             totalConfirmed++;
           }

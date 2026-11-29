@@ -21,6 +21,8 @@ figure comes from a deterministic engine that uses integer minor units.
 | **Rulebook** | Categories: add, nest as subcategories, rename, redefine, merge, archive. Rules: build a structured rule or write one in your own words; archive or turn off rules created from your corrections. |
 | **Settings** | Profile facts, housing and cash policies, accounts, income sources, AI status and privacy, backup and restore, restoring months from a MoneyBhai workbook, demo reset, and profile deletion (with warnings). |
 
+Already keep your finances in Excel? **Import existing finances** maps your own workbook in the browser: history, categories and the way you classify money, all reviewed and approved by you. See [historical migration](docs/HISTORICAL_MIGRATION.md).
+
 First run offers **Start My Finances**, an empty profile you set up yourself
 (any currency, time zone, accounts, income, housing or none, and custom
 categories). It also offers **Explore Demo**, a labelled synthetic profile

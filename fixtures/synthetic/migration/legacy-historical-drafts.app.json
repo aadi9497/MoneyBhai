@@ -1,0 +1,1140 @@
+{
+ "schemaVersion": 2,
+ "activeId": "legacy",
+ "workspaces": {
+  "legacy": {
+   "schemaVersion": 1,
+   "skill": "moneybhai-financial-reconciliation",
+   "createdAt": "2026-09-20T10:00:00.000Z",
+   "updatedAt": "2026-09-20T10:00:00.000Z",
+   "engine": {
+    "profile": {
+     "id": "legacy",
+     "name": "Legacy (synthetic)",
+     "country": "US",
+     "baseCurrency": "USD",
+     "timezone": "UTC",
+     "sharedHousing": false,
+     "cashPolicy": "withdrawal_expense",
+     "sharedExpenseSuggestionMinor": 9007199254740991,
+     "incomeSources": [],
+     "isDemo": false
+    },
+    "accounts": [
+     {
+      "id": "everyday-account",
+      "alias": "Everyday account",
+      "kind": "bank",
+      "currency": "USD",
+      "last4": null,
+      "requiresStatements": true,
+      "archived": false
+     }
+    ],
+    "categories": [
+     {
+      "id": "food",
+      "name": "Food",
+      "foundation": true,
+      "archived": false
+     },
+     {
+      "id": "transport",
+      "name": "Transport",
+      "foundation": true,
+      "archived": false
+     },
+     {
+      "id": "shopping",
+      "name": "Shopping",
+      "foundation": true,
+      "archived": false
+     },
+     {
+      "id": "household",
+      "name": "Household",
+      "foundation": true,
+      "archived": false
+     },
+     {
+      "id": "rent",
+      "name": "Rent",
+      "foundation": true,
+      "archived": false
+     },
+     {
+      "id": "miscellaneous",
+      "name": "Miscellaneous",
+      "foundation": true,
+      "archived": false
+     },
+     {
+      "id": "dining",
+      "name": "Dining",
+      "foundation": false,
+      "archived": false
+     },
+     {
+      "id": "groceries",
+      "name": "Groceries",
+      "foundation": false,
+      "archived": false
+     }
+    ],
+    "rules": [],
+    "mappings": {},
+    "batches": [
+     {
+      "id": "batch_mu9nakg07b5f4976b",
+      "accountId": "everyday-account",
+      "fileName": "legacy.xlsx › Sep 2025",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Sep 2025",
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "rowsRead": 2,
+      "rowsImported": 2,
+      "rowsSkippedDuplicate": 0,
+      "rowsSkippedLockedMonth": 0,
+      "periodStart": "2025-09-02",
+      "periodEnd": "2025-09-15",
+      "balanceCheck": "not_available"
+     },
+     {
+      "id": "batch_mu9nakg0972e0296c",
+      "accountId": "everyday-account",
+      "fileName": "legacy.xlsx › Oct 2025",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Oct 2025",
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "rowsRead": 4,
+      "rowsImported": 4,
+      "rowsSkippedDuplicate": 0,
+      "rowsSkippedLockedMonth": 0,
+      "periodStart": "2025-10-01",
+      "periodEnd": "2025-10-12",
+      "balanceCheck": "not_available"
+     },
+     {
+      "id": "batch_mu9nakg0b286d247d",
+      "accountId": "everyday-account",
+      "fileName": "legacy.xlsx › Nov 2025",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Nov 2025",
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "rowsRead": 4,
+      "rowsImported": 4,
+      "rowsSkippedDuplicate": 0,
+      "rowsSkippedLockedMonth": 0,
+      "periodStart": "2025-11-01",
+      "periodEnd": "2025-11-18",
+      "balanceCheck": "not_available"
+     },
+     {
+      "id": "batch_mu9nakg0f54d9ce61",
+      "accountId": "everyday-account",
+      "fileName": "legacy.xlsx › Other Entries",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Other Entries",
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "rowsRead": 1,
+      "rowsImported": 1,
+      "rowsSkippedDuplicate": 0,
+      "rowsSkippedLockedMonth": 0,
+      "periodStart": "2025-10-11",
+      "periodEnd": "2025-10-11",
+      "balanceCheck": "not_available"
+     }
+    ],
+    "transactions": [
+     {
+      "id": "t_c1a9bb1b3f1b663a",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg07b5f4976b",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Sep 2025",
+      "fileName": "legacy.xlsx › Sep 2025",
+      "rowRef": 1,
+      "txnDate": "2025-09-02",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Coles groceries",
+      "merchant": "COLES GROCERIES",
+      "amountMinor": -6120,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "groceries",
+       "label": "Money out: Groceries / Groceries"
+      },
+      "bankCategory": "Groceries",
+      "sourceRef": "sheet \"Sep 2025\", Excel row 2",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_b090a4d48cef925e",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg07b5f4976b",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Sep 2025",
+      "fileName": "legacy.xlsx › Sep 2025",
+      "rowRef": 2,
+      "txnDate": "2025-09-15",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Cafe Milano",
+      "merchant": "CAFE MILANO",
+      "amountMinor": -1200,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "dining",
+       "label": "Money out: Dining / Dining"
+      },
+      "bankCategory": "Dining",
+      "sourceRef": "sheet \"Sep 2025\", Excel row 3",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_b0d1a7d3119f1caa",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0972e0296c",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Oct 2025",
+      "fileName": "legacy.xlsx › Oct 2025",
+      "rowRef": 1,
+      "txnDate": "2025-10-01",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Rent - Oak St",
+      "merchant": "RENT OAK ST",
+      "amountMinor": -150000,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "rent",
+       "label": "Money out: Rent / Rent"
+      },
+      "bankCategory": "Rent",
+      "sourceRef": "sheet \"Oct 2025\", Excel row 2",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_ab1b7c78dec4e909",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0972e0296c",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Oct 2025",
+      "fileName": "legacy.xlsx › Oct 2025",
+      "rowRef": 2,
+      "txnDate": "2025-10-04",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Coles groceries",
+      "merchant": "COLES GROCERIES",
+      "amountMinor": -8240,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "groceries",
+       "label": "Money out: Groceries / Groceries"
+      },
+      "bankCategory": "Groceries",
+      "sourceRef": "sheet \"Oct 2025\", Excel row 3",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_d279d3cef5418c02",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0972e0296c",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Oct 2025",
+      "fileName": "legacy.xlsx › Oct 2025",
+      "rowRef": 3,
+      "txnDate": "2025-10-09",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Corner store",
+      "merchant": "CORNER STORE",
+      "amountMinor": -2315,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": null,
+       "label": "Expense"
+      },
+      "sourceRef": "sheet \"Oct 2025\", Excel row 4",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_01f5d07879edd994",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0972e0296c",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Oct 2025",
+      "fileName": "legacy.xlsx › Oct 2025",
+      "rowRef": 4,
+      "txnDate": "2025-10-12",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Coles groceries",
+      "merchant": "COLES GROCERIES",
+      "amountMinor": -4000,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "groceries",
+       "label": "Money out: Groceries / Groceries"
+      },
+      "bankCategory": "Groceries",
+      "sourceRef": "sheet \"Oct 2025\", Excel row 5",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_e472dbe83ebbeb5b",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0b286d247d",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Nov 2025",
+      "fileName": "legacy.xlsx › Nov 2025",
+      "rowRef": 1,
+      "txnDate": "2025-11-01",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Rent - Oak St",
+      "merchant": "RENT OAK ST",
+      "amountMinor": -150000,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "rent",
+       "label": "Money out: Rent / Rent"
+      },
+      "bankCategory": "Rent",
+      "sourceRef": "sheet \"Nov 2025\", Excel row 2",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_936275946b655fa2",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0b286d247d",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Nov 2025",
+      "fileName": "legacy.xlsx › Nov 2025",
+      "rowRef": 2,
+      "txnDate": "2025-11-03",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Cafe Milano",
+      "merchant": "CAFE MILANO",
+      "amountMinor": -450,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "dining",
+       "label": "Money out: Dining / Dining"
+      },
+      "bankCategory": "Dining",
+      "sourceRef": "sheet \"Nov 2025\", Excel row 3",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_61931023ae6045b5",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0b286d247d",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Nov 2025",
+      "fileName": "legacy.xlsx › Nov 2025",
+      "rowRef": 3,
+      "txnDate": "2025-11-04",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Cafe Milano",
+      "merchant": "CAFE MILANO",
+      "amountMinor": -450,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "dining",
+       "label": "Money out: Dining / Dining"
+      },
+      "bankCategory": "Dining",
+      "sourceRef": "sheet \"Nov 2025\", Excel row 4",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_b222fcb891b57ee9",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0b286d247d",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Nov 2025",
+      "fileName": "legacy.xlsx › Nov 2025",
+      "rowRef": 4,
+      "txnDate": "2025-11-18",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Hardware 1/3 share",
+      "merchant": "HARDWARE 1 3 SHARE",
+      "amountMinor": -3333,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "personal_expense",
+       "categoryId": "household",
+       "label": "Money out: Household / Household"
+      },
+      "bankCategory": "Household",
+      "sourceRef": "sheet \"Nov 2025\", Excel row 5; cell value 33.333 rounded half-up to 33.33 (difference -0.003)",
+      "extractionMethod": "historical_workbook_mapping"
+     },
+     {
+      "id": "t_3e02c95ea7ebbc72",
+      "accountId": "everyday-account",
+      "batchId": "batch_mu9nakg0f54d9ce61",
+      "origin": "xlsx",
+      "fileFingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75#Other Entries",
+      "fileName": "legacy.xlsx › Other Entries",
+      "rowRef": 1,
+      "txnDate": "2025-10-11",
+      "postingDate": null,
+      "dateUncertain": false,
+      "description": "Sent to Sam",
+      "merchant": "SENT TO SAM",
+      "amountMinor": -4000,
+      "currency": "USD",
+      "reference": null,
+      "importedAt": "2026-09-20T10:00:00.000Z",
+      "note": null,
+      "hint": {
+       "type": "money_sent",
+       "categoryId": null,
+       "label": "Sent"
+      },
+      "bankType": "Sent",
+      "sourceRef": "sheet \"Other Entries\", Excel row 2",
+      "extractionMethod": "historical_workbook_mapping"
+     }
+    ],
+    "corrections": {},
+    "monthlyAdjustments": [],
+    "resolutions": {
+     "housingShares": {},
+     "fxBaseAmounts": {},
+     "duplicates": {},
+     "confirmedDates": {},
+     "notShared": {},
+     "coverage": {
+      "2025-09|everyday-account": "historical_workbook",
+      "2025-10|everyday-account": "historical_workbook",
+      "2025-11|everyday-account": "historical_workbook"
+     },
+     "questions": {
+      "2025-09": {
+       "shared": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "missing": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "clarify": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "other": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       }
+      },
+      "2025-10": {
+       "shared": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "missing": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "clarify": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "other": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       }
+      },
+      "2025-11": {
+       "shared": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "missing": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "clarify": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       },
+       "other": {
+        "answer": "no",
+        "note": "Confirmed by you during historical workbook import."
+       }
+      }
+     }
+    },
+    "sharedExpenses": [],
+    "settlements": [],
+    "closures": {
+     "2025-09": {
+      "month": "2025-09",
+      "state": "approved",
+      "versions": [
+       {
+        "version": 1,
+        "approvedAt": "2026-09-20T10:00:00.000Z",
+        "totals": {
+         "currency": "USD",
+         "incomeMinor": 0,
+         "expensesMinor": 7320,
+         "expensesByCategory": {
+          "groceries": 6120,
+          "dining": 1200
+         },
+         "netSavingsMinor": -7320,
+         "savingsRatePercent": null,
+         "investmentsMinor": 0,
+         "otherReceivedMinor": 0,
+         "otherSentMinor": 0,
+         "rewardsMinor": 0,
+         "transactionCount": 2,
+         "reportedSentMinor": 0,
+         "reportedReceivedMinor": 0,
+         "otherEntriesSentMinor": 0,
+         "otherEntriesReceivedMinor": 0
+        },
+        "entries": [
+         {
+          "txnId": "t_c1a9bb1b3f1b663a",
+          "date": "2025-09-02",
+          "month": "2025-09",
+          "accountId": "everyday-account",
+          "description": "Coles groceries",
+          "merchant": "COLES GROCERIES",
+          "type": "personal_expense",
+          "categoryId": "groceries",
+          "originalAmountMinor": -6120,
+          "originalCurrency": "USD",
+          "baseAmountMinor": -6120,
+          "expenseMinor": 6120,
+          "incomeMinor": 0,
+          "investmentMinor": 0,
+          "otherReceivedMinor": 0,
+          "otherSentMinor": 0,
+          "rewardsMinor": 0,
+          "sharedExpenseId": null,
+          "ruleId": null,
+          "decisionSource": "workbook",
+          "reason": "Classified in your workbook (legacy.xlsx › Sep 2025, row 1): “Money out: Groceries / Groceries”.",
+          "note": null,
+          "reportedSentMinor": 0,
+          "reportedReceivedMinor": 0,
+          "personalShareMinor": null,
+          "adjustmentReason": null,
+          "dateSource": "transaction"
+         },
+         {
+          "txnId": "t_b090a4d48cef925e",
+          "date": "2025-09-15",
+          "month": "2025-09",
+          "accountId": "everyday-account",
+          "description": "Cafe Milano",
+          "merchant": "CAFE MILANO",
+          "type": "personal_expense",
+          "categoryId": "dining",
+          "originalAmountMinor": -1200,
+          "originalCurrency": "USD",
+          "baseAmountMinor": -1200,
+          "expenseMinor": 1200,
+          "incomeMinor": 0,
+          "investmentMinor": 0,
+          "otherReceivedMinor": 0,
+          "otherSentMinor": 0,
+          "rewardsMinor": 0,
+          "sharedExpenseId": null,
+          "ruleId": null,
+          "decisionSource": "workbook",
+          "reason": "Classified in your workbook (legacy.xlsx › Sep 2025, row 2): “Money out: Dining / Dining”.",
+          "note": null,
+          "reportedSentMinor": 0,
+          "reportedReceivedMinor": 0,
+          "personalShareMinor": null,
+          "adjustmentReason": null,
+          "dateSource": "transaction"
+         }
+        ],
+        "note": "Approved by the user: “Yes, I approve September 2025 as final.” (preview v1, hash 4649d84f8454301e)."
+       }
+      ],
+      "reopenedAt": null,
+      "reopenReason": null,
+      "revision": null
+     }
+    },
+    "audit": [
+     {
+      "id": "evt_mx23dqs7171a84605",
+      "at": "2026-11-29T17:07:19.639Z",
+      "action": "account_added",
+      "detail": "Everyday account"
+     },
+     {
+      "id": "evt_mx23dqte31cfb7a40",
+      "at": "2026-11-29T17:07:19.682Z",
+      "action": "category_added",
+      "detail": "Dining"
+     },
+     {
+      "id": "evt_mx23dqte5a9eafaa8",
+      "at": "2026-11-29T17:07:19.682Z",
+      "action": "category_added",
+      "detail": "Groceries"
+     },
+     {
+      "id": "evt_mu9nakg0852b00c57",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "import",
+      "detail": "legacy.xlsx › Sep 2025: 2 imported, 0 duplicates skipped, 0 in closed months skipped."
+     },
+     {
+      "id": "evt_mu9nakg0ada1fcfa0",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "import",
+      "detail": "legacy.xlsx › Oct 2025: 4 imported, 0 duplicates skipped, 0 in closed months skipped."
+     },
+     {
+      "id": "evt_mu9nakg0c5b2b91e0",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "import",
+      "detail": "legacy.xlsx › Nov 2025: 4 imported, 0 duplicates skipped, 0 in closed months skipped."
+     },
+     {
+      "id": "evt_mu9nakg0d1278c01d",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "historical_months_confirmed",
+      "detail": "2025-09, 2025-10, 2025-11"
+     },
+     {
+      "id": "evt_mu9nakg0gbe5235fb",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "import",
+      "detail": "legacy.xlsx › Other Entries: 1 imported, 0 duplicates skipped, 0 in closed months skipped."
+     },
+     {
+      "id": "evt_mu9nakg0h9a5967f5",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "historical_months_confirmed",
+      "detail": "2025-10"
+     },
+     {
+      "id": "evt_mu9nakg0j14ffea57",
+      "at": "2026-09-20T10:00:00.000Z",
+      "action": "month_approved",
+      "detail": "2025-09 v1"
+     }
+    ],
+    "suggestions": {}
+   },
+   "housingExpenses": [
+    "Rent"
+   ],
+   "accountMeta": {
+    "everyday-account": {
+     "institution": null,
+     "documentTypes": [],
+     "note": null
+    }
+   },
+   "categoryMeta": {
+    "food": {
+     "description": "Restaurants, cafes, prepared meals and restaurant delivery.",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "transport": {
+     "description": "Rides, fuel, flights, parking and public transport.",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "shopping": {
+     "description": "Clothes, accessories, electronics, gifts and non-household retail.",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "household": {
+     "description": "Groceries, household supplies and home essentials.",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "rent": {
+     "description": "Housing and applicable utilities.",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "miscellaneous": {
+     "description": "Healthcare, subscriptions, entertainment, fitness and other expenditure.",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "dining": {
+     "description": "",
+     "parentId": null,
+     "mergedInto": null
+    },
+    "groceries": {
+     "description": "",
+     "parentId": null,
+     "mergedInto": null
+    }
+   },
+   "rulebook": [],
+   "documents": [],
+   "months": {
+    "2026-09": {
+     "month": "2026-09",
+     "startedAt": "2026-09-20T10:00:00.000Z",
+     "inventory": {
+      "everyday-account": {
+       "accountId": "everyday-account",
+       "status": "expected",
+       "documentIds": [],
+       "coverageStart": null,
+       "coverageEnd": null,
+       "note": null,
+       "userStatement": null
+      }
+     },
+     "sourceGate": null,
+     "clarifications": [
+      {
+       "id": "mandatory:additional_sources",
+       "kind": "mandatory",
+       "question": "Are there any additional financial sources or missing transactions?",
+       "txnIds": [],
+       "answer": null,
+       "answeredAt": null
+      },
+      {
+       "id": "mandatory:housing",
+       "kind": "mandatory",
+       "question": "What is your final personal amount this month for each of your housing expenses (Rent), and the month's total? Give each amount exactly; nothing is carried over from earlier months.",
+       "txnIds": [],
+       "answer": null,
+       "answeredAt": null
+      },
+      {
+       "id": "mandatory:shared",
+       "kind": "mandatory",
+       "question": "Are there any shared expenses? Which transactions, participants and exact personal shares or confirmed split methods?",
+       "txnIds": [],
+       "answer": null,
+       "answeredAt": null
+      },
+      {
+       "id": "mandatory:reimbursements",
+       "kind": "mandatory",
+       "question": "Are there any reimbursements received or paid?",
+       "txnIds": [],
+       "answer": null,
+       "answeredAt": null
+      },
+      {
+       "id": "mandatory:manual_items",
+       "kind": "mandatory",
+       "question": "Are there any additional manual expenses, income, refunds, transfers or investments?",
+       "txnIds": [],
+       "answer": null,
+       "answeredAt": null
+      },
+      {
+       "id": "mandatory:other",
+       "kind": "mandatory",
+       "question": "Is there ANY other information that should affect this month's calculations?",
+       "txnIds": [],
+       "answer": null,
+       "answeredAt": null
+      }
+     ],
+     "previews": [],
+     "approvals": [],
+     "reopenings": []
+    },
+    "2025-09": {
+     "month": "2025-09",
+     "startedAt": "2026-09-20T10:00:00.000Z",
+     "inventory": {
+      "everyday-account": {
+       "accountId": "everyday-account",
+       "status": "complete",
+       "documentIds": [],
+       "coverageStart": null,
+       "coverageEnd": null,
+       "note": "Covered by the user's historical workbook legacy.xlsx.",
+       "userStatement": "These are my final records."
+      }
+     },
+     "sourceGate": {
+      "confirmedAt": "2026-09-20T10:00:00.000Z",
+      "userStatement": "These are my final records."
+     },
+     "clarifications": [],
+     "previews": [
+      {
+       "version": 1,
+       "hash": "4649d84f8454301e",
+       "generatedAt": "2026-09-20T10:00:00.000Z",
+       "readyForApproval": true
+      }
+     ],
+     "approvals": [
+      {
+       "version": 1,
+       "previewVersion": 1,
+       "previewHash": "4649d84f8454301e",
+       "userStatement": "Yes, I approve September 2025 as final.",
+       "approvedAt": "2026-09-20T10:00:00.000Z"
+      }
+     ],
+     "reopenings": [],
+     "kind": "historical_workbook",
+     "revision": null
+    },
+    "2025-10": {
+     "month": "2025-10",
+     "startedAt": "2026-09-20T10:00:00.000Z",
+     "inventory": {
+      "everyday-account": {
+       "accountId": "everyday-account",
+       "status": "complete",
+       "documentIds": [],
+       "coverageStart": null,
+       "coverageEnd": null,
+       "note": "Covered by the user's historical workbook legacy.xlsx.",
+       "userStatement": "These are my final records."
+      }
+     },
+     "sourceGate": {
+      "confirmedAt": "2026-09-20T10:00:00.000Z",
+      "userStatement": "These are my final records."
+     },
+     "clarifications": [],
+     "previews": [],
+     "approvals": [],
+     "reopenings": [],
+     "kind": "historical_workbook"
+    },
+    "2025-11": {
+     "month": "2025-11",
+     "startedAt": "2026-09-20T10:00:00.000Z",
+     "inventory": {
+      "everyday-account": {
+       "accountId": "everyday-account",
+       "status": "complete",
+       "documentIds": [],
+       "coverageStart": null,
+       "coverageEnd": null,
+       "note": "Covered by the user's historical workbook legacy.xlsx.",
+       "userStatement": "These are my final records."
+      }
+     },
+     "sourceGate": {
+      "confirmedAt": "2026-09-20T10:00:00.000Z",
+      "userStatement": "These are my final records."
+     },
+     "clarifications": [],
+     "previews": [],
+     "approvals": [],
+     "reopenings": [],
+     "kind": "historical_workbook"
+    }
+   },
+   "decisions": [
+    {
+     "id": "dec_mu9nakg02c4ad98fc",
+     "at": "2026-09-20T10:00:00.000Z",
+     "month": null,
+     "kind": "onboarding",
+     "userStatement": "Synthetic.",
+     "input": {
+      "profile": {
+       "id": "legacy",
+       "alias": "Legacy (synthetic)",
+       "country": "US",
+       "baseCurrency": "USD",
+       "timezone": "UTC",
+       "sharedHousing": false,
+       "cashPolicy": "withdrawal_expense",
+       "sharedExpenseQuestionThreshold": null,
+       "housingExpenses": [
+        "Rent"
+       ]
+      },
+      "accounts": [
+       {
+        "id": "everyday-account",
+        "alias": "Everyday account",
+        "kind": "bank",
+        "currency": "USD",
+        "institution": null,
+        "last4": null,
+        "documentTypes": [],
+        "requiresStatements": true,
+        "note": null
+       }
+      ],
+      "incomeSources": [],
+      "categories": [],
+      "rules": [],
+      "userStatement": "Synthetic."
+     },
+     "result": "Profile Legacy (synthetic): 1 accounts, 0 income sources, 0 rules."
+    },
+    {
+     "id": "dec_mu9nakg049ef34503",
+     "at": "2026-09-20T10:00:00.000Z",
+     "month": null,
+     "kind": "category_add",
+     "userStatement": "Keep.",
+     "input": {
+      "op": "add",
+      "id": "dining",
+      "name": "Dining",
+      "description": "",
+      "parentId": null,
+      "userStatement": "Keep."
+     },
+     "result": "Added category Dining"
+    },
+    {
+     "id": "dec_mu9nakg06599399af",
+     "at": "2026-09-20T10:00:00.000Z",
+     "month": null,
+     "kind": "category_add",
+     "userStatement": "Keep.",
+     "input": {
+      "op": "add",
+      "id": "groceries",
+      "name": "Groceries",
+      "description": "",
+      "parentId": null,
+      "userStatement": "Keep."
+     },
+     "result": "Added category Groceries"
+    },
+    {
+     "id": "dec_mu9nakg0e3e8e5a0a",
+     "at": "2026-09-20T10:00:00.000Z",
+     "month": null,
+     "kind": "history_import",
+     "userStatement": "These are my final records.",
+     "input": {
+      "fileName": "legacy.xlsx",
+      "mapping": {
+       "base": {
+        "headerRow": 0,
+        "dateFormat": "YYYY-MM-DD",
+        "positiveMeans": "money_out",
+        "decimalSeparator": ".",
+        "postingDateIsTransactionDate": false,
+        "dateColumn": 0,
+        "postingDateColumn": null,
+        "descriptionColumn": 1,
+        "amountMode": "signed",
+        "amountColumn": 3,
+        "debitColumn": null,
+        "creditColumn": null,
+        "directionColumn": null,
+        "bankTypeColumn": null,
+        "bankCategoryColumn": 2,
+        "memoColumn": null,
+        "referenceColumn": null,
+        "balanceColumn": null,
+        "currencyColumn": null,
+        "headers": [
+         "date",
+         "description",
+         "category",
+         "amount"
+        ]
+       },
+       "typeColumn": 4,
+       "categoryColumn": 2,
+       "accountColumn": null,
+       "shareColumn": null,
+       "signFromType": false,
+       "confirmedAmounts": [],
+       "roundToCurrency": true
+      },
+      "labels": {
+       "types": {
+        "Money out: Groceries": "personal_expense",
+        "Money out: Dining": "personal_expense",
+        "Money out: Rent": "personal_expense",
+        "Expense": "personal_expense",
+        "Money out: Household": "personal_expense",
+        "Sent": "money_sent"
+       },
+       "categories": {
+        "Groceries": "groceries",
+        "Dining": "dining",
+        "Rent": "rent",
+        "Household": "household"
+       },
+       "accounts": {}
+      },
+      "confirmedAmounts": [],
+      "roundedAmounts": [
+       {
+        "sheet": "Nov 2025",
+        "excelRow": 5,
+        "cellValue": "33.333",
+        "amount": "33.33",
+        "difference": "-0.003"
+       }
+      ]
+     },
+     "result": "Imported 10 rows as draft months 2025-09, 2025-10, 2025-11; each needs a preview and explicit approval"
+    },
+    {
+     "id": "dec_mu9nakg0i99d97f76",
+     "at": "2026-09-20T10:00:00.000Z",
+     "month": null,
+     "kind": "history_import",
+     "userStatement": "These are my final records.",
+     "input": {
+      "fileName": "legacy.xlsx",
+      "mapping": {
+       "base": {
+        "headerRow": 0,
+        "dateFormat": "YYYY-MM-DD",
+        "positiveMeans": "money_in",
+        "decimalSeparator": ".",
+        "postingDateIsTransactionDate": false,
+        "dateColumn": 0,
+        "postingDateColumn": null,
+        "descriptionColumn": 1,
+        "amountMode": "signed",
+        "amountColumn": 3,
+        "debitColumn": null,
+        "creditColumn": null,
+        "directionColumn": null,
+        "bankTypeColumn": 2,
+        "bankCategoryColumn": null,
+        "memoColumn": null,
+        "referenceColumn": null,
+        "balanceColumn": null,
+        "currencyColumn": null,
+        "headers": [
+         "date",
+         "description",
+         "type",
+         "amount"
+        ]
+       },
+       "typeColumn": 2,
+       "categoryColumn": null,
+       "accountColumn": null,
+       "shareColumn": null,
+       "signFromType": true,
+       "confirmedAmounts": [],
+       "roundToCurrency": true
+      },
+      "labels": {
+       "types": {
+        "Money out: Groceries": "personal_expense",
+        "Money out: Dining": "personal_expense",
+        "Money out: Rent": "personal_expense",
+        "Expense": "personal_expense",
+        "Money out: Household": "personal_expense",
+        "Sent": "money_sent"
+       },
+       "categories": {
+        "Groceries": "groceries",
+        "Dining": "dining",
+        "Rent": "rent",
+        "Household": "household"
+       },
+       "accounts": {}
+      },
+      "confirmedAmounts": [],
+      "roundedAmounts": []
+     },
+     "result": "Imported 1 rows as draft months 2025-10; each needs a preview and explicit approval"
+    },
+    {
+     "id": "dec_mu9nakg0k6abb4302",
+     "at": "2026-09-20T10:00:00.000Z",
+     "month": "2025-09",
+     "kind": "approve_month",
+     "userStatement": "Yes, I approve September 2025 as final.",
+     "input": {
+      "previewHash": "4649d84f8454301e"
+     },
+     "result": "2025-09 approved as version 1"
+    }
+   ],
+   "interpretations": [],
+   "historicalWorkbooks": [
+    {
+     "fileName": "legacy.xlsx",
+     "fingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75",
+     "format": "generic",
+     "months": [
+      "2025-09",
+      "2025-10",
+      "2025-11"
+     ],
+     "importedAt": "2026-09-20T10:00:00.000Z",
+     "userStatement": "These are my final records."
+    },
+    {
+     "fileName": "legacy.xlsx",
+     "fingerprint": "fbe839e78c94bcf276c68e5c5fbd68dbf9b82ec391a39c101ff0787d3d29af75",
+     "format": "generic",
+     "months": [
+      "2025-10"
+     ],
+     "importedAt": "2026-09-20T10:00:00.000Z",
+     "userStatement": "These are my final records."
+    }
+   ]
+  }
+ },
+ "demoIds": []
+}

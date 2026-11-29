@@ -102,7 +102,9 @@ export function addAccount(ws: Workspace, raw: z.input<typeof accountInput>, now
   const engine = upsertAccount(ws.engine, { id: a.id, alias: a.alias, kind: a.kind, currency: a.currency, last4: a.last4, requiresStatements: a.requiresStatements, archived: false });
   const months = Object.fromEntries(
     // A new account in an open month means its sources are not complete: the source confirmation must be given again.
-    Object.entries(ws.months).map(([m, s]) => [m, isLocked(engine, m) || s.kind === "historical_workbook" ? s : { ...s, sourceGate: null, inventory: { ...s.inventory, [a.id]: inventoryFor(a.requiresStatements, a.id) } }]),
+    // An open historical month keeps its source confirmation, but the new account is listed so the user confirms
+    // (once, explicitly) that their workbook already covers it — it is never silently assumed.
+    Object.entries(ws.months).map(([m, s]) => [m, isLocked(engine, m) ? s : s.kind === "historical_workbook" ? { ...s, inventory: { ...s.inventory, [a.id]: historicalInventoryFor(a.requiresStatements, a.id) } } : { ...s, sourceGate: null, inventory: { ...s.inventory, [a.id]: inventoryFor(a.requiresStatements, a.id) } }]),
   );
   return { ...ws, updatedAt: iso(now), engine, months, accountMeta: { ...ws.accountMeta, [a.id]: { institution: a.institution, documentTypes: a.documentTypes, note: a.note } } };
 }
@@ -122,6 +124,33 @@ const inventoryFor = (requiresStatements: boolean, accountId: string): Inventory
   note: requiresStatements ? null : "Movements are captured from the paying account; no separate statement required (onboarding).",
   userStatement: null,
 });
+
+/** An account added after a historical month was imported: the user confirms whether the workbook covers it. */
+const historicalInventoryFor = (requiresStatements: boolean, accountId: string): InventoryItem =>
+  requiresStatements
+    ? { ...inventoryFor(true, accountId), note: "Added after this month was imported from your historical workbook. Confirm the workbook already covers it, or mark no activity." }
+    : inventoryFor(false, accountId);
+
+/**
+ * Repairs workspaces saved by earlier versions (idempotent; nothing is removed or changed otherwise):
+ * an account added after a historical import was missing from that open month's inventory, which blocked
+ * the month with no way to resolve it. Approved months are never touched.
+ */
+export function repairWorkspace(ws: Workspace): Workspace {
+  let changed = false;
+  const months = Object.fromEntries(
+    Object.entries(ws.months).map(([m, s]) => {
+      if (s.kind !== "historical_workbook" || isLocked(ws.engine, m)) return [m, s];
+      const missing = ws.engine.accounts.filter((a) => !a.archived && !s.inventory[a.id]);
+      if (!missing.length) return [m, s];
+      changed = true;
+      // Accounts the import already covered (engine coverage recorded) are complete; later accounts need the user's confirmation.
+      const added = Object.fromEntries(missing.map((a) => [a.id, ws.engine.resolutions.coverage[`${m}|${a.id}`] === "historical_workbook" ? { ...inventoryFor(a.requiresStatements, a.id), status: "complete" as const, note: "Covered by your historical workbook." } : historicalInventoryFor(a.requiresStatements, a.id)]));
+      return [m, { ...s, inventory: { ...s.inventory, ...added } }];
+    }),
+  );
+  return changed ? { ...ws, months } : ws;
+}
 
 /** The housing question in the user's own terms: each configured housing expense is named; nothing is assumed. */
 export function housingQuestionText(ws: Pick<Workspace, "housingExpenses">): string {
@@ -197,6 +226,7 @@ export function addRule(ws: Workspace, rule: RuleInput, now: Date = new Date()):
       reason: `User rule: “${rule.text}”`,
       createdAt: iso(now),
       updatedAt: iso(now),
+      ...(rule.structured.tier === "learned" ? { tier: "learned" as const } : {}),
     };
     engine = { ...engine, rules: [...engine.rules, r] };
     engineRuleId = r.id;

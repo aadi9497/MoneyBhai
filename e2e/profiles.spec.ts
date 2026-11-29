@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { answerQuestions, approve, classify, confirmSources, createProfile, saved } from "./helpers";
+import { answerQuestions, approve, classify, confirmApplied, confirmSources, createProfile, saved } from "./helpers";
 
 /**
  * A different person: JPY (no minor units), no housing, a custom category,
@@ -64,6 +64,8 @@ test("JPY profile without housing: custom category, paste, manual entry, rule, r
   await expect(page.getByTestId("preview-expenses")).toHaveText("¥18,140");
   await expect(page.getByTestId("category-totals")).toContainText("Cycling¥13,600");
   await expect(page.getByTestId("category-totals")).toContainText("Rent¥0");
+  // "Yes, … already added": the answer is checked against the records it refers to before approval.
+  await confirmApplied(page, ["mandatory:manual_items"]);
   await approve(page, "August 2026");
 
   // Rulebook: a structured rule built without JSON.

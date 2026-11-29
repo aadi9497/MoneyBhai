@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { ACCEPTANCE, answerQuestions, approve, confirmSources, createProfile, importFile, noHorizontalScroll, saved } from "./helpers";
+import { ACCEPTANCE, answerQuestions, approve, confirmApplied, confirmSources, createProfile, importFile, noHorizontalScroll, saved } from "./helpers";
 
 /**
  * The mandatory acceptance test driven through the real UI with synthetic
@@ -52,12 +52,12 @@ test("acceptance month reconciles to the expected figures through the UI", async
 
   await confirmSources(page);
   await answerQuestions(page, {
-    "mandatory:housing": { text: "Rent 1000.00 is all mine.", housingTotal: "1000.00" },
+    "mandatory:housing": { text: "Rent 1000.00 is all mine.", housing: { Rent: "1000.00" }, payments: { Rent: "MAPLE COURT APTS RENT ACH" } },
     "mandatory:shared": { text: "Yes — Tandoori Nights; my exact share is 60.00." },
     "mandatory:reimbursements": { text: "Priya sent me 60.00 for her part of dinner." },
   });
 
-  // Transaction questions: Priya's transfer and the rent personal amount.
+  // The housing amount is applied to its payment (no separate per-bill step); Priya's transfer is classified.
   await page.getByTestId("step-classify").click();
   const q = (text: string) => page.getByTestId("txn-question").filter({ hasText: text });
   await q("SWIFTPAY FROM PRIYA SHAH").getByRole("button", { name: "Decide" }).click();
@@ -65,11 +65,7 @@ test("acceptance month reconciles to the expected figures through the UI", async
   await editor.getByLabel("Type").selectOption("money_received");
   await editor.getByRole("button", { name: "Save classification" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await q("MAPLE COURT APTS RENT ACH").getByRole("button", { name: "Decide" }).click();
-  editor = page.getByTestId("txn-editor");
-  await editor.getByLabel("Personal housing amount").fill("1000.00");
-  await editor.getByRole("button", { name: /Save/ }).nth(1).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(q("MAPLE COURT APTS RENT ACH")).toHaveCount(0);
   await saved(page);
 
   // Editable preview: the dinner's exact personal share is set from the preview row.
@@ -88,6 +84,9 @@ test("acceptance month reconciles to the expected figures through the UI", async
   await expect(page.getByTestId("preview-rate")).toHaveText("62.67%");
   await expect(page.getByTestId("preview-row").filter({ hasText: "TANDOORI NIGHTS" })).toContainText("original $180.00");
   await expect(page.getByTestId("validation").getByLabel("fail")).toHaveCount(0);
+  // Answered is not applied: the shared-expense and reimbursement answers are confirmed against the records.
+  await expect(page.getByTestId("blocker").filter({ hasText: "Answered, not yet applied" })).toHaveCount(2);
+  await confirmApplied(page, ["mandatory:shared", "mandatory:reimbursements"]);
   await approve(page, "June 2026");
 
   // Overview reconciles to the approved ledger.

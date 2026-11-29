@@ -71,6 +71,8 @@ export const ruleInput = z.object({
       action: classificationInput,
       priority: z.number().int().min(1).max(1000).default(100),
       effectiveFrom: monthKey,
+      /** "learned": approved from a historical pattern — always below explicit rules. Omit for explicit rules. */
+      tier: z.literal("learned").optional(),
     })
     .nullable()
     .default(null),
@@ -195,6 +197,10 @@ export const decisionInput = z.discriminatedUnion("kind", [
     userStatement: statement,
   }),
   z.object({ kind: z.literal("remove_personal_share"), txnId: z.string(), userStatement: statement }),
+  /** Remove a personal housing amount (the bill counts in full again and its housing question is asked again). */
+  z.object({ kind: z.literal("remove_housing_share"), txnId: z.string(), userStatement: statement }),
+  /** Undo one earlier review decision: a duplicate decision, a confirmed posting date, "not shared", or a confirmed base-currency amount. */
+  z.object({ kind: z.literal("undo_resolution"), txnId: z.string(), resolution: z.enum(["duplicate", "confirmed_date", "not_shared", "fx_amount"]), userStatement: statement }),
   /**
    * Reporting attribute: also list the transaction in Other Entries as money
    * sent or received (e.g. an expense paid to a person). Never changes
@@ -296,6 +302,16 @@ export const decisionInput = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("remove_shared_expense"), expense: expenseRef, userStatement: statement }),
   z.object({ kind: z.literal("remove_manual_entry"), txnId: z.string(), userStatement: statement }),
+  /** Edit a manual entry in an open month (same ID, so its decisions are kept). Direction and month cannot change. */
+  z.object({
+    kind: z.literal("edit_manual_entry"),
+    txnId: z.string(),
+    date: isoDate.optional(),
+    description: z.string().trim().min(1).optional(),
+    amount: amount.optional(),
+    note: z.string().nullable().optional(),
+    userStatement: statement,
+  }),
   z.object({ kind: z.literal("clear_correction"), txnId: z.string(), userStatement: statement }),
   z.object({ kind: z.literal("no_activity"), accountId: z.string(), userStatement: statement }),
   z.object({ kind: z.literal("add_account"), account: accountInput, userStatement: statement }),

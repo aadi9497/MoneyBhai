@@ -23,7 +23,6 @@ The old Phase 1–2 screens have been replaced. These included Review Centre, Im
 **Live AI status:** not verified with a model. No valid provider credential has been configured (the earlier OpenAI key check returned 401; Gemini has not been configured). Everything above was verified in local mode.
 
 **Not done / known limits:**
-- Generic (non-MoneyBhai) historical workbook import has no in-app mapping review. It is available through the skill CLI (`npm run skill -- history`). The app restores MoneyBhai workbooks only.
 - Scanned (image) PDFs are not supported (no OCR); the app says so.
 - An engine rule created from a correction can be turned off but not edited in place.
 - `npm audit`: 2 moderate findings, both GHSA-w5hq-g745-h8pq in `uuid@8.3.2` via `exceljs@4.4.0`. The bug is a missing bounds check when a caller passes its own buffer to v3/v5/v6. `exceljs` only calls `uuid.v4()` without a buffer (conditional-formatting ids), so the vulnerable path is unreachable in MoneyBhai. The only offered fix (`--force`) downgrades `exceljs` to 3.4.0, a breaking change, so it was not applied.
@@ -31,6 +30,25 @@ The old Phase 1–2 screens have been replaced. These included Review Centre, Im
 - Records are per browser; there is no sync (v2.0).
 
 Screenshots (synthetic demo, desktop and mobile): `docs/screenshots/`.
+
+## Historical workbook migration (feature branch `claude/historical-migration`)
+
+A wizard at `/migrate` imports an existing Excel tracker in the browser, with no AI and nothing uploaded. Its entry points are "Import existing finances" in first-time onboarding and Settings → Your data. It reuses the existing historical import, approval, rule engine and reports; see [HISTORICAL_MIGRATION.md](HISTORICAL_MIGRATION.md). The flow:
+1. Inspect the workbook and choose each sheet's role.
+2. Map the columns, with signs and ambiguous dates chosen explicitly.
+3. Map type and account labels.
+4. Migrate categories (keep, map or nest, with a preview).
+5. Dry run with the checks: summary rows excluded, totals compared, fractional amounts confirmed, overlaps and duplicates guarded.
+6. Import as draft historical months.
+7. Itemised review and explicit batch approval.
+8. Rules from written text and from consistent patterns, activated only on approval.
+9. Reconcile the next month, with a summary of where each classification came from.
+
+A category-only migration is also available.
+
+**Tests:** unit `tests/migration.test.ts` (14), `tests/rule-precedence.test.ts` (8) and `tests/editable-reconciliation.test.ts` (15); Playwright `e2e/migration.spec.ts` (4 journeys) and `e2e/reconciliation-editing.spec.ts` (ambiguous history resolved across months, then September housing reconciled, edited and approved), each on desktop and mobile. All use synthetic workbooks and statements.
+
+**Acceptance-test fixes:** every decision before approval is editable or undoable. Housing amounts are structured per expense and linked to their payments, so nothing is counted twice. Each answer shows whether it has been applied. Approval blockers are listed with expected and actual amounts and a Resolve action. Saved records from earlier versions are repaired on load. See "Editing, housing amounts and approval blockers" in [HISTORICAL_MIGRATION.md](HISTORICAL_MIGRATION.md).
 
 ## Backend-first phases (2026-11-28 → 2026-11-29)
 

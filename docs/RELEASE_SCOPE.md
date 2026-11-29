@@ -10,7 +10,7 @@ acceptance tests must be preserved.
 - Responsive web app (desktop and mobile browsers)
 - Financial onboarding; multiple independent local profiles
 - CSV and Excel statement import; basic text-based PDF only if straightforward
-- Historical Excel workbook import; manual transaction entry
+- Historical Excel workbook import (in-app migration wizard, [HISTORICAL_MIGRATION.md](HISTORICAL_MIGRATION.md)); manual transaction entry
 - Personalised categories and rules; deterministic classification
 - Deduplication and financial validation; structured Review Centre
 - Shared expenses recorded as the user's exact personal amount (no money-owed tracking)
