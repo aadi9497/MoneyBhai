@@ -142,6 +142,7 @@ export function classificationContext(state: ProfileState): ClassificationContex
     learned: learnedCategories(state),
     suggestions: state.suggestions,
     activeCategoryIds: new Set(state.categories.filter((c) => !c.archived).map((c) => c.id)),
+    transactions: state.transactions,
   };
 }
 
@@ -204,7 +205,9 @@ function dispositionFor(view: Omit<TxnView, "contribution">, state: ProfileState
     case "cashback_reward":
       return { ...ZERO, rewardsMinor: base };
     case "investment":
-      return { ...ZERO, investmentMinor: -base };
+      // From the investment account's own statement, money in is a contribution and money out a withdrawal;
+      // from any other account, money out is a contribution and money in a withdrawal.
+      return { ...ZERO, investmentMinor: state.accounts.find((a) => a.id === view.txn.accountId)?.kind === "investment" ? base : -base };
     case "loan_interest_fees":
       return { ...ZERO, expenseMinor: -base, categoryId: classification.categoryId ?? "miscellaneous" };
     case "cash_withdrawal":

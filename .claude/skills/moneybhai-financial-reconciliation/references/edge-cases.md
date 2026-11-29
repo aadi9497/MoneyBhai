@@ -36,6 +36,8 @@
 | Housing bill not on any statement (e.g. rent paid in cash or by a partner) | The confirmed total will not match Rent: add a `manual_entry` with the user's evidence, then its personal amount. |
 | Credit-balance refund | Ask which accounts it moved between; usually `internal_transfer` on both sides. |
 | Statement/promotional credit tied to one purchase | Rewards by default; `merchant_refund` in that purchase's category only if the user says so. |
+| Investment account statement and bank statement show the same contribution | Counted once (on the bank side); the investment-account record is its matching transfer. |
+| Buy/sell inside an investment account | Informational — counts nothing. |
 | Money back from an investment | Ask: returned capital (`investment`, negative) or income (`income` with an income source). |
 | Currency fee not naming a purchase | Ask which purchase (`link_fee`), or keep Miscellaneous with a `classify` decision. |
 | User wants several rows as one | Only with explicit authorisation: `consolidate` with `confirmConsolidation: true`. |

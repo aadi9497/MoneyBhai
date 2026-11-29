@@ -36,7 +36,40 @@ export interface ClassificationContext {
   suggestions?: Readonly<Record<string, ClassificationSuggestion>>;
   /** Categories that may be proposed automatically (not archived). Undefined = all. */
   activeCategoryIds?: ReadonlySet<string>;
+  /** Every transaction of the profile, to find the matching record of a movement between the user's own accounts. */
+  transactions?: readonly SourceTransaction[];
 }
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The other record of the same money movement between two of the user's own
+ * accounts: opposite direction, same amount and currency, within 3 days, on a
+ * different account, and either the same reference or one side being an
+ * investment account. Only an unambiguous single match counts.
+ */
+export function counterpartOf(txn: SourceTransaction, ctx: Pick<ClassificationContext, "accounts" | "transactions">): SourceTransaction | null {
+  if (!ctx.transactions) return null;
+  const kindOf = (id: string) => ctx.accounts.find((a) => a.id === id)?.kind;
+  const mine = kindOf(txn.accountId);
+  const candidates = ctx.transactions.filter(
+    (o) =>
+      o.id !== txn.id &&
+      o.accountId !== txn.accountId &&
+      o.currency === txn.currency &&
+      o.amountMinor === -txn.amountMinor &&
+      Math.abs(Date.parse(o.txnDate) - Date.parse(txn.txnDate)) <= 3 * DAY_MS &&
+      ((!!txn.reference && txn.reference === o.reference) || mine === "investment" || kindOf(o.accountId) === "investment"),
+  );
+  const byReference = candidates.filter((o) => txn.reference && o.reference === txn.reference);
+  if (byReference.length === 1) return byReference[0];
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+const TRADE = /\b(BUY|BOUGHT|PURCHASE OF UNITS|UNITS PURCHASED|SELL|SOLD|SALE OF UNITS|UNITS REDEEMED|SWITCH|ALLOTMENT|TRADE)\b/;
+const INVESTMENT_INCOME = /\b(DIVIDEND|INTEREST|COUPON|DISTRIBUTION|PAYOUT OF INCOME)\b/;
+const CONTRIBUTION = /\b(CONTRIBUTION|DEPOSIT|SIP|TRANSFER IN|FUNDING|FUNDED|TOP ?UP|LUMP ?SUM|SUBSCRIPTION)\b/;
+const WITHDRAWAL = /\b(WITHDRAWAL|WITHDRAW|REDEMPTION|REDEEM|TRANSFER OUT|PAYOUT|MATURITY)\b/;
 
 const fromCorrection = (c: Correction, source: Classification["source"], ruleId: string | null, reason: string): Classification => ({
   type: c.type,
@@ -149,8 +182,34 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
     return policy("credit_card_repayment", "Credit card repayment — a transfer, not additional spending.");
   }
 
-  // Money to or from the user's own investment account is an investment movement, not a plain transfer.
+  // Investments are read from the account type, direction, description, ownership and the matching record.
   const own = ownAccountByLast4(ctx.accounts, d);
+  const counterpart = ctx.accounts.some((a) => a.kind === "investment") ? counterpartOf(txn, ctx) : null;
+  const counterpartAccount = counterpart ? ctx.accounts.find((a) => a.id === counterpart.accountId) : undefined;
+  if (account?.kind === "investment") {
+    const otherInvestment = (own && own.id !== txn.accountId && own.kind === "investment") || counterpartAccount?.kind === "investment";
+    if (otherInvestment) return policy("internal_transfer", "Transfer between your own investment accounts — your investments neither grow nor shrink.");
+    if (TRADE.test(d)) return policy("informational", "Purchase or sale inside your investment account — it changes your holdings, not the money invested; nothing is counted.");
+    if (inflow && INVESTMENT_INCOME.test(d)) {
+      return pending("Investment income credited inside your investment account. Is it income (which income source?), or does it stay invested as part of your investment (not income)?");
+    }
+    if (counterpart && counterpartAccount) {
+      return policy("internal_transfer", `Matching record of the ${inflow ? "contribution from" : "withdrawal to"} your account “${counterpartAccount.alias}” (${counterpart.txnDate}) — the investment is counted once, on that account.`);
+    }
+    if (/\bFEE|CHARGE|COMMISSION|BROKERAGE FEE\b/.test(d) && !inflow) return null; // follows the fee policy
+    if (inflow && CONTRIBUTION.test(d)) return policy("investment", "Contribution into your investment account — tracked separately from expenses.");
+    if (inflow) return pending("Money into your investment account with no matching record on your other accounts: is it a contribution from your own money, or something else (e.g. a gift or income)?");
+    if (WITHDRAWAL.test(d)) return pending("Money taken out of your investment account with no matching record: where did it go — one of your own accounts (which?), or was it spent?");
+    return pending("Money out of your investment account: what was it?");
+  }
+  if (counterpart && counterpartAccount?.kind === "investment") {
+    if (!inflow) return policy("investment", `Contribution to your investment account “${counterpartAccount.alias}” (matching record ${counterpart.txnDate}) — tracked separately from expenses.`);
+    const source = ctx.profile.incomeSources.find((s) => s.keywords.some((k) => k && d.includes(k.toUpperCase())));
+    if (source) return policy("income", `Matches your income source “${source.name}”.`, null, source.id);
+    return pending(RETURNED_INVESTMENT);
+  }
+
+  // Money to or from the user's own investment account is an investment movement, not a plain transfer.
   if (own && own.id !== txn.accountId && own.kind === "investment") {
     if (!inflow) return policy("investment", `Contribution to your investment account “${own.alias}” — tracked separately from expenses.`);
     const source = ctx.profile.incomeSources.find((s) => s.keywords.some((k) => k && d.includes(k.toUpperCase())));
