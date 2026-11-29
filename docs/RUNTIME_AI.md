@@ -99,9 +99,23 @@ Free-tier providers may use submitted data to improve their products: keep
   approved_synthetic`).
 - **Private cloud AI is disabled in this release.** No screen sends a
   personal profile's data to `/api/ai`.
-- Results are labelled by source: *Your decision*, *Rule* (deterministic),
-  *AI suggestion* (provisional, needs approval), *Calculated* (insights with
-  no AI), and *Live AI (model)*. A fallback is never labelled as AI.
+- Every AI outcome is read through `describeAiResult()` (`src/lib/ai/result.ts`), which separates four cases:
+  - **Live AI — Gemini:** a fresh model reply that passed every check.
+  - **Cached AI suggestion — Gemini; no new API call:** an earlier reply for
+    identical input, reused from the server's per-profile cache. It is just as
+    usable as a fresh reply, because it passed the same schema checks when it
+    was first made, and operation-level checks (such as matching every row to
+    its document line) run again on every use. It is never labelled as fresh
+    inference.
+  - **Local rules / manual fallback:** MoneyBhai's deterministic result, never
+    labelled as AI.
+  - **AI unavailable — reason:** a fixed, sanitised reason per error code.
+    Provider messages, keys and document text are never shown.
+  Items in the workflow are also labelled *Your decision*, *Rule*,
+  *AI suggestion* or *Calculated*.
+- With a provider configured, a request without the owner access code is
+  answered locally with `access_code_required` ("live AI needs the owner's
+  access code"), not "not configured". No model is called.
 - The access code is entered in Settings → AI assistance and kept in memory
   only, never in storage.
 

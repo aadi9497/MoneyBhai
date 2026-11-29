@@ -1,0 +1,71 @@
+/**
+ * How the UI reads an AI outcome. Four distinct cases:
+ *  - live:        a fresh model reply that passed every check;
+ *  - cached:      an earlier model reply for identical input, reused with no new
+ *                 API call (it passed the same checks when it was first made, and
+ *                 operation-level checks such as line provenance run again on it);
+ *  - fallback:    MoneyBhai's own deterministic result — never labelled as AI;
+ *  - unavailable: no usable AI result, with a sanitised reason (no provider
+ *                 messages, keys or document text are shown).
+ * Live and cached replies are equally usable as provisional suggestions; only
+ * their labels differ.
+ */
+import type { AiErrorCode, AiOutcome } from "./types";
+
+export type AiResultKind = "live" | "cached" | "fallback" | "unavailable";
+
+export interface AiResultView<T> {
+  kind: AiResultKind;
+  /** True only for a live or cached AI reply with data and no error. */
+  usable: boolean;
+  data: T | null;
+  /** Short badge text for items that came from this result. */
+  badge: string;
+  /** Full, accurate source label. */
+  label: string;
+  model: string | null;
+}
+
+const PROVIDER_NAMES: Record<string, string> = { gemini: "Gemini" };
+const NOT_A_MODEL = new Set(["", "none", "manual", "remote"]);
+
+export function providerName(provider: string | null | undefined): string {
+  if (!provider || NOT_A_MODEL.has(provider)) return "AI provider";
+  return PROVIDER_NAMES[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1);
+}
+
+/** Fixed wording per error code: raw provider or validation messages are never shown. */
+const REASONS: Record<AiErrorCode, string> = {
+  ai_disabled: "no AI provider is configured (local mode)",
+  access_code_required: "live AI needs the owner's access code (Settings → AI assistance)",
+  missing_credentials: "the server has no API key for the AI provider",
+  auth_error: "the AI provider rejected the server's credentials",
+  quota_exhausted: "the AI provider's free-tier quota is used up for now",
+  rate_limited: "too many AI requests in the last minute; try again shortly",
+  timeout: "the AI provider did not answer in time",
+  api_error: "the AI service could not be reached",
+  blocked: "the AI provider declined to answer this request",
+  invalid_response: "the AI reply failed MoneyBhai's checks, so nothing from it was used",
+  policy_denied: "this data is not allowed to be sent to the AI provider",
+  bad_request: "this AI request is not available at this step",
+};
+
+export function aiUnavailableReason(code: string | null | undefined): string {
+  return (code && REASONS[code as AiErrorCode]) || "the AI service returned no usable result";
+}
+
+export function describeAiResult<T>(out: AiOutcome<T>): AiResultView<T> {
+  const name = providerName(out.provider);
+  const ok = out.data !== null && out.data !== undefined && !out.error;
+  if (ok && out.status === "live" && out.liveAi) {
+    return { kind: "live", usable: true, data: out.data, badge: "Live AI", label: `Live AI — ${name}`, model: out.model };
+  }
+  if (ok && out.status === "cached") {
+    return { kind: "cached", usable: true, data: out.data, badge: "Cached AI", label: `Cached AI suggestion — ${name}; no new API call`, model: out.model };
+  }
+  if (out.status === "fallback" && !out.error) {
+    return { kind: "fallback", usable: false, data: null, badge: "Local rules", label: `Local rules / manual fallback${out.fallback ? `: ${out.fallback.label}` : ""}`, model: null };
+  }
+  const reason = aiUnavailableReason(out.error?.code);
+  return { kind: "unavailable", usable: false, data: null, badge: "AI unavailable", label: `AI unavailable — ${reason}${out.fallback ? `. Local rules / manual fallback: ${out.fallback.label}` : ""}`, model: null };
+}

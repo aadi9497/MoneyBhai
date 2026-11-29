@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { aiProposeRule, RemoteAiRunner, type RuleProposal } from "@/lib/ai";
+import { aiProposeRule, describeAiResult, RemoteAiRunner, type RuleProposal } from "@/lib/ai";
 import { currentMonth, DEMO_DATASET } from "@/lib/app/state";
 import { updateRule } from "@/lib/finance/actions";
 import { SYSTEM_CATEGORY_IDS } from "@/lib/finance/categories";
@@ -191,7 +191,7 @@ function AiRule({ onPropose }: { onPropose: () => Promise<Awaited<ReturnType<typ
   return (
     <div className="space-y-2 rounded-xl border border-caution-200 bg-caution-50 p-3 text-sm">
       <p>Synthetic demo: let live AI turn the demo&apos;s sample rule “{DEMO_DATASET.ruleTexts[0]}” into a structured rule for you to review.</p>
-      <Button size="sm" variant="secondary" onClick={async () => { const out = await onPropose(); if (out.liveAi && out.data) { setProposal(out.data); setNote(`Live AI (${out.model}) proposal — nothing is saved until you approve it.`); } else setNote(`AI not used: ${out.error?.message ?? "unavailable"}.`); }}><Bot className="size-4" aria-hidden /> Ask AI</Button>
+      <Button size="sm" variant="secondary" onClick={async () => { const out = await onPropose(); const r = describeAiResult(out); if (r.usable && r.data) { setProposal(r.data); setNote(`${r.label}: proposal — nothing is saved until you approve it.`); } else setNote(`${r.label}.`); }}><Bot className="size-4" aria-hidden /> Ask AI</Button>
       {note && <p className="text-xs">{note}</p>}
       {proposal && (
         <>

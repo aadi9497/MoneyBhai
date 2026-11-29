@@ -12,3 +12,4 @@ export * from "./assist";
 export * from "./demo-datasets";
 export { demoWorkspace, runDemoOperation } from "./demo";
 export * from "./remote";
+export * from "./result";

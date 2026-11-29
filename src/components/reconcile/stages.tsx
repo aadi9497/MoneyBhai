@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, RemoteAiRunner } from "@/lib/ai";
+import { aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import type { TxnView } from "@/lib/finance/reconcile";
 import { fmt, fmtDate, fmtMonth } from "@/lib/format";
@@ -162,8 +162,9 @@ export function QuestionsStage({ month }: { month: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiQuestions(new RemoteAiRunner({ accessCode: aiCode }), ws!, month, DEMO_ORIGIN);
-            if (out.liveAi) { setError(update((w) => applyAiQuestions(w, month, out))); setAiNote(`Live AI (${out.model}) added ${out.data?.questions.length ?? 0} question(s) for the synthetic demo.`); }
-            else setAiNote(`AI not used: ${out.error?.message ?? "unavailable"} — the questions below come from MoneyBhai's rules.`);
+            const r = describeAiResult(out);
+            if (r.usable && r.data) { setError(update((w) => applyAiQuestions(w, month, out))); setAiNote(`${r.label}: added ${r.data.questions.length} question(s) for the synthetic demo.`); }
+            else setAiNote(`${r.label} — the questions below come from MoneyBhai's rules.`);
           }}><Bot className="size-4" aria-hidden /> Ask AI for document-specific questions</Button>
           {aiNote && <span className="text-xs text-ink-muted">{aiNote}</span>}
         </div>
@@ -232,8 +233,9 @@ export function ClassifyStage({ month }: { month: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiClassifyMonth(new RemoteAiRunner({ accessCode: aiCode }), ws!, month, DEMO_ORIGIN);
-            if (out.liveAi && out.data) { setError(update((w) => applyAiClassification(w, out))); setAiNote(`Live AI (${out.model}) suggested ${out.data.suggestions.length} classification(s). They are marked “AI suggestion”.`); }
-            else setAiNote(`AI not used: ${out.error?.message ?? out.fallback?.label ?? "unavailable"}.`);
+            const r = describeAiResult(out);
+            if (r.usable && r.data) { setError(update((w) => applyAiClassification(w, out))); setAiNote(`${r.label}: suggested ${r.data.suggestions.length} classification(s). They are marked “AI suggestion”.`); }
+            else setAiNote(`${r.label}.`);
           }}><Bot className="size-4" aria-hidden /> Ask AI to suggest classifications</Button>
           {aiNote && <span className="text-xs text-ink-muted">{aiNote}</span>}
         </div>
