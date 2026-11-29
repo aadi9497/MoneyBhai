@@ -5,9 +5,10 @@
  */
 import { parseCsvText } from "@/lib/finance/csv";
 import { plainTextPages } from "@/lib/files/pdf";
-import { buildPreview, confirmSourceGate, createWorkspace, extractTabular, onboardingInput, updateInventory, type Workspace } from "@/lib/reconciliation";
-import { money, toDecimalString } from "@/lib/money";
-import { aiClassifyMonth, aiIdentifyAccount, aiInterpretText, aiMapTabular, aiProposeRule, aiQuestions } from "./assist";
+import { confirmSourceGate, createWorkspace, extractTabular, onboardingInput, updateInventory, type Workspace } from "@/lib/reconciliation";
+import { insightsContext } from "@/lib/app/insights-context";
+import { aiClassifyMonth, aiIdentifyAccount, aiInsights, aiInterpretText, aiMapTabular, aiProposeRule, aiQuestions } from "./assist";
+import { DemoContextError, demoInsightsContext, rebuildApprovedDemo } from "@/lib/app/demo-ledger";
 import { demoDataset, type DemoDataset } from "./demo-datasets";
 import type { AiRuntime } from "./runtime";
 import type { AiOperation } from "./types";
@@ -22,7 +23,7 @@ export function demoWorkspace(d: DemoDataset, withStatement: boolean): Workspace
   return confirmSourceGate(ws, d.month, "Synthetic demo dataset: these are all the sources.", DEMO_NOW);
 }
 
-export async function runDemoOperation(rt: AiRuntime, datasetId: string, operation: AiOperation) {
+export async function runDemoOperation(rt: AiRuntime, datasetId: string, operation: AiOperation, demoContext?: unknown) {
   const d = demoDataset(datasetId);
   if (!d) return { error: `Unknown dataset “${datasetId}”.` };
   const origin = { kind: "approved_synthetic" as const, datasetId };
@@ -40,14 +41,18 @@ export async function runDemoOperation(rt: AiRuntime, datasetId: string, operati
     case "questions":
       return aiQuestions(rt, demoWorkspace(d, true), d.month, origin);
     case "insights": {
-      // The demo has no approved ledger: use the synthetic draft preview figures, labelled as such.
-      const ws = demoWorkspace(d, true);
-      const p = buildPreview(ws, d.month, DEMO_NOW);
-      const m = (minor: number) => toDecimalString(money(minor, p.currency));
-      const figures: Record<string, string> = { [`${d.month}.income`]: m(p.totals.incomeMinor), [`${d.month}.expenditure`]: m(p.totals.expensesMinor), [`${d.month}.netSavings`]: m(p.totals.netSavingsMinor) };
-      for (const c of p.categoryTotals) figures[`${d.month}.category.${c.name}`] = m(c.totalMinor);
-      const out = await rt.run({ operation: "insights", profileId: ws.engine.profile.id, origin, input: { currency: p.currency, figures }, fallback: { label: "Deterministic summary (no AI)", data: figures } });
-      return { ...out, notes: [...out.notes, "Synthetic demo: figures come from an unapproved synthetic draft, not an approved ledger."] };
+      // Grounded in the user's APPROVED demo ledger, rebuilt here from the synthetic data (never an unreconciled draft).
+      const local = (code: "context_unsupported" | "context_mismatch", message: string) => ({ operation: "insights" as const, status: "fallback" as const, liveAi: false, provider: rt.provider.name, model: rt.provider.model, data: null, fallback: { label: "Calculated insights from your approved figures (no AI)", data: null }, error: { code, message }, provisional: true as const, notes: [] as string[] });
+      const parsed = demoInsightsContext.safeParse(demoContext);
+      if (!parsed.success) return local("context_unsupported", "AI insights need the approved demo figures for this view; none were provided. No model was called.");
+      let ws: Workspace;
+      try {
+        ws = rebuildApprovedDemo(d, parsed.data);
+      } catch (e) {
+        return local("context_unsupported", `${e instanceof DemoContextError ? e.message : "This view cannot be reproduced from the synthetic demo."} No model was called.`);
+      }
+      if (insightsContext(ws, parsed.data.filter).hash !== parsed.data.expectedHash) return local("context_mismatch", "The server's rebuild of the approved demo figures does not match this view. No model was called.");
+      return aiInsights(rt, ws, origin, parsed.data.filter);
     }
   }
 }

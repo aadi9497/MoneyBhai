@@ -16,6 +16,10 @@ The old Phase 1–2 screens have been replaced. These included Review Centre, Im
 
 **Tests (actual, this branch):** lint ✅ · typecheck ✅ · unit 212/212 ✅ · build ✅ (no environment variables) · Playwright **16/16** ✅ (8 specs × desktop + Pixel 7), and **32/32** with `--repeat-each 2`. The two approved live months were re-checked with the current code. Test User A (2026-10) and Test User B (2026-09) reproduce their approved preview hashes `a4f22e1b81bf0c05` and `afe7986890e7b04b`, and pass all ledger checks and 13/13 workbook checks.
 
+**AI workflow and grounding corrections (after PR #4):**
+- AI classification and questions are offered only at the steps the workflow allows, and the app explains any missing prerequisite. A revision now counts as a draft for AI purposes.
+- AI insights are grounded in the approved overview model: metric references, claim checks, a server-side synthetic replay with a hash match, and invalidation by context. See [RUNTIME_AI.md](RUNTIME_AI.md).
+
 **Live AI status:** not verified with a model. No valid provider credential has been configured (the earlier OpenAI key check returned 401; Gemini has not been configured). Everything above was verified in local mode.
 
 **Not done / known limits:**

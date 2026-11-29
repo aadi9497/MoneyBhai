@@ -6,6 +6,7 @@
  * Run: npm run ai:live-check
  */
 import { APPROVED_DATASET_IDS, AiRuntime, DEMO_DATASETS, aiConfigFromEnv, providerFromConfig, runDemoOperation, AI_OPERATIONS } from "@/lib/ai";
+import { syntheticDemoContext } from "@/lib/app/demo-ledger";
 
 const config = aiConfigFromEnv(process.env);
 const provider = providerFromConfig(config);
@@ -16,8 +17,12 @@ if (!provider.live || !config.geminiApiKey) {
 }
 const rt = new AiRuntime({ config: { ...config, requestsPerMinute: 30 }, provider, approvedDatasets: APPROVED_DATASET_IDS });
 let live = 0;
+// Insights need an approved context: a scripted synthetic approval of the dataset's own transactions (this script only).
+const { context: insightsContext } = syntheticDemoContext(DEMO_DATASETS[0], ["csv", "text"], (t) =>
+  t.effectiveType !== "pending" ? { type: t.effectiveType as "personal_expense", categoryId: t.categoryId } : t.amountMinor > 0 ? { type: "income", categoryId: null } : { type: "personal_expense", categoryId: "miscellaneous" },
+);
 for (const operation of AI_OPERATIONS) {
-  const out = (await runDemoOperation(rt, DEMO_DATASETS[0].id, operation)) as { status?: string; liveAi?: boolean; error?: { code: string; message: string } | string | null; notes?: string[]; data?: unknown };
+  const out = (await runDemoOperation(rt, DEMO_DATASETS[0].id, operation, operation === "insights" ? insightsContext : undefined)) as { status?: string; liveAi?: boolean; error?: { code: string; message: string } | string | null; notes?: string[]; data?: unknown };
   const summary = out.data && typeof out.data === "object" ? Object.entries(out.data as Record<string, unknown>).map(([k, v]) => `${k}${Array.isArray(v) ? `[${v.length}]` : ""}`).join(", ") : "—";
   console.log(`${operation.padEnd(18)} ${out.liveAi ? "LIVE " : "     "} status=${out.status ?? "error"} ${typeof out.error === "object" && out.error ? `error=${out.error.code}: ${out.error.message}` : typeof out.error === "string" ? `error=${out.error}` : `data: ${summary}`}${out.notes?.length ? ` · notes: ${out.notes.length}` : ""}`);
   if (out.liveAi) live++;

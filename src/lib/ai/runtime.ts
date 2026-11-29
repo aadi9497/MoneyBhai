@@ -26,6 +26,12 @@ export interface RunRequest<I> {
   input: I;
   /** Deterministic result to return when AI is unavailable or its reply is rejected. */
   fallback?: { label: string; data: unknown } | null;
+  /**
+   * Synthetic demo only: which of the dataset's own transactions the approved demo ledger contains and how
+   * each was classified (ids, types and category ids — never amounts or text), so the server can rebuild the
+   * same approved context from its own synthetic data. Ignored by the server runtime itself.
+   */
+  demoContext?: unknown;
 }
 
 /** What the workflow assist functions need: the server runtime, or the browser's RemoteAiRunner. */

@@ -20,7 +20,10 @@ export type AiErrorCode =
   | "blocked" // provider safety block
   | "invalid_response" // not valid JSON or failed schema / engine validation
   | "policy_denied" // privacy policy refused the request
-  | "bad_request";
+  | "bad_request"
+  | "workflow_gate" // the workflow step does not allow this operation (message names the missing prerequisite)
+  | "context_unsupported" // insights: this financial view cannot be reproduced from the approved synthetic dataset
+  | "context_mismatch"; // insights: the server's reconstructed context differs from the browser's approved figures
 
 export interface LlmRequest {
   /** Fixed, reusable instructions (from the reconciliation skill). Never contains user data. */

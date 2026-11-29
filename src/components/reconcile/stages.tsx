@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
+import { aiAvailability, aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import type { TxnView } from "@/lib/finance/reconcile";
 import { fmt, fmtDate, fmtMonth } from "@/lib/format";
@@ -52,6 +52,12 @@ const plain = (text: string) =>
   text
     .replace("Confirm with the user that it covers the whole month.", "Confirm that it covers the whole month.")
     .replace("Reimbursements equal the receivables they settle (not income, not reducing expenses again)", "Money paid back to you is not income and does not reduce expenses a second time");
+
+/** Why an AI action is not offered right now, and what to do — the workflow gates themselves are unchanged. */
+function AiGuidance({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <p className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-muted" data-testid="ai-guidance"><Bot className="mr-1 inline size-3.5" aria-hidden />{text}</p>;
+}
 
 export function SourcesStage({ month }: { month: string }) {
   const { ws, update, decide } = useFinance();
@@ -158,7 +164,8 @@ export function QuestionsStage({ month }: { month: string }) {
   return (
     <div className="space-y-3">
       {!housing && <p className="rounded-lg bg-surface-muted px-3 py-2 text-sm text-ink-muted">You have no housing expenses configured and none appear this month, so MoneyBhai does not ask about rent or utilities.</p>}
-      {demo && ai?.configured && (
+      {demo && ai?.configured && !aiAvailability(ws!, month, "questions").allowed && <AiGuidance text={aiAvailability(ws!, month, "questions").reason} />}
+      {demo && ai?.configured && aiAvailability(ws!, month, "questions").allowed && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiQuestions(new RemoteAiRunner({ accessCode: aiCode }), ws!, month, DEMO_ORIGIN);
@@ -229,7 +236,8 @@ export function ClassifyStage({ month }: { month: string }) {
         {monthViews.length} transactions · {questions.length === 0 ? "nothing left to decide" : `${questions.length} item(s) need you`}. Your corrections and rules apply first, then MoneyBhai&apos;s deterministic rules{demo && ai?.configured ? ", then optional AI suggestions" : ""}; anything still unclear is asked here.
         {provisional > 0 && ` ${provisional} AI suggestion(s) are provisional until you approve the month.`}
       </p>
-      {demo && ai?.configured && (
+      {demo && ai?.configured && !aiAvailability(ws!, month, "classify").allowed && <AiGuidance text={aiAvailability(ws!, month, "classify").reason} />}
+      {demo && ai?.configured && aiAvailability(ws!, month, "classify").allowed && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiClassifyMonth(new RemoteAiRunner({ accessCode: aiCode }), ws!, month, DEMO_ORIGIN);

@@ -20,7 +20,9 @@ export function pdfAmount(minor: number, currency: string): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "code" }).format(toDecimalString(money(minor, currency)) as Intl.StringNumericLiteral).replace(/ /g, " ");
 }
 
-const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(2)}%`);
+const pct = (v: number | null) => (v === null ? "-" : `${v.toFixed(2)}%`);
+/** The standard PDF fonts have no em/en dash or curly quotes: use their plain equivalents so labels stay readable. */
+const plainText = (t: string) => t.replace(/[—–]/g, "-").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, "...");
 
 export interface PdfInput {
   profileName: string;
@@ -84,7 +86,7 @@ export async function buildPdfReport({ profileName, generatedAt, model, insights
     autoTable(doc, { ...table, startY: lastY() + 6, head: [["Date", "Other entries and investments", "Type", "Amount"]], body: other.map((e) => [e.date, e.description, e.typeLabel, a(e.otherReceivedMinor + (e.reportedReceivedMinor ?? 0) - e.otherSentMinor - (e.reportedSentMinor ?? 0) + e.rewardsMinor + e.investmentMinor)]) });
   }
   if (insights.length) {
-    autoTable(doc, { ...table, startY: lastY() + 6, head: [["Insight", "", "Source"]], body: insights.map((i) => [i.title, i.text, i.source]), columnStyles: { 1: { cellWidth: 110 } } });
+    autoTable(doc, { ...table, startY: lastY() + 6, head: [["Insight", "", "Source"]], body: insights.map((i) => [plainText(i.title), plainText(i.text), plainText(i.source)]), columnStyles: { 1: { cellWidth: 110 } } });
   }
   doc.setTextColor(...MUTED).setFontSize(8).text(`${model.validationOk ? `All ${model.validationCount} ledger checks passed.` : "Validation failed — do not rely on this report."} Figures come from approved months only${model.draftMonths.length ? `; draft months not included: ${model.draftMonths.map((m) => fmtMonth(m, "short")).join(", ")}` : ""}.`, M, Math.min(lastY() + 8, doc.internal.pageSize.getHeight() - 8));
   return new Uint8Array(doc.output("arraybuffer"));
