@@ -307,3 +307,35 @@ describe("the restricted demo endpoint", () => {
     expect(((await demo.json()) as { liveAi: boolean }).liveAi).toBe(false); // no credentials in tests
   });
 });
+
+describe("the browser never sends a document to the demo endpoint", () => {
+  it("a demo request carries only the operation and the approved dataset id — never the uploaded rows or the profile", async () => {
+    const { RemoteAiRunner } = await import("@/lib/ai/remote");
+    const sent: { headers: Record<string, string>; body: string }[] = [];
+    const runner = new RemoteAiRunner({
+      accessCode: "owner-code",
+      fetch: async (_url, init) => {
+        sent.push({ headers: init.headers, body: init.body });
+        return { status: 200, json: async () => ({ error: { code: "manual", message: "local mode" } }) };
+      },
+    });
+    const out = await runner.run({
+      operation: "interpret_tabular",
+      profileId: "someone-real",
+      origin: { kind: "approved_synthetic", datasetId: DEMO_DATASETS[0].id },
+      input: { fileName: "my-real-bank.csv", rows: [["01/07/2026", "PRIVATE PAYEE 1234567890", "-99.10"]] },
+    });
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0].body)).toEqual({ operation: "interpret_tabular", datasetId: DEMO_DATASETS[0].id });
+    expect(sent[0].body).not.toMatch(/PRIVATE PAYEE|my-real-bank|someone-real|99\.10/);
+    expect(sent[0].headers["x-moneybhai-ai-code"]).toBe("owner-code");
+    expect(out.liveAi).toBe(false);
+  });
+
+  it("the default configuration is demo mode with private data disallowed", () => {
+    const c = aiConfigFromEnv({});
+    expect(c.mode).toBe("demo");
+    expect(c.privateDataAllowed).toBe(false);
+    expect(c.accessCode ?? null).toBeFalsy();
+  });
+});

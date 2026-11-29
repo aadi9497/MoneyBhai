@@ -14,7 +14,7 @@ The old Phase 1–2 screens have been replaced. These included Review Centre, Im
 - **Settings:** profile facts, housing and cash policy, accounts, income sources, AI status and privacy, backup and restore, restoring months from a MoneyBhai workbook, demo reset and profile deletion (with confirmation dialogs), and a local-storage explanation.
 - **Optional AI:** `/api/ai` status is fetched once. With nothing configured the top bar shows **"Local mode — no external AI provider configured"**. "Ask AI" controls exist only in the synthetic demo. Live requests need the server-side owner access code (`MONEYBHAI_AI_ACCESS_CODE`); without it the server answers with the manual fallback. No screen sends private data. The `runtime` route export was removed (it is incompatible with `cacheComponents`).
 
-**Tests (actual, this branch):** lint ✅ · typecheck ✅ · unit 210/210 ✅ · build ✅ (no environment variables) · Playwright **16/16** ✅ (8 specs × desktop + Pixel 7), and **32/32** with `--repeat-each 2`. The two approved live months were re-checked with the current code. Test User A (2026-10) and Test User B (2026-09) reproduce their approved preview hashes `a4f22e1b81bf0c05` and `afe7986890e7b04b`, and pass all ledger checks and 13/13 workbook checks.
+**Tests (actual, this branch):** lint ✅ · typecheck ✅ · unit 212/212 ✅ · build ✅ (no environment variables) · Playwright **16/16** ✅ (8 specs × desktop + Pixel 7), and **32/32** with `--repeat-each 2`. The two approved live months were re-checked with the current code. Test User A (2026-10) and Test User B (2026-09) reproduce their approved preview hashes `a4f22e1b81bf0c05` and `afe7986890e7b04b`, and pass all ledger checks and 13/13 workbook checks.
 
 **Live AI status:** not verified with a model. No valid provider credential has been configured (the earlier OpenAI key check returned 401; Gemini has not been configured). Everything above was verified in local mode.
 
@@ -22,7 +22,8 @@ The old Phase 1–2 screens have been replaced. These included Review Centre, Im
 - Generic (non-MoneyBhai) historical workbook import has no in-app mapping review. It is available through the skill CLI (`npm run skill -- history`). The app restores MoneyBhai workbooks only.
 - Scanned (image) PDFs are not supported (no OCR); the app says so.
 - An engine rule created from a correction can be turned off but not edited in place.
-- `npm audit`: a moderate `uuid` advisory through `exceljs` (fix requires a breaking `--force`).
+- `npm audit`: 2 moderate findings, both GHSA-w5hq-g745-h8pq in `uuid@8.3.2` via `exceljs@4.4.0`. The bug is a missing bounds check when a caller passes its own buffer to v3/v5/v6. `exceljs` only calls `uuid.v4()` without a buffer (conditional-formatting ids), so the vulnerable path is unreachable in MoneyBhai. The only offered fix (`--force`) downgrades `exceljs` to 3.4.0, a breaking change, so it was not applied.
+- The skill CLI's local audit file `reconciliation.json` still has a legacy `outstanding` block (receivables/payables, always from the engine's shared-expense records). No app screen, Excel workbook or PDF shows it; removing it changes the skill's output contract and is left for the owner to decide.
 - Records are per browser; there is no sync (v2.0).
 
 Screenshots (synthetic demo, desktop and mobile): `docs/screenshots/`.
