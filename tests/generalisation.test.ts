@@ -131,6 +131,9 @@ describe("categories are editable defaults; custom categories report dynamically
     ws = decide(ws, { kind: "classify", txnId: viewOf(ws, "PARENTING BOOKS").txn.id, classification: { type: "personal_expense", categoryId: "learning", incomeSourceId: null }, userStatement: "Books are Learning." });
     const p = buildPreview(ws, M, NOW);
     expect(p.categoryTotals.find((c) => c.categoryId === "learning")).toMatchObject({ name: "Learning", totalMinor: 3000 });
+    // Every active top-level category is listed, unused ones at zero; archived ones are not.
+    expect(p.categoryTotals.map((c) => c.categoryId).sort()).toEqual(["food", "household", "learning", "miscellaneous", "rent", "shopping"]);
+    expect(p.categoryTotals.find((c) => c.categoryId === "rent")!.totalMinor).toBe(0);
   });
 });
 

@@ -403,7 +403,9 @@ export function buildPreview(ws: Workspace, month: MonthKey, now: Date = new Dat
       return { categoryId: id, name: catName(id)!, reportsUnder: catName(reportingCategory(ws, id))!, totalMinor: list.reduce((a, r) => a + r.expenseMinor, 0), rows: list };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const topIds = [...new Set(catIds.map((id) => reportingCategory(ws, id)))];
+  // Every active top-level category is listed (0.00 when unused), plus any category used this month.
+  const activeTop = engine.categories.filter((c) => !c.archived && !ws.categoryMeta[c.id]?.parentId && !ws.categoryMeta[c.id]?.mergedInto).map((c) => c.id);
+  const topIds = [...new Set([...activeTop, ...catIds.map((id) => reportingCategory(ws, id))])];
   const categoryTotals = topIds
     .map((top) => {
       const parts = expensesByCategory.filter((c) => reportingCategory(ws, c.categoryId) === top);

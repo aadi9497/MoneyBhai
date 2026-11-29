@@ -169,7 +169,8 @@ describe("full September scenario", async () => {
       otherSentMinor: minor(SEP.otherSent as string),
       rewardsMinor: minor(SEP.rewards as string),
     });
-    expect(Object.fromEntries(p.categoryTotals.map((c) => [c.categoryId, c.totalMinor]))).toEqual(Object.fromEntries(Object.entries(SEP.categories).map(([k, v]) => [k, minor(v)])));
+    // Unused active categories are listed at zero; compare the categories with spending.
+    expect(Object.fromEntries(p.categoryTotals.filter((c) => p.expensesByCategory.some((x) => x.categoryId === c.categoryId)).map((c) => [c.categoryId, c.totalMinor]))).toEqual(Object.fromEntries(Object.entries(SEP.categories).map(([k, v]) => [k, minor(v)])));
     expect(p.categoryTotals.find((c) => c.categoryId === "miscellaneous")!.subcategories).toEqual([{ categoryId: "healthcare", name: "Healthcare", totalMinor: minor(SEP.subcategories.healthcare) }]);
     expect(savingsRateBasisPoints(p.totals.netSavingsMinor, p.totals.incomeMinor)).toBe(4892);
   });
