@@ -182,9 +182,10 @@ export function restoreMoneyBhaiWorkbook(ws0: Workspace, input: { fileName: stri
 }
 
 /** Provenance for a workbook row: sheet, Excel row, and how its amount was obtained. */
-export function historicalSourceRef(r: { sheet: string; rowRef: number; excelRow?: number; amountFormula?: string | null; amountConfirmation?: { cellValue: string; amount: string; userStatement: string } | null }): string {
+export function historicalSourceRef(r: { sheet: string; rowRef: number; excelRow?: number; amountFormula?: string | null; amountConfirmation?: { cellValue: string; amount: string; userStatement: string } | null; amountRounding?: { cellValue: string; amount: string; difference: string } | null }): string {
   const parts = [`sheet "${r.sheet}", ${r.excelRow ? `Excel row ${r.excelRow}` : `row ${r.rowRef}`}`];
   if (r.amountFormula) parts.push(`amount computed by the workbook formula =${r.amountFormula}`);
+  if (r.amountRounding) parts.push(`cell value ${r.amountRounding.cellValue} rounded half-up to ${r.amountRounding.amount} (difference ${r.amountRounding.difference})`);
   if (r.amountConfirmation) parts.push(`cell value ${r.amountConfirmation.cellValue} confirmed by the user as ${r.amountConfirmation.amount} (“${r.amountConfirmation.userStatement}”)`);
   return parts.join("; ");
 }
@@ -196,6 +197,8 @@ export interface GenericHistoryOutcome {
   computedAmounts: { sheet: string; excelRow: number; formula: string }[];
   /** Rows whose amount the user confirmed because the cell was not a whole number of minor units. */
   confirmedAmounts: { sheet: string; excelRow: number; cellValue: string; amount: string }[];
+  /** Rows whose amount was rounded to the currency's precision (roundToCurrency), with the exact difference. */
+  roundedAmounts: { sheet: string; excelRow: number; cellValue: string; amount: string; difference: string }[];
   /** Months imported as drafts. Each becomes official only after its preview is shown and explicitly approved. */
   months: { month: MonthKey; openIssues: number }[];
   errors: string[];
@@ -234,9 +237,10 @@ export function importGenericHistory(
   }
   const months = outcome.months.map((month) => ({ month, openIssues: buildMonthView(ws.engine, month).issues.filter((i) => i.blocking).length }));
   ws = { ...ws, historicalWorkbooks: [...ws.historicalWorkbooks, { fileName: input.fileName, fingerprint: input.fingerprint, format: "generic", months: outcome.months, importedAt: at, userStatement: input.userStatement }] };
-  ws = recordDecision(ws, { month: null, kind: "history_import", userStatement: input.userStatement, input: { fileName: input.fileName, mapping: input.mapping, labels: input.labels, confirmedAmounts: input.mapping.confirmedAmounts ?? [] }, result: `Imported ${outcome.imported} rows as draft months ${outcome.months.join(", ") || "none"}; each needs a preview and explicit approval` }, now);
+  ws = recordDecision(ws, { month: null, kind: "history_import", userStatement: input.userStatement, input: { fileName: input.fileName, mapping: input.mapping, labels: input.labels, confirmedAmounts: input.mapping.confirmedAmounts ?? [], roundedAmounts: mapped.rows.filter((r) => r.amountRounding && !locked.includes(r.txnDate.slice(0, 7))).map((r) => ({ sheet: r.sheet, excelRow: r.excelRow ?? r.rowRef, ...r.amountRounding! })) }, result: `Imported ${outcome.imported} rows as draft months ${outcome.months.join(", ") || "none"}; each needs a preview and explicit approval` }, now);
   const imported = mapped.rows.filter((r) => !locked.includes(r.txnDate.slice(0, 7)));
   const computedAmounts = imported.filter((r) => r.amountFormula).map((r) => ({ sheet: r.sheet, excelRow: r.excelRow ?? r.rowRef, formula: r.amountFormula! }));
   const confirmedAmounts = imported.filter((r) => r.amountConfirmation).map((r) => ({ sheet: r.sheet, excelRow: r.excelRow ?? r.rowRef, cellValue: r.amountConfirmation!.cellValue, amount: r.amountConfirmation!.amount }));
-  return { ws, imported: outcome.imported, computedAmounts, confirmedAmounts, months, errors: locked.length ? [`Rows in months already approved in this workspace (${locked.join(", ")}) were not imported; those records are unchanged.`] : [] };
+  const roundedAmounts = imported.filter((r) => r.amountRounding).map((r) => ({ sheet: r.sheet, excelRow: r.excelRow ?? r.rowRef, ...r.amountRounding! }));
+  return { ws, imported: outcome.imported, computedAmounts, confirmedAmounts, roundedAmounts, months, errors: locked.length ? [`Rows in months already approved in this workspace (${locked.join(", ")}) were not imported; those records are unchanged.`] : [] };
 }

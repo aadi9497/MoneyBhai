@@ -201,6 +201,14 @@ export function suggestLayouts(grids: readonly SheetGrid[], inspection: readonly
       const bucket = headers.findIndex((h, i) => i !== sub && /bucket|head|group/.test(h));
       if (bucket >= 0) mapping.categoryColumn = bucket;
     }
+    // Value analysis rejects an amount column whose cells carry extra decimals (e.g. 53.125) or a few blanks;
+    // fall back to an unambiguous header (still a suggestion the user confirms; signs are always confirmed).
+    if (mapping.base.amountMode === "signed" && mapping.base.amountColumn === null && mapping.base.debitColumn === null && mapping.base.creditColumn === null) {
+      const named = headers.map((h, i) => [h, i] as const).filter(([h]) => /^(amount|amt|value|spent|cost|price|expense|expenses)\b/.test(h));
+      if (named.length === 1) mapping.base = { ...mapping.base, amountColumn: named[0][1], bankCategoryColumn: mapping.base.bankCategoryColumn === named[0][1] ? null : mapping.base.bankCategoryColumn };
+    }
+    const bankCategory = mapping.base.bankCategoryColumn ?? null;
+    if (mapping.categoryColumn === null && bankCategory !== null && /categor/.test(headers[bankCategory] ?? "")) mapping.categoryColumn = bankCategory;
     if (mapping.accountColumn !== null && (mapping.accountColumn === mapping.base.descriptionColumn || /source/.test(headers[mapping.accountColumn] ?? ""))) mapping.accountColumn = null;
     if (mapping.accountColumn === null) {
       const card = headers.findIndex((h) => /^(card|paid via|via|bank|wallet|account)$/.test(h));
@@ -277,6 +285,8 @@ export function prepareLayout(grids: readonly SheetGrid[], plan: Pick<MigrationP
     typeColumn: typeAt,
     signFromType: layout.mapping.typeColumn !== null && layout.mapping.signFromType,
     confirmedAmounts: plan.confirmedAmounts.filter((c) => layout.sheets.includes(c.sheet)),
+    // Amounts with more decimals than the currency allows are rounded half-up, exactly, with an audit trail.
+    roundToCurrency: true,
   };
   return { sheets, mapping };
 }
@@ -329,9 +339,31 @@ export interface DryRun {
   approvedOverlap: MonthKey[];
   /** Months reconciled from statements in this profile: the import is refused for them. */
   statementOverlap: MonthKey[];
-  /** Rows whose amount is not a whole number of minor units — each needs the user's exact amount. */
+  /** Rows whose amount is not a whole number of minor units and could not be rounded automatically — each needs attention. */
   fractional: { sheet: string; row: number; cellValue: string; artefactOf: string | null }[];
+  /** Amounts rounded automatically to the currency's precision (non-blocking; each can be overridden). */
+  rounded: { sheet: string; row: number; description: string; cellValue: string; amount: string; difference: string }[];
+  /** Sum of all rounding differences, exact, in the currency (e.g. "0.015"). */
+  roundingNet: string;
+  /** Amounts the user set by hand (overrides), applied instead of the automatic rounding. */
+  overridden: { sheet: string; row: number; cellValue: string; amount: string }[];
   formulaAmounts: number;
+}
+
+/** Exact sum of decimal strings (BigInt on a common scale). */
+export function sumDecimals(values: readonly string[]): string {
+  const scale = Math.max(0, ...values.map((v) => (v.split(".")[1] ?? "").length));
+  let total = 0n;
+  for (const v of values) {
+    const neg = v.startsWith("-");
+    const [i, f = ""] = v.replace(/^[-+]/, "").split(".");
+    const n = BigInt(i + f.padEnd(scale, "0"));
+    total += neg ? -n : n;
+  }
+  const neg = total < 0n;
+  const digits = (neg ? -total : total).toString().padStart(scale + 1, "0");
+  const text = scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(/\.?0+$/, "") : digits;
+  return `${neg && text !== "0" ? "-" : ""}${text || "0"}`;
 }
 
 export function dryRun(ws: Workspace, grids: readonly SheetGrid[], plan: MigrationPlan): DryRun {
@@ -361,6 +393,9 @@ export function dryRun(ws: Workspace, grids: readonly SheetGrid[], plan: Migrati
     approvedOverlap: months.filter((m) => isLocked(ws.engine, m)),
     statementOverlap: months.filter((m) => ws.months[m] && ws.months[m].kind !== "historical_workbook" && !isLocked(ws.engine, m)),
     fractional,
+    rounded: rows.filter((r) => r.amountRounding).map((r) => ({ sheet: r.sheet, row: r.excelRow ?? 0, description: r.description, ...r.amountRounding! })),
+    roundingNet: sumDecimals(rows.flatMap((r) => (r.amountRounding ? [r.amountRounding.difference] : []))),
+    overridden: rows.filter((r) => r.amountConfirmation).map((r) => ({ sheet: r.sheet, row: r.excelRow ?? 0, cellValue: r.amountConfirmation!.cellValue, amount: r.amountConfirmation!.amount })),
     formulaAmounts: rows.filter((r) => r.amountFormula).length,
   };
 }

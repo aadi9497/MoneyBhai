@@ -122,6 +122,37 @@ export async function customLedgerWorkbook(): Promise<Uint8Array> {
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
 
+/**
+ * C. "fractional-amounts" (USD): amounts with more decimal places than USD allows (split formulas and
+ * floating-point artefacts), a refund with extra decimals, a missing amount (a formula with no stored
+ * result) and an invalid amount. Fractional values are rounded automatically; the last two need the user.
+ */
+export const FRACTIONAL_VALUES: [date: string, description: string, category: string, amount: number][] = [
+  ["2026-06-03", "Hardware store", "Household", 53.125],
+  ["2026-06-07", "Groceries split", "Groceries", 55.625],
+  ["2026-06-11", "Dinner split", "Dining", 37.125],
+  ["2026-06-15", "Pharmacy split", "Health", 73.125],
+  ["2026-06-20", "Furniture split", "Household", 1012.075],
+  ["2026-07-02", "Phone plan split", "Bills", 84.125],
+  ["2026-07-05", "Bus fare", "Transport", 1.2799999999999994],
+  ["2026-07-08", "Parking meter", "Transport", 0.5099999999999998],
+  ["2026-07-12", "Coffee", "Dining", 6.460000000000001],
+  ["2026-07-15", "Stamps", "Bills", 0.9800000000000004],
+  ["2026-07-20", "Groceries refund split", "Groceries", -12.345],
+];
+
+export async function fractionalWorkbook(): Promise<Uint8Array> {
+  const wb = new ExcelJS.Workbook();
+  wb.created = wb.modified = FIXED;
+  wb.creator = "MoneyBhai synthetic fixtures";
+  const sheet = wb.addWorksheet("Expenses");
+  sheet.addRow(["Date", "Description", "Category", "Amount"]);
+  for (const [date, desc, cat, amount] of FRACTIONAL_VALUES) sheet.addRow([d(date), desc, cat, amount]);
+  sheet.addRow([d("2026-07-25"), "Missing amount (formula without a stored result)", "Bills", { formula: "Z1*Z2" }]);
+  sheet.addRow([d("2026-07-26"), "Invalid amount", "Bills", "n/a"]);
+  return new Uint8Array(await wb.xlsx.writeBuffer());
+}
+
 /** The month after tracker A, as a bank CSV (signed amounts, running balance). */
 export const SEPTEMBER_STATEMENT = [
   "Date,Description,Amount,Balance",
@@ -141,6 +172,7 @@ async function main() {
   writeFileSync(join(dir, "classic-tracker-2026-06-to-08.xlsx"), await classicTrackerWorkbook());
   writeFileSync(join(dir, "custom-ledger-2026-04-to-05.xlsx"), await customLedgerWorkbook());
   writeFileSync(join(dir, "everyday-account-2026-09.csv"), `${SEPTEMBER_STATEMENT}\n`);
+  writeFileSync(join(dir, "fractional-amounts-2026-06-to-07.xlsx"), await fractionalWorkbook());
   console.log(`Wrote synthetic migration fixtures to ${dir}`);
 }
 

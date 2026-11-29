@@ -42,8 +42,13 @@ Both open the same wizard at `/migrate`, which is not a tab; the app still has f
    - amounts computed by formulas, kept with the formula as provenance;
    - the workbook's own totals compared with the imported rows (mismatches are shown, never balanced with an invented row);
    - unreadable rows, which the user can leave out with a reason;
-   - fractional-cent cells, which need the exact amount. A floating-point artefact such as `0.30000000000000004` is recognised but still confirmed, and a confirmation may only settle precision, never change the value;
+   - amounts with more decimal places than the currency allows (split formulas such as `=120.25/2`, or floating-point artefacts such as `1.2799999999999994`), which are **rounded automatically** to the currency's precision. Rounding is half-up (half away from zero for negatives such as refunds) and uses exact decimal arithmetic, never floating point. A non-blocking summary lists every rounding with its original value, the amount used and the exact difference, plus the net effect. Each original value, normalised amount and difference is kept in the transaction's provenance and in the import decision for audit. Any rounded amount can be overridden before import, within one minor unit of the cell; larger corrections belong in the review;
+   - genuinely missing or invalid amounts (a formula with no stored result, text such as "n/a"), which still need the user: leave the row out, or fix the workbook;
    - overlaps: approved months are never overwritten, and months reconciled from statements are refused.
+
+   Every change is re-checked immediately. Each override, confirmation and left-out row can be edited or undone. Each error is shown with its own reason and an action. Whenever import is unavailable, a "Before importing" list names what is still needed, and Back and "categories and rules only" are always available.
+
+   Going back and forward keeps every mapping, label, category choice, override and exclusion. Unfinished progress before the import is also kept for the browser tab: after an accidental refresh, choosing the same file (same fingerprint) resumes where you left off. The workbook itself is never stored.
 
    **Import as draft months** uses the existing `importGenericHistory` (one call per layout). Re-importing the same file adds nothing.
 
@@ -112,7 +117,8 @@ Regenerate the fixtures with `npm run fixtures:migration`.
 - Excel `.xlsx` only (not `.xls`, `.xlsm` or CSV workbooks). One currency per profile; sheets in another currency are not converted.
 - Formula results are the values Excel stored. A formula without a stored result is reported as an unreadable row (leave it out or fix it in Excel), never recalculated.
 - Each layout has one mapping. Rows within a sheet cannot be given different signs other than through a Type column or debit and credit columns.
-- A stated total is compared only for single-amount layouts. A stated total that is itself fractional (for example 1749.915) cannot be compared, and is listed only as a summary row.
+- A stated total is compared only for single-amount layouts. A fractional stated total (for example `=SUM(...)` → 1749.915) is compared at currency precision, allowing for the rounding of its rows.
+- The skill CLI (`npm run skill -- history`) keeps its stricter contract: without `roundToCurrency`, fractional amounts still need an explicit confirmation.
 - The original workbook's layout, formatting, formulas and charts are not reproduced. Exports use MoneyBhai's standard workbook and PDF.
 - Rule learning is deliberately conservative. A merchant described differently in the workbook and in the bank statement needs its matching text edited before approval.
 - MoneyBhai's existing merchant memory (exact merchant → category from approved months) also applies to new statements. It is shown separately in the classification summary.

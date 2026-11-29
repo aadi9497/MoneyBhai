@@ -143,7 +143,11 @@ describe("profile isolation and approved results are unchanged by rules", () => 
     const inspection = inspectWorkbook(grids);
     const roles = Object.fromEntries(inspection.map((s) => [s.name, s.suggestedRole]));
     const layouts = suggestLayouts(grids, inspection, roles);
-    for (const l of layouts) if (!l.mapping.signFromType) Object.assign(l, { signConfirmed: true }) && (l.mapping.base.positiveMeans = l.sheets.includes("Income") ? "money_in" : "money_out");
+    for (const l of layouts) {
+      if (l.mapping.signFromType) continue;
+      l.signConfirmed = true;
+      l.mapping.base.positiveMeans = l.sheets.includes("Income") ? "money_in" : "money_out";
+    }
     const base = createWorkspace(onboardingInput.parse({ profile: { id: "history", alias: "History (synthetic)", country: "AU", baseCurrency: "USD", timezone: "UTC", sharedHousing: false, cashPolicy: "withdrawal_expense", sharedExpenseQuestionThreshold: null, housingExpenses: ["Rent"] }, accounts: [{ id: "everyday", alias: "Everyday account", kind: "bank", currency: "USD", institution: null, last4: null, documentTypes: [], requiresStatements: true }], incomeSources: [], categories: [], rules: [], userStatement: "x" }), "2026-09", NOW);
     const plan: MigrationPlan = { fileName: "t.xlsx", fingerprint: await sha256HexBytes(bytes), roles, layouts, labels: { types: {}, categories: {}, accounts: {} }, defaultAccountId: "everyday", leftOut: [], confirmedAmounts: [{ sheet: "Jul 2026", row: 9, amount: "60.13", userStatement: "x" }, { sheet: "Aug 2026", row: 9, amount: "0.30", userStatement: "x" }] };
     plan.labels = suggestLabels(base, planLabels(grids, plan));

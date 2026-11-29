@@ -3,7 +3,8 @@
  * Everything runs locally; no AI provider or network is involved.
  */
 import { describe, expect, it } from "vitest";
-import { SEPTEMBER_STATEMENT, classicTrackerWorkbook, customLedgerWorkbook } from "../scripts/generate-migration-fixtures";
+import { FRACTIONAL_VALUES, SEPTEMBER_STATEMENT, classicTrackerWorkbook, customLedgerWorkbook, fractionalWorkbook } from "../scripts/generate-migration-fixtures";
+import { applyHistoricalMapping, roundDecimalHalfUp, sheetRows } from "@/lib/finance/workbook";
 import {
   applyAccountChoices,
   applyCategoryChoices,
@@ -117,18 +118,66 @@ describe("1–4. Inspection, discovery and mapping of different layouts", () => 
   });
 });
 
-describe("5. Formula amounts and fractional cents are never rounded silently", () => {
-  it("unconfirmed fractional amounts block the import; an artefact is recognised; a confirmation may not change the value", async () => {
-    const t = await trackerPlan(freshProfile("USD", [{ id: "everyday", alias: "Everyday account" }]), false);
-    const d = dryRun(t.ws, t.grids, t.plan);
-    expect(d.fractional).toEqual([{ sheet: "Jul 2026", row: 9, cellValue: "60.125", artefactOf: null }, { sheet: "Aug 2026", row: 9, cellValue: "0.30000000000000004", artefactOf: "0.30" }]);
-    expect(() => importPlan(t.ws, t.grids, t.plan, "x", NOW)).toThrow(/nothing was imported/);
-    const wrong = { ...t.plan, confirmedAmounts: [{ sheet: "Jul 2026", row: 9, amount: "61.00", userStatement: "x" }] };
-    expect(dryRun(t.ws, t.grids, wrong).errors.some((e) => /differs from the cell value/.test(e.message))).toBe(true);
-    const ok = dryRun(t.ws, t.grids, { ...t.plan, confirmedAmounts: [{ sheet: "Jul 2026", row: 9, amount: "60.13", userStatement: "x" }, { sheet: "Aug 2026", row: 9, amount: "0.30", userStatement: "x" }] });
+describe("5. Extra decimal places are rounded automatically, exactly and auditably", () => {
+  it("rounds half-up (half away from zero for negatives) with exact decimal arithmetic", () => {
+    const table: [string, string][] = [
+      ["53.125", "53.13"], ["55.625", "55.63"], ["37.125", "37.13"], ["73.125", "73.13"], ["1012.075", "1012.08"], ["84.125", "84.13"],
+      ["1.2799999999999994", "1.28"], ["0.5099999999999998", "0.51"], ["6.460000000000001", "6.46"], ["0.9800000000000004", "0.98"],
+      ["-12.345", "-12.35"], ["-20.125", "-20.13"], ["-0.004", "0.00"], ["1000.5", "1001"],
+    ];
+    for (const [cell, expected] of table) expect(roundDecimalHalfUp(cell, cell === "1000.5" ? 0 : 2)?.amount, cell).toBe(expected);
+    expect(roundDecimalHalfUp("53.125", 2)?.difference).toBe("0.005");
+    expect(roundDecimalHalfUp("1.2799999999999994", 2)?.difference).toBe("0.0000000000000006");
+    expect(roundDecimalHalfUp("6.460000000000001", 2)?.difference).toBe("-0.000000000000001");
+    expect(roundDecimalHalfUp("12.34", 2)).toBeNull(); // already at precision
+    expect(roundDecimalHalfUp("1.2e-7", 2)).toBeNull(); // not a plain decimal: never guessed
+  });
+
+  it("a workbook with every fractional value imports without confirmations; missing and invalid amounts still need the user", async () => {
+    const bytes = await fractionalWorkbook();
+    const grids = await readWorkbook(bytes);
+    const inspection = inspectWorkbook(grids);
+    const ws0 = freshProfile("USD", [{ id: "everyday", alias: "Everyday account" }]);
+    const roles = Object.fromEntries(inspection.map((x) => [x.name, x.suggestedRole]));
+    const [layout] = suggestLayouts(grids, inspection, roles);
+    layout.signConfirmed = true;
+    layout.mapping.base.positiveMeans = "money_out";
+    const plan: MigrationPlan = { fileName: "fractional.xlsx", fingerprint: await sha256HexBytes(bytes), roles, layouts: [layout], labels: { types: {}, categories: {}, accounts: {} }, defaultAccountId: "everyday", leftOut: [], confirmedAmounts: [] };
+    plan.labels = suggestLabels(ws0, planLabels(grids, plan));
+    plan.labels = suggestLabels(ws0, planLabels(grids, plan), plan.labels);
+    const cats = applyCategoryChoices(ws0, proposeCategories(ws0, planLabels(grids, plan).categories, plan.labels), "x", NOW);
+    plan.labels = { ...plan.labels, categories: { ...plan.labels.categories, ...cats.categories } };
+    const d = dryRun(cats.ws, grids, plan);
+    expect(d.rounded.map((r) => [r.cellValue, r.amount])).toEqual(FRACTIONAL_VALUES.map(([, , , v]) => [String(v), roundDecimalHalfUp(String(v), 2)!.amount]));
+    expect(d.fractional).toEqual([]); // nothing to confirm one by one
+    expect(d.errors.map((e) => e.excelRow)).toEqual([13, 14]); // the missing and the invalid amount
+    expect(() => importPlan(cats.ws, grids, plan, "x", NOW)).toThrow(/still need attention/);
+
+    // The user leaves those two rows out and overrides one rounded amount (within one cent of the cell).
+    const fixed: MigrationPlan = { ...plan, leftOut: [{ sheet: "Expenses", row: 13, reason: "no amount" }, { sheet: "Expenses", row: 14, reason: "not a number" }], confirmedAmounts: [{ sheet: "Expenses", row: 2, amount: "53.12", userStatement: "It was 53.12." }] };
+    expect(dryRun(cats.ws, grids, { ...fixed, confirmedAmounts: [{ sheet: "Expenses", row: 2, amount: "60.00", userStatement: "x" }] }).errors.some((e) => /differs from the cell value/.test(e.message))).toBe(true);
+    const ok = dryRun(cats.ws, grids, fixed);
     expect(ok.errors).toEqual([]);
-    const half = ok.rows.find((r) => r.description.startsWith("Electricity"))!;
-    expect(half).toMatchObject({ amountMinor: -6013, amountFormula: "120.25/2", amountConfirmation: { cellValue: "60.125", amount: "60.13" } });
+    expect(ok.overridden).toEqual([{ sheet: "Expenses", row: 2, cellValue: "53.125", amount: "53.12" }]);
+    let ws = importPlan(cats.ws, grids, fixed, "These are my records.", NOW).ws;
+    ws = approveHistoricalMonths(ws, ["2026-06", "2026-07"], "Yes, I approve June and July 2026 as final.", NOW);
+    const months = buildOfficialModel(ws).months;
+    // June: 53.12 (override) + 55.63 + 37.13 + 73.13 + 1012.08; July: 84.13 + 1.28 + 0.51 + 6.46 + 0.98 − 12.35 (refund)
+    expect(months.map((m) => [m.month, m.totals.expensesMinor])).toEqual([["2026-06", 123109], ["2026-07", 8101]]);
+    const entries = months.flatMap((m) => m.entries);
+    expect(entries.find((e) => e.description === "Furniture split")!.provenance).toMatch(/cell value 1012\.075 rounded half-up to 1012\.08 \(difference 0\.005\)/);
+    expect(entries.find((e) => e.description === "Groceries refund split")).toMatchObject({ type: "merchant_refund", expenseMinor: -1235 });
+    expect(entries.find((e) => e.description === "Hardware store")!.provenance).toMatch(/confirmed by the user as 53\.12/);
+    const decision = ws.decisions.find((x) => x.kind === "history_import")!;
+    expect((decision.input as { roundedAmounts: unknown[] }).roundedAmounts).toHaveLength(10);
+  });
+
+  it("the skill CLI's default is unchanged: without roundToCurrency, fractional amounts still need confirmation", async () => {
+    const t = await trackerPlan(freshProfile("USD", [{ id: "everyday", alias: "Everyday account" }]), false);
+    const sheet = sheetRows(t.grids.find((g) => g.name === "Jul 2026")!);
+    const layout = t.plan.layouts.find((l) => l.sheets.includes("Jul 2026"))!;
+    const r = applyHistoricalMapping([sheet], { ...layout.mapping, typeColumn: null, categoryColumn: null }, { types: {}, categories: {}, accounts: {} }, { defaultAccountId: "everyday", accounts: t.ws.engine.accounts });
+    expect(r.errors.some((e) => /not a whole number of USD minor units/.test(e.message))).toBe(true);
   });
 
   it("a stated workbook total that differs from the rows is shown, never balanced with an invented row", async () => {

@@ -2,7 +2,7 @@
 
 import { CheckCircle2, FileSpreadsheet } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { OnboardingScreen } from "@/components/screens/onboarding";
 import { useFinance } from "@/components/providers/finance-provider";
@@ -77,6 +77,16 @@ export function MigrationScreen() {
   const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  // Unfinished progress survives an accidental refresh (this tab only). The workbook itself is never stored:
+  // choosing the same file again (same fingerprint) restores the choices.
+  const draftKey = `moneybhai-migration-draft:${ws?.engine.profile.id ?? "none"}`;
+  const [savedDraft] = useState<Draft | null>(() => readDraft(draftKey));
+  useEffect(() => {
+    // Only unfinished work before the import is kept; once imported, the records live in the profile itself.
+    if (!file || step > 5) return;
+    writeDraft(draftKey, { fingerprint: file.fingerprint, fileName: file.name, step, roles, layouts, labels, createAccounts, defaultAccountId, categories, leftOut, confirmed, categoryOnly });
+  }, [draftKey, file, step, roles, layouts, labels, createAccounts, defaultAccountId, categories, leftOut, confirmed, categoryOnly]);
+
   const plan = useMemo<MigrationPlan | null>(() => (file ? { fileName: file.name, fingerprint: file.fingerprint, roles, layouts, labels, defaultAccountId, leftOut, confirmedAmounts: confirmed } : null), [file, roles, layouts, labels, defaultAccountId, leftOut, confirmed]);
   const counts = useMemo(() => (file && plan && ws ? planLabels(file.grids, plan) : null), [file, plan, ws]);
   const check = useMemo(() => (file && plan && ws && plan.defaultAccountId && step >= 5 ? safe(() => dryRun(ws, file.grids, plan)) : null), [file, plan, ws, step]);
@@ -89,7 +99,23 @@ export function MigrationScreen() {
       const grids = await readWorkbook(bytes);
       if (isMoneyBhaiWorkbook(grids)) return setError("This is a workbook exported by MoneyBhai. Use Settings → Your data → “Restore months from a MoneyBhai workbook” instead; it restores approved months exactly.");
       const inspection = inspectWorkbook(grids);
-      setFile({ name: f.name, fingerprint: await sha256HexBytes(bytes), grids, inspection });
+      const fingerprint = await sha256HexBytes(bytes);
+      setFile({ name: f.name, fingerprint, grids, inspection });
+      const d = readDraft(draftKey);
+      if (d && d.fingerprint === fingerprint) {
+        setRoles(d.roles);
+        setLayouts(d.layouts);
+        setLabels(d.labels);
+        setCreateAccounts(d.createAccounts);
+        setDefaultAccountId(d.defaultAccountId);
+        setCategories(d.categories);
+        setLeftOut(d.leftOut);
+        setConfirmed(d.confirmed);
+        setCategoryOnly(d.categoryOnly);
+        setNotes([`Resumed your unfinished migration of “${f.name}” where you left off. Nothing was imported in the meantime unless you had already pressed Import.`]);
+        setStep(Math.max(1, d.step));
+        return;
+      }
       setRoles(Object.fromEntries(inspection.map((s) => [s.name, s.suggestedRole])));
       setDefaultAccountId(ws.engine.accounts.find((a) => !a.archived)?.id ?? "");
       setStep(1);
@@ -98,20 +124,21 @@ export function MigrationScreen() {
     }
   };
 
+  // Going forward again keeps every choice already made; only new sheets, labels or categories get suggestions.
   const goColumns = () => {
-    setLayouts(suggestLayouts(file!.grids, file!.inspection, roles));
+    const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+    setLayouts(suggestLayouts(file!.grids, file!.inspection, roles).map((f) => layouts.find((l) => same(l.sheets, f.sheets)) ?? f));
     setStep(2);
   };
   const goLabels = () => {
-    const p = { ...plan!, labels: { types: {}, categories: {}, accounts: {} } };
-    let l = suggestLabels(ws, planLabels(file!.grids, p));
-    l = suggestLabels(ws, planLabels(file!.grids, { ...p, labels: l }), l);
+    let l = suggestLabels(ws, planLabels(file!.grids, { ...plan!, labels }), labels);
+    l = suggestLabels(ws, planLabels(file!.grids, { ...plan!, labels: l }), l);
     setLabels(l);
     setStep(3);
   };
   const goCategories = () => {
     const defs = Object.fromEntries(file!.inspection.filter((s) => roles[s.name] === "categories").flatMap((s) => file!.grids.find((g) => g.name === s.name)!.rows.map((r) => [String(r[0] ?? "").trim(), String(r[1] ?? "").trim()])).filter(([k]) => k));
-    setCategories(proposeCategories(ws, counts!.categories, labels, defs));
+    setCategories(proposeCategories(ws, counts!.categories, labels, defs).map((p) => categories.find((c) => c.label === p.label) ?? p));
     setStep(4);
   };
 
@@ -136,6 +163,7 @@ export function MigrationScreen() {
     });
     setError(err);
     if (!err) {
+      clearDraft(draftKey);
       setLabels(nextLabels);
       setCreateAccounts([]);
       setNotes(out);
@@ -155,6 +183,7 @@ export function MigrationScreen() {
     });
     setError(err);
     if (!err) {
+      clearDraft(draftKey);
       setLabels(nextLabels);
       setCreateAccounts([]);
       setCategoryOnly(true);
@@ -185,6 +214,7 @@ export function MigrationScreen() {
         <Card>
           <CardHeader><div><CardTitle>Choose your workbook</CardTitle><CardDescription>An Excel workbook (.xlsx) where you already keep your finances — monthly sheets, a ledger, income, other entries, categories or written rules. Macros and external links are never run; MoneyBhai reads the stored cell values.</CardDescription></div></CardHeader>
           <CardContent>
+            {savedDraft && <p className="mb-2 text-sm text-ink-muted" data-testid="draft-note">You have an unfinished migration of “{savedDraft.fileName}”. Choose the same file to continue where you left off. <button type="button" className="underline" onClick={() => { clearDraft(draftKey); window.location.reload(); }}>Start over</button></p>}
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-4 py-3 text-sm hover:bg-surface-muted">
               <FileSpreadsheet className="size-5" aria-hidden /> Choose a workbook
               <input type="file" accept=".xlsx" className="sr-only" data-testid="history-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void load(f); }} />
@@ -312,12 +342,52 @@ export function MigrationScreen() {
         <RulesStep file={file} roles={roles} categoryLabels={labels.categories} categoryOnly={categoryOnly} records={categoryOnly && plan ? safe(() => dryRun(ws, file.grids, plan).rows.filter((r) => r.hint).map((r) => ({ description: r.description, type: r.hint!.type, categoryId: r.hint!.categoryId, amountMinor: r.amountMinor }))) ?? [] : approvedHistoricalRecords(ws)} decide={decide} onNext={(month) => {
           const err = update((w) => ensureMonth(w, month));
           if (err) return setError(err);
+          clearDraft(draftKey);
           setMonth(month);
           router.push("/reconcile");
         }} />
       )}
     </>
   );
+}
+
+interface Draft {
+  fingerprint: string;
+  fileName: string;
+  step: number;
+  roles: Record<string, SheetRole>;
+  layouts: LayoutMapping[];
+  labels: MigrationPlan["labels"];
+  createAccounts: string[];
+  defaultAccountId: string;
+  categories: CategoryChoice[];
+  leftOut: MigrationPlan["leftOut"];
+  confirmed: MigrationPlan["confirmedAmounts"];
+  categoryOnly: boolean;
+}
+
+function readDraft(key: string): Draft | null {
+  try {
+    const raw = typeof window === "undefined" ? null : window.sessionStorage.getItem(key);
+    const d = raw ? (JSON.parse(raw) as Draft) : null;
+    return d && typeof d.fingerprint === "string" && Array.isArray(d.layouts) ? d : null;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(key: string, d: Draft) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(d));
+  } catch {
+    // Storage unavailable or full: progress simply isn't kept across a refresh.
+  }
+}
+function clearDraft(key: string) {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
 }
 
 function safe<T>(fn: () => T): T | null {
@@ -390,62 +460,127 @@ function CheckStep({ check, plan, leftOut, setLeftOut, confirmed, setConfirmed, 
   onBack: () => void;
 }) {
   const { ws } = useFinance();
-  const [exact, setExact] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<Record<string, string>>({});
   if (!ws) return null;
   const cur = ws.engine.profile.baseCurrency;
-  if (!check) return <Card className="p-5 text-sm">The mapping could not be applied. Go back and check the columns and accounts.<div className="mt-2"><Button variant="ghost" onClick={onBack}>Back</Button></div></Card>;
-  const fractionalKeys = new Set(check.fractional.map((f) => `${f.sheet}|${f.row}`));
-  const otherErrors = check.errors.filter((e) => !fractionalKeys.has(`${e.sheet}|${e.excelRow}`));
+  const nav = (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="ghost" onClick={onBack}>Back</Button>
+      {check && <Button onClick={onImport} disabled={check.errors.length > 0 || check.statementOverlap.length > 0 || check.rows.length === 0 || !importOk}>Import as draft months</Button>}
+      <Button variant="secondary" onClick={onCategoryOnly}>Migrate categories and rules only</Button>
+    </div>
+  );
+  if (!check) return <Card className="space-y-2 p-5 text-sm"><p>The mapping could not be applied to these sheets. Go back and check the columns, the default account and the category choices.</p>{nav}</Card>;
+  const key = (sheet: string, row: number) => `${sheet}|${row}`;
+  const override = (sheet: string, row: number, cellValue: string, amount: string) =>
+    setConfirmed([...confirmed.filter((c) => !(c.sheet === sheet && c.row === row)), { sheet, row, amount: amount.trim(), userStatement: `The amount for “${sheet}” row ${row} (cell ${cellValue}) is ${amount.trim()}.` }]);
+  const undoOverride = (sheet: string, row: number) => setConfirmed(confirmed.filter((c) => !(c.sheet === sheet && c.row === row)));
+  const confirmedAt = (sheet: string, row: number) => confirmed.find((c) => c.sheet === sheet && c.row === row);
   const byMonth = check.months.map((m) => {
     const rows = check.rows.filter((r) => r.txnDate.startsWith(m));
     return { m, n: rows.length, inMinor: rows.filter((r) => r.amountMinor > 0).reduce((a, r) => a + r.amountMinor, 0), outMinor: rows.filter((r) => r.amountMinor < 0).reduce((a, r) => a - r.amountMinor, 0) };
   });
-  const blocked = check.errors.length > 0 || check.statementOverlap.length > 0 || check.rows.length === 0;
+  const prerequisites = [
+    ...(check.errors.length ? [`${check.errors.length} row(s) below need attention: correct the amount, undo a confirmation, or leave the row out.`] : []),
+    ...(check.statementOverlap.length ? [`${check.statementOverlap.map((m) => fmtMonth(m)).join(", ")} is being reconciled from statements: leave those rows out first.`] : []),
+    ...(check.rows.length === 0 ? ["No importable rows: go back and check the sheet roles and columns."] : []),
+    ...(!importOk ? ["Tick the confirmation that these are your final historical records."] : []),
+  ];
+  const editor = (k: string, sheet: string, row: number, cellValue: string, initial: string) => (
+    <span className="inline-flex flex-wrap items-end gap-1">
+      <Input aria-label={`Amount for ${sheet} row ${row}`} className="h-8 w-28 text-xs" value={editing[k] ?? initial} onChange={(e) => setEditing({ ...editing, [k]: e.target.value })} />
+      <Button size="sm" variant="secondary" disabled={!(editing[k] ?? initial).trim()} onClick={() => { override(sheet, row, cellValue, editing[k] ?? initial); const n = { ...editing }; delete n[k]; setEditing(n); }}>Save</Button>
+      <Button size="sm" variant="ghost" onClick={() => { const n = { ...editing }; delete n[k]; setEditing(n); }}>Cancel</Button>
+    </span>
+  );
   return (
     <Card>
-      <CardHeader><div><CardTitle>Check before importing</CardTitle><CardDescription>Nothing is written yet. Imported months become drafts for your review; they are official only after you approve them.</CardDescription></div></CardHeader>
+      <CardHeader><div><CardTitle>Check before importing</CardTitle><CardDescription>Nothing is written yet; every change below is re-checked at once. Imported months become drafts for your review and are official only after you approve them.</CardDescription></div></CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p data-testid="dry-run-summary">{check.rows.length} transaction(s) across {check.months.length} month(s) · {check.summaryRows} total/summary row(s) not counted · {plan.leftOut.length} row(s) left out by you{check.formulaAmounts ? ` · ${check.formulaAmounts} amount(s) computed by a formula (kept with the formula as provenance)` : ""}.</p>
         <ul className="divide-y divide-line rounded-lg border border-line" data-testid="dry-run-months">
           {byMonth.map((x) => <li key={x.m} className="flex justify-between gap-2 px-3 py-1.5"><span>{fmtMonth(x.m)} · {x.n} row(s)</span><span className="text-xs text-ink-muted">in {fmt(x.inMinor, cur)} · out {fmt(x.outMinor, cur)}</span></li>)}
         </ul>
+
+        {check.rounded.length > 0 && (
+          <details className="rounded-lg border border-line p-2" data-testid="rounding-summary" open={check.rounded.length <= 12}>
+            <summary className="cursor-pointer">{check.rounded.length} amount(s) had more decimal places than {cur} allows and were rounded half-up to {cur} precision (net difference {check.roundingNet} {cur}). Originals are kept for audit; change any amount if it is wrong.</summary>
+            <ul className="mt-2 space-y-1 text-xs">
+              {check.rounded.map((r) => {
+                const k = key(r.sheet, r.row);
+                return (
+                  <li key={k} className="flex flex-wrap items-center justify-between gap-2" data-testid="rounded-row">
+                    <span>“{r.sheet}” row {r.row} · {r.description}: {r.cellValue} → <strong>{r.amount}</strong> (difference {r.difference})</span>
+                    {k in editing ? editor(k, r.sheet, r.row, r.cellValue, r.amount) : <Button size="sm" variant="ghost" onClick={() => setEditing({ ...editing, [k]: r.amount })}>Change</Button>}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
+
+        {confirmed.length > 0 && (
+          <div className="rounded-lg border border-line p-2 text-xs" data-testid="overrides">
+            <p className="font-medium">Amounts you set</p>
+            <ul className="space-y-1">
+              {confirmed.map((c) => {
+                const k = key(c.sheet, c.row);
+                const cell = check.overridden.find((o) => o.sheet === c.sheet && o.row === c.row)?.cellValue;
+                return (
+                  <li key={k} className="flex flex-wrap items-center justify-between gap-2" data-testid="override-row">
+                    <span>“{c.sheet}” row {c.row}: {cell ? `${cell} → ` : ""}<strong>{c.amount}</strong></span>
+                    <span className="flex gap-1">
+                      {k in editing ? editor(k, c.sheet, c.row, cell ?? "", c.amount) : <Button size="sm" variant="ghost" onClick={() => setEditing({ ...editing, [k]: c.amount })}>Edit</Button>}
+                      <Button size="sm" variant="ghost" onClick={() => undoOverride(c.sheet, c.row)}>Undo</Button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
         {check.totalsChecks.length > 0 && (
           <div data-testid="totals-checks">
             <p className="font-medium">Your workbook&apos;s own totals</p>
-            <ul className="text-xs">{check.totalsChecks.map((t) => <li key={`${t.sheet}-${t.rowRef}`} className={t.ok ? "text-brand-700" : "text-caution-800"}>“{t.sheet}”: stated {fmt(t.statedMinor, cur)}, imported rows {fmt(t.computedMinor, cur)} — {t.ok ? "matches" : "does not match (shown, never balanced with an invented row)"}</li>)}</ul>
+            <ul className="text-xs">{check.totalsChecks.map((t) => <li key={`${t.sheet}-${t.rowRef}`} className={t.ok ? "text-brand-700" : "text-caution-800"}>“{t.sheet}”: stated {fmt(t.statedMinor, cur)}, imported rows {fmt(t.computedMinor, cur)} — {t.ok ? "matches (within the rounding of its rows)" : `differs by ${fmt(t.computedMinor - t.statedMinor, cur)} (shown, never balanced with an invented row)`}</li>)}</ul>
           </div>
         )}
         {check.approvedOverlap.length > 0 && <p className="text-caution-800">{check.approvedOverlap.map((m) => fmtMonth(m)).join(", ")} {check.approvedOverlap.length === 1 ? "is" : "are"} already approved here: those rows are not imported and the approved records stay unchanged. Use a revision to change an approved month.</p>}
-        {check.statementOverlap.length > 0 && <p className="text-negative-600">{check.statementOverlap.map((m) => fmtMonth(m)).join(", ")} {check.statementOverlap.length === 1 ? "is" : "are"} being reconciled from statements in this profile. Leave those rows out (or finish that month) before importing history for it.</p>}
-        {check.fractional.map((f) => {
-          const key = `${f.sheet}|${f.row}`;
-          const done = confirmed.find((c) => c.sheet === f.sheet && c.row === f.row);
+
+        {check.errors.slice(0, 40).map((e) => {
+          const k = key(e.sheet, e.excelRow ?? 0);
+          const c = e.excelRow ? confirmedAt(e.sheet, e.excelRow) : undefined;
+          const frac = check.fractional.find((f) => f.sheet === e.sheet && f.row === e.excelRow);
           return (
-            <div key={key} className="rounded-lg border border-caution-200 bg-caution-50 p-2" data-testid="fractional-row">
-              <p>“{f.sheet}” row {f.row}: {f.cellValue} is not a whole number of {cur} minor units{f.artefactOf ? ` (it looks like a spreadsheet rounding artefact of ${f.artefactOf})` : ""}. MoneyBhai never rounds — enter the exact amount.</p>
-              {done ? <p className="text-xs text-brand-700">Confirmed: {done.amount}</p> : (
-                <div className="mt-1 flex flex-wrap items-end gap-2">
-                  <Field label="Exact amount"><Input aria-label={`Exact amount for ${f.sheet} row ${f.row}`} className="w-32" value={exact[key] ?? f.artefactOf ?? ""} onChange={(e) => setExact({ ...exact, [key]: e.target.value })} /></Field>
-                  <Button size="sm" variant="secondary" disabled={!(exact[key] ?? f.artefactOf)} onClick={() => setConfirmed([...confirmed, { sheet: f.sheet, row: f.row, amount: (exact[key] ?? f.artefactOf)!, userStatement: `The exact amount for “${f.sheet}” row ${f.row} (cell ${f.cellValue}) is ${(exact[key] ?? f.artefactOf)!}.` }])}>Confirm amount</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setLeftOut([...leftOut, { sheet: f.sheet, row: f.row, reason: "amount not confirmed" }])}>Leave this row out</Button>
+            <div key={`${k}-${e.message}`} className="space-y-1 rounded-lg border border-caution-200 bg-caution-50 p-2 text-xs" data-testid="row-error">
+              <p>“{e.sheet}” row {e.excelRow}: {e.message}</p>
+              {e.excelRow ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {c && <Button size="sm" variant="secondary" onClick={() => undoOverride(e.sheet, e.excelRow!)}>Undo my amount ({c.amount})</Button>}
+                  {frac && !c && (k in editing ? editor(k, e.sheet, e.excelRow, frac.cellValue, frac.artefactOf ?? "") : <Button size="sm" variant="secondary" onClick={() => setEditing({ ...editing, [k]: frac.artefactOf ?? "" })}>Enter the exact amount</Button>)}
+                  <Button size="sm" variant="ghost" onClick={() => setLeftOut([...leftOut, { sheet: e.sheet, row: e.excelRow!, reason: "could not be read" }])}>Leave this row out</Button>
                 </div>
-              )}
+              ) : null}
             </div>
           );
         })}
-        {otherErrors.slice(0, 30).map((e) => (
-          <div key={`${e.sheet}-${e.excelRow}-${e.message}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-2 text-xs" data-testid="row-error">
-            <span>“{e.sheet}” row {e.excelRow}: {e.message}</span>
-            {e.excelRow ? <Button size="sm" variant="ghost" onClick={() => setLeftOut([...leftOut, { sheet: e.sheet, row: e.excelRow!, reason: "could not be read" }])}>Leave this row out</Button> : null}
+
+        {leftOut.length > 0 && (
+          <div className="rounded-lg border border-line p-2 text-xs" data-testid="left-out">
+            <p className="font-medium">Rows you left out (recorded with the import)</p>
+            <ul>{leftOut.map((x) => <li key={key(x.sheet, x.row)} className="flex items-center justify-between gap-2">“{x.sheet}” row {x.row} — {x.reason}<Button size="sm" variant="ghost" onClick={() => setLeftOut(leftOut.filter((y) => !(y.sheet === x.sheet && y.row === x.row)))}>Undo</Button></li>)}</ul>
           </div>
-        ))}
-        {leftOut.length > 0 && <p className="text-xs text-ink-muted">Left out (recorded with your import): {leftOut.map((x) => `“${x.sheet}” row ${x.row}`).join(", ")} <button type="button" className="underline" onClick={() => setLeftOut([])}>undo</button></p>}
+        )}
+
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={importOk} onChange={(e) => setImportOk(e.target.checked)} /> These are my final historical records, and the mapping above is correct.</label>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={onBack}>Back</Button>
-          <Button onClick={onImport} disabled={blocked || !importOk}>Import as draft months</Button>
-          <Button variant="secondary" onClick={onCategoryOnly}>Migrate categories and rules only</Button>
-        </div>
+        {prerequisites.length > 0 && (
+          <div className="rounded-lg bg-surface-muted p-2 text-xs" data-testid="prerequisites">
+            <p className="font-medium">Before importing:</p>
+            <ul className="ml-4 list-disc">{prerequisites.map((x) => <li key={x}>{x}</li>)}</ul>
+          </div>
+        )}
+        {nav}
         <p className="text-xs text-ink-muted">“Categories and rules only” creates your categories and lets you approve rules, without any historical records — the Overview then has no historical figures.</p>
       </CardContent>
     </Card>
