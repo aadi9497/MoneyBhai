@@ -15,7 +15,9 @@ results: [RECONCILIATION_SKILL.md](RECONCILIATION_SKILL.md).
 
 **Checkpoint (before live acceptance):** reopening is now a draft revision; the approved version stays official in the ledger, dashboards, analytics and reports until the revision is approved, and a cancelled revision restores the month exactly. Financial rule parity covers housing every month, question ordering, credit-balance refunds, rewards, cash policy, transfers, returned investments, fees, consolidation, rule scopes and a complete preview. Historical workbook months are drafts needing explicit approval. Tests: lint ✅ · typecheck ✅ · unit 184/184 ✅ · build ✅ · Playwright 18/18 ✅. Generalisation audit: [GENERALISATION_AUDIT.md](GENERALISATION_AUDIT.md). Pending: original workbook format preservation, Excel charts. Ready for the live reconciliation interview.
 
-**Live acceptance test (in progress):** the owner's first live October 2026 reconciliation is under way. It found that user-layout history workbooks with formula rows could not be imported (fixed in `e0e0349`). The owner chose to **defer the historical workbook import** until the October reconciliation is validated; the owner's workbook stays untouched and no historical value is changed or rounded without the owner's approval.
+**Backend-first Phase 2 — runtime AI (2026-11-29):** `src/lib/ai/` makes the skill's interpretation layer executable by the deployed app: provider interface, Gemini adapter, six operations (document mapping/reading, account identification, rule interpretation, classification, dynamic questions, insights), server-enforced demo mode on approved synthetic datasets, private mode only with the owner's opt-in and user consent, `POST/GET /api/ai`, browser `RemoteAiRunner`, and the skill's gates as `workflowState()`. Investment interpretation now uses account type, direction and matching records. Both live acceptance tests (two independent users) were approved and their ledgers verified unchanged. Tests: lint ✅ · typecheck ✅ · unit 211/211 ✅ · build ✅ · Playwright 18/18 ✅. Live model verification: pending credentials (`npm run ai:live-check`). Details: [RUNTIME_AI.md](RUNTIME_AI.md).
+
+**Live acceptance test (completed):** the owner's first live October 2026 reconciliation is under way. It found that user-layout history workbooks with formula rows could not be imported (fixed in `e0e0349`). The owner chose to **defer the historical workbook import** until the October reconciliation is validated; the owner's workbook stays untouched and no historical value is changed or rounded without the owner's approval.
 
 **Pending — historical import phase** (owner-requested, deferred):
 - Handling formula-generated transaction values (amounts computed by formulas in transaction rows).
@@ -73,5 +75,5 @@ Limitations: date formats are limited to the 8 supported patterns, and 2-digit y
 ## Remaining (per RELEASE_SCOPE.md)
 
 - Text-based PDF statement import was not built; it was optional (“only if straightforward”).
-- **Phase 3:** onboarding, add and remove local profiles, bill checklist (which fills Bills & Obligations), backup and restore, Money Owed improvements.
+- **Phase 3:** onboarding, add and remove local profiles, backup and restore. Money Owed and Bills & Obligations are permanently out of scope; the existing screens and export sheets are removed at frontend integration.
 - **Phase 4:** UI polish, regression, mobile checks, Vercel deployment, demo script.

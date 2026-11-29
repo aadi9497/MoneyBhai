@@ -19,7 +19,9 @@
     "fixtures:generate": "node scripts/generate-demo-fixtures.ts && node scripts/generate-history-workbook.ts",
     "skill": "tsx scripts/moneybhai-skill.ts",
     "skill:fixtures": "tsx scripts/generate-skill-fixtures.ts",
-    "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e"
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e",
+    "ai:instructions": "tsx scripts/generate-ai-instructions.ts",
+    "ai:live-check": "tsx scripts/ai-live-check.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

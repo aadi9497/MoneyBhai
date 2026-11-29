@@ -18,7 +18,7 @@ whom, and will automate reports and reminders.
 - **Rule engine** with the spec's precedence, plus three correction scopes: this transaction, this month, or a permanent rule.
 - **Deduplication.** Re-importing the same file, or an overlapping one, adds nothing. Genuine identical purchases are kept, and uncertain duplicates are flagged.
 - **Review Centre.** Every open question says why it needs you: classification, shared expenses, housing shares, currency conversions, duplicates, coverage gaps and the four month-end questions.
-- **Shared expenses and Money Owed.** Equal, exact and percentage splits that always add up exactly; receivables and payables; partial and full settlements; waivers; reimbursements that never count as income.
+- **Shared expenses.** Your exact personal amount counts; reimbursements never count as income. (Money Owed is out of scope; the current screens are removed at frontend integration.)
 - **Monthly approval.** Itemised preview, approve, lock, reopen with version history, and an approved master ledger.
 - **Two synthetic demo profiles.** "Sam" has three months and 22 edge cases; the second profile is the mandatory acceptance test. You can reset the demo at any time.
 
