@@ -162,9 +162,15 @@ export const suggestionsInput = z.object({
   by: z.string().trim().min(1),
   suggestions: z.array(
     classificationInput.extend({
+      type: z.enum([...TRANSACTION_TYPES, "pending"]),
       txnId: z.string(),
       reason: z.string().trim().min(1),
       confidence: z.enum(["high", "medium", "low"]),
+      merchantType: z.string().max(80).optional(),
+      review: z.enum(["proposed", "needs_confirmation", "needs_information"]).optional(),
+      question: z.string().max(300).nullable().optional(),
+      options: z.array(z.object({ label: z.string().max(80), type: z.enum(TRANSACTION_TYPES), categoryId: z.string().nullable() })).max(4).optional(),
+      evidence: z.object({ kind: z.string(), ref: z.number().nullable(), text: z.string().nullable() }).nullable().optional(),
     }),
   ),
 });

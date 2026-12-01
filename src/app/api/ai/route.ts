@@ -28,8 +28,8 @@ const perIp = new Map<string, number[]>();
 const body = z.union([
   z.object({ operation: z.enum(AI_OPERATIONS), datasetId: z.string().max(80), demoContext: z.unknown().optional() }).strict(),
   z.object({ operation: z.enum(AI_OPERATIONS), profileId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/), consent: z.boolean(), input: z.unknown() }).strict(),
-  // Phase 1B.1: the structural context of the actual uploaded file, which must be an approved synthetic fixture (verified row by row).
-  z.object({ operation: z.literal("identify_statement_schema"), fixture: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), profileId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/), input: z.unknown() }).strict(),
+  // Phases 1B.1/1B.2: an approved synthetic upload's structure, or its normalised transactions with an approved synthetic profile context; rebuilt and verified on the server.
+  z.object({ operation: z.enum(["identify_statement_schema", "classify_transactions"]), fixture: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), profileId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/), input: z.unknown() }).strict(),
 ]);
 
 const json = (status: number, payload: unknown) => Response.json(payload, { status, headers: { "cache-control": "no-store" } });

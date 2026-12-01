@@ -194,6 +194,17 @@ export interface ClassificationSuggestion extends Correction {
   confidence: "high" | "medium" | "low";
   /** Who proposed it, e.g. "claude-code-session". */
   by: string;
+  /** Phase 1B.2 runtime AI: the kind of business the model identified. */
+  merchantType?: string;
+  /**
+   * Phase 1B.2: how the proposal is reviewed. "proposed" — accept or change (bulk acceptance allowed);
+   * "needs_confirmation" — a material assumption the user must confirm; "needs_information" — only the
+   * user can tell (stored with type "pending"). Every AI proposal stays a proposal until accepted.
+   */
+  review?: "proposed" | "needs_confirmation" | "needs_information";
+  question?: string | null;
+  options?: { label: string; type: TransactionType; categoryId: string | null }[];
+  evidence?: { kind: string; ref: number | null; text: string | null } | null;
 }
 
 export interface ClassificationHint {

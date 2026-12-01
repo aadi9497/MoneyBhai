@@ -1,6 +1,18 @@
 # Project status
 
-_Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intelligence) in progress · branch `claude/phase-1b-statement-intelligence`_
+_Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.2 (transaction intelligence) in progress · branch `claude/phase-1b2-transaction-intelligence`_
+
+## Milestone: Phase 1B.1 complete and accepted — production statement analysis verified ✅
+
+| | |
+|---|---|
+| Merge | PR #9 → `main`, production commit `1ca7ba3`; Vercel deployment Ready |
+| Production | https://money-bhai.vercel.app/ · model `gemini-3.1-flash-lite` |
+| Verification | Live Gemini statement analysis of `es-tarjeta-cargo-abono.csv` (owner, on production) |
+| Columns and confirmations | All five column meanings identified. Three material assumptions were presented for confirmation: date format confirmed `DD/MM/YYYY`; transaction date `Fecha operación`; CARGO = money out, ABONO = money in |
+| Import | All six transactions normalised and imported into the November 2026 draft. Money in EUR 1,024; money out EUR 86. Every description, date and signed amount verified in All Transactions |
+| State | The monthly report remains unapproved |
+| Regression baseline | 375 unit · 62 end-to-end · 5 financial acceptance |
 
 ## Milestone: Phase 1A complete and approved — production live AI verified ✅
 

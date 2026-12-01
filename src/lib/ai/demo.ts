@@ -28,6 +28,8 @@ export async function runDemoOperation(rt: AiRuntime, datasetId: string, operati
   if (!d) return { error: `Unknown dataset “${datasetId}”.` };
   const origin = { kind: "approved_synthetic" as const, datasetId };
   switch (operation) {
+    case "classify_transactions":
+      return { error: "Transaction classification needs the user's own approved synthetic transactions and profile context; it is not available for server-held demo datasets." };
     case "identify_statement_schema":
       // Never answered from a server-held dataset: it must analyse the uploaded file itself (approved-fixture path).
       return { error: "Statement structure analysis needs the uploaded file's own structure; it is not available for server-held demo datasets." };

@@ -82,7 +82,7 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
 
 export interface GeneratedQuestion {
   id: string;
-  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
+  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "ai_proposal" | "ai_confirm" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
   txnIds: string[];
   question: string;
   /** Decision kind(s) that resolve it. */
@@ -167,8 +167,14 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
         question: `${describe(v, currency)}: the deterministic rule says ${TYPE_LABELS[v.classification.type]} / ${catName(v.classification.categoryId)} (${v.classification.reason.replace(/\.$/, "")}), but my reading says ${TYPE_LABELS[s.type]} / ${catName(s.categoryId)} (${s.reason.replace(/\.$/, "")}). Which is right?`,
         resolveWith: "classify",
       });
-    } else if (v.classification.source === "ai_suggestion" && s.confidence === "low") {
+    } else if (v.classification.source === "ai_suggestion" && s.review === "needs_confirmation") {
+      out.push({ id: `ai-confirm:${v.txn.id}`, kind: "ai_confirm", txnIds: [v.txn.id], question: `AI proposes ${TYPE_LABELS[s.type]}${s.categoryId ? ` / ${catName(s.categoryId)}` : ""} for ${describe(v, currency)}: ${s.reason.replace(/\.$/, "")}. ${s.question ?? "Please confirm."}`, resolveWith: "classify (confirm or change)" });
+    } else if (v.classification.source === "ai_suggestion" && s.confidence === "low" && !s.review) {
       out.push({ id: `low:${v.txn.id}`, kind: "low_confidence", txnIds: [v.txn.id], question: `I am not confident about ${describe(v, currency)}: I read it as ${TYPE_LABELS[s.type]} / ${catName(s.categoryId)} because ${s.reason.replace(/\.$/, "")}. Is that right?`, resolveWith: "classify" });
+    } else if (v.classification.source === "ai_suggestion" && (s.review || s.by.startsWith("runtime-ai"))) {
+      // An in-app runtime-AI proposal never becomes official by itself: the user accepts it (in bulk where appropriate)
+      // or changes it. (The Claude Code reconciliation skill's interpreter suggestions keep their preview-approval review.)
+      out.push({ id: `ai:${v.txn.id}`, kind: "ai_proposal", txnIds: [v.txn.id], question: `AI proposes ${TYPE_LABELS[s.type]}${s.categoryId ? ` / ${catName(s.categoryId)}` : ""} for ${describe(v, currency)}: ${s.reason.replace(/\.$/, "")}. Accept or change it.`, resolveWith: "classify (accept or change)" });
     }
   }
 

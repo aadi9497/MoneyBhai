@@ -78,11 +78,15 @@ export function applySuggestions(ws: Workspace, input: SuggestionsInput, now: Da
     if (isLocked(ws.engine, month)) throw new SkillError(`${month} is approved; suggestions cannot change it.`);
     if (s.type === "shared_expense") throw new SkillError(`Shared expenses need the user's participants and shares — ask instead of suggesting (txn ${s.txnId}).`);
     if (s.type === "reimbursement") throw new SkillError(`Reimbursements must be linked to what was owed by a user decision — ask instead of suggesting (txn ${s.txnId}).`);
-    validateClassification(ws.engine, { type: s.type, categoryId: s.categoryId, incomeSourceId: s.incomeSourceId, note: null });
-    suggestions[s.txnId] = { type: s.type, categoryId: s.categoryId, incomeSourceId: s.incomeSourceId, note: null, reason: s.reason, confidence: s.confidence, by: input.by };
+    if (s.type !== "pending") validateClassification(ws.engine, { type: s.type, categoryId: s.categoryId, incomeSourceId: s.incomeSourceId, note: null });
+    else if (s.review !== "needs_information") throw new SkillError(`An unresolved suggestion must be a question for the user (txn ${s.txnId}).`);
+    suggestions[s.txnId] = {
+      type: s.type, categoryId: s.type === "pending" ? null : s.categoryId, incomeSourceId: s.type === "pending" ? null : s.incomeSourceId, note: null, reason: s.reason, confidence: s.confidence, by: input.by,
+      ...(s.review ? { review: s.review, merchantType: s.merchantType, question: s.question ?? null, options: s.options ?? [], evidence: s.evidence ?? null } : {}),
+    };
     months.add(month);
   }
-  messages.push(`${input.suggestions.length} suggestion(s) stored as provisional interpretations. They apply only where no correction, rule, policy or known merchant decides, and become official only when the user approves the month preview.`);
+  messages.push(`${input.suggestions.length} suggestion(s) stored as provisional interpretations. They apply only where no correction, rule, policy or known merchant decides; each must be accepted or changed by the user before the month can be approved.`);
   const next: Workspace = {
     ...ws,
     updatedAt: now.toISOString(),

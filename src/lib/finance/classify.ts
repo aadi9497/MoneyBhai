@@ -341,6 +341,7 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
 
   // 6. Optional interpreter recommendation (provisional until the user approves the month).
   const suggestion = ctx.suggestions?.[txn.id];
+  if (suggestion?.type === "pending") return pending(suggestion.question || suggestion.reason);
   if (suggestion) {
     return { type: suggestion.type, categoryId: suggestion.categoryId, incomeSourceId: suggestion.incomeSourceId, source: "ai_suggestion", ruleId: null, reason: `Suggested (${suggestion.confidence} confidence, ${suggestion.by}): ${suggestion.reason}` };
   }
