@@ -70,7 +70,7 @@ mappings or account numbers.
 |---|---|---|
 | 0 | Repository audit and implementation plan | ✅ Accepted |
 | 1A | Verified runtime LLM connectivity: repaired Gemini adapter, distinct failure classes, protected "Test AI connection" in Settings, a real-call connection test on synthetic data | ✅ **Complete and approved.** PR #8 merged (`0440081`). Production live AI verified: `gemini-3.1-flash-lite`, 8/8, 1,115 ms, 461/325 tokens |
-| 1B.1 | Intelligent statement structure identification and normalisation (approved synthetic uploads only) | 🟡 Implemented, live-evaluated (7/8 strict, 8/8 reconciled) and reviewed; PR to `main` awaiting owner approval |
+| 1B.1 | Intelligent statement structure identification and normalisation (approved synthetic uploads only) | 🟡 Final live evaluation passed (raw 7/8, transaction level 8/8, totals 8/8, privacy findings 0); PR #9 awaiting owner approval |
 | 1B.2 | Intelligent transaction classification and clarification | ⬜ Not started |
 | 1C | Secure personal-profile runtime intelligence: authentication, authorisation, privacy, consent and durable budget enforcement. **Acceptance requires:** personal-name detection and comprehensive private-data sanitisation of every model-bound field (see [STATEMENT_INTELLIGENCE.md §11](STATEMENT_INTELLIGENCE.md)), a user-visible payload preview, revocable per-profile consent and a durable USD 5/profile/year budget ledger | ⬜ Not started |
 | 2–8 | Private-data AI across the workflow, backend and encrypted sync, five-page navigation and Copilot, conversational corrections, analytics/budgets/exports, custom workbook updates, hardening — as planned in [V2_PHASE0_AUDIT.md](V2_PHASE0_AUDIT.md) §11, re-sequenced around 1A–1C | ⬜ Not started |

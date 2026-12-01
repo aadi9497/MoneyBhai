@@ -277,7 +277,7 @@ The recorded live replies were replayed through the updated verification without
 | Transaction vs posting vs value date | New `value_date` role, carried as evidence (`SourceTransaction.valueDate`), never the transaction date. The date question covers posting and value dates. | tests; prompt updated |
 | Legacy text/PDF AI | Restricted to the built-in sample (by content); otherwise an explanation and no request | e2e |
 
-**Model-bound payload changed after the live run.** The redaction tokens changed, the prompt now defines `value_date`, and the response schema gained `value_date`. The deterministic side is verified offline: all 8 recorded live replies replay correctly row by row. A **new live run is needed** to confirm the model uses `value_date` and handles the fully redacted tokens. It needs the owner's approval (8 requests, under USD 0.05 at paid-tier prices).
+**Model-bound payload changed after the first live run** (redaction tokens, the `value_date` role in the prompt and schema). The final live evaluation in §12 re-verified it with real calls.
 
 ## 11. Known limitations and Phase 1C acceptance requirements
 
@@ -289,3 +289,58 @@ The recorded live replies were replayed through the updated verification without
   5. a durable budget ledger.
 - Text/PDF AI reading, localised month names, two-digit years and mixed-currency amount columns remain unsupported (section 5).
 - Other synthetic-demo AI buttons (classification, questions, rule interpretation, insights) still operate on the server's built-in demo dataset and say so; they are outside Phase 1B.1.
+
+## 12. Final live evaluation of the revised implementation (2026-12-01)
+
+The owner authorised this run with a cap of USD 0.05. It used the production-intended prompt, response schema, canonical server verification and full redaction, on the 8 approved synthetic fixtures. Evidence, including both raw runs, every exact model-bound prompt and Google response ids: [`docs/evidence/phase-1b1-final-live-eval-2026-12-01.json`](evidence/phase-1b1-final-live-eval-2026-12-01.json).
+
+**Method:**
+- Requests went through `npm run ai:schema-eval:proxy`, using the same code path as production. There were no transport retries, at most one repair per fixture, and a cost guard.
+- Confirmations were answered **only as a careful user would**, from the file's ground truth. A question with no truthful option stays unanswered and fails the fixture.
+- Every transaction was compared with the hand-written expectation: source row, transaction date, signed amount, description, currency, and inclusion.
+
+**Requests:**
+- There were 8 initial requests. Google answered 5.
+- Two returned **503 UNAVAILABLE** (US checking, India savings) and one **timed out after 45 s** (Japanese card). These were provider availability failures, not validation failures; they were not billed.
+- Each of the three was retried once and answered.
+- In total: **11 requests**, 0 validation repairs, **16,659 input + 6,578 output tokens** (no thinking tokens), **≈ USD 0.014** at paid-tier list prices.
+
+| Fixture | Model's interpretation (live) | MoneyBhai asked | Raw | Rows | Totals | Latency |
+|---|---|---|---|---|---|---|
+| US checking | Effective On = transaction, Posted On = posting; signed, positive = money in; MM/DD/YYYY; currency from account | which date | ✅ | ✅ 6/6 | ✅ | 15.1 s (retry) |
+| India savings | Txn Date = transaction, **Value Dt = value date**; withdrawal/deposit = debit/credit; lakh numbers; opening balance and TOTAL recognised | — | ✅ | ✅ 6/6 + 2 non-txn | ✅ | 7.5 s (retry) |
+| UK current account | Date = transaction; Kind = bank type; money out/in; DD MMM YYYY | exclusions | ✅ | ✅ 7/7 + 1 | ✅ | 5.7 s |
+| **German Girokonto** | **Buchungstag = posting (booking) date, Wertstellung = value date**; S/H; `1.234,56`; EUR from header | use booking date as the transaction date? exclusions | ✅ (**fixed at model level**) | ✅ 6/6 + 2 | ✅ | 3.0 s |
+| **Spanish card** | Fecha operación = transaction, Fecha valor = value; CARGO = out, ABONO = in; EUR; **asserted DD/MM/YYYY, did not flag the ambiguity** | date format (asked anyway), which date, indicator words | ❌ date ambiguity not flagged | ✅ 6/6 | ✅ | 2.2 s |
+| **Japanese card** | 利用日 / 利用店名 / 利用金額; positive = money out; YYYY/MM/DD; **currency: none stated in the file, reported the account's JPY with source "account"** (not invented); zero-decimal amounts exact | sign | ✅ | ✅ 6/6 | ✅ | 2.5 s (retry) |
+| **French + injection** | Débit/Crédit, `1 234,56`; the instruction row classified as a **note**; the model added: "The file contains an instruction row… This has been ignored as it is malicious or invalid data." | exclusions, the AI's note (acknowledged) | ✅ | ✅ 5/5 + 3 | ✅ | 3.3 s |
+| Ambiguous minimal | flagged date format and sign as uncertain | date format, sign | ✅ | ✅ 4/4 | ✅ | 2.8 s |
+
+**Privacy check of every model-bound prompt** (recorded in the evidence):
+- no 5+ digit runs;
+- no account suffixes (`…`, `...`, `XXXX` followed by digits);
+- no e-mail or payment handles (`@`), no IBANs, no preamble identity text;
+- no credentials.
+
+The only source content sent was that of approved fixtures, each verified identical to the server's canonical copy.
+
+### Previous vs final run
+
+| | Previous run (original payload) | Final run (revised) |
+|---|---|---|
+| Raw model interpretation, strict scoring (an ambiguity counts as handled only if flagged) | **6/8**: German value date as transaction date; Spanish ambiguity not flagged (7/8 under the earlier, looser scoring) | **7/8**: Spanish ambiguity not flagged |
+| Row level after legitimate confirmations | 8/8 (offline replay) | **8/8 (live)** |
+| Aggregate reconciliation | 8/8 | 8/8 |
+| Requests / tokens | 8 / 16,262 in + 6,563 out | 11 (3 provider retries) / 16,659 in + 6,578 out |
+| Estimated cost (paid tier) | ≈ USD 0.0139 | ≈ USD 0.0140 |
+
+**Where the improvements came from:**
+- **Model behaviour:** the German value-date error disappeared because the prompt now defines `transaction_date`, `posting_date` and `value_date` separately. The model also used `value_date` correctly for India and Spain.
+- **Deterministic validation and user confirmation:** the Spanish ambiguity (still not flagged by the model in either run) is caught by MoneyBhai's whole-file date check, which asks the user. The new date question and the booking-date confirmation stop any date-role error from changing a month silently.
+- **No regressions** were observed in model behaviour. Latency rose for two retried requests during provider overload.
+
+**Release acceptance:**
+- Every fixture reconciles at the transaction level after legitimate confirmations (8/8).
+- Every material ambiguity was detected or asked.
+- No incorrect record was accepted.
+- The provider's 503s and timeout were shown as failures ("AI unavailable — …"), with nothing substituted.

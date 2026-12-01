@@ -12,7 +12,15 @@ _Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intel
 | Production connection test | **Live AI verified**: 8/8 synthetic merchants correctly classified; 1,115 ms; 461 input / 325 output tokens; MoneyBhai's keyword rules recognised 0/8 |
 | Regression baseline at merge | 313 unit tests, 50 end-to-end tests, 5 financial acceptance tests — all passed |
 
-## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (implemented and live-evaluated; awaiting owner review)
+## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (final live evaluation passed; PR #9 awaiting owner approval)
+
+**Final live evaluation (2026-12-01, owner-authorised, cap USD 0.05):** revised prompt, schema, canonical verification and full redaction.
+- Raw model interpretation **7/8** (the Spanish date ambiguity was not flagged by the model; MoneyBhai asked).
+- Transaction level after legitimate confirmations **8/8**; aggregate **8/8**; privacy findings **0**.
+- 11 requests: 8 initial plus 3 single retries after Google 503/timeout. 16,659 input + 6,578 output tokens, ≈ USD 0.014.
+- The German value-date error is fixed at the model level.
+- Details: [STATEMENT_INTELLIGENCE.md §12](STATEMENT_INTELLIGENCE.md) and `docs/evidence/phase-1b1-final-live-eval-2026-12-01.json`.
+
 
 Branch `claude/phase-1b-statement-intelligence` (from `main@0440081`). See [STATEMENT_INTELLIGENCE.md](STATEMENT_INTELLIGENCE.md).
 
