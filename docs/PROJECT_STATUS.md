@@ -12,9 +12,14 @@ _Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connec
   - **Settings panel.** It shows provider, model, whether a key is configured, verified or not, the last success, the failure reason and action, latency, tokens, and live vs nothing-substituted.
   - **Tests (this branch):**
     - lint ✅ · typecheck ✅ · build ✅;
-    - unit **309/309** ✅ (281 baseline + 28 new);
+    - unit **310/310** ✅ (281 baseline + 29 new);
     - Playwright **50/50** ✅ (42 baseline + 8 new, desktop + Pixel 7).
-  - **Live API:** a real call with a deliberately invalid key returned Google's `API_KEY_INVALID`, which is now reported as `invalid_credentials`. **A successful live model reply has not yet been verified.** It needs the owner's Gemini key.
+  - **Live API:** a real call with a deliberately invalid key returned Google's `API_KEY_INVALID`, which is now reported as `invalid_credentials`. That call went through both the script and the built server's `/api/ai/diagnostics`. **A successful live model reply has not yet been verified.** It needs the owner's Gemini key.
+- **Model facts** were checked on Google's official pages (now served from aistudio.google.com) on 2026-12-01:
+  - `gemini-3.1-flash-lite` is Stable, supports structured outputs and thinking, with 1,048,576 input / 65,536 output tokens.
+  - The free tier is free of charge and "Used to improve our products: Yes". The paid tier is $0.25 per 1M input and $1.50 per 1M output (including thinking), "No".
+  - Access to 2.5 models is limited to past users.
+  - `responseJsonSchema` is the documented structured-output field.
 - **Not in 1A (by decision):**
   - AI on uploaded or personal data (1B/1C);
   - authentication and a durable budget ledger (1C);

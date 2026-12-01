@@ -89,7 +89,8 @@ export class GeminiProvider implements LlmProvider {
   }
 }
 
-type GoogleError = { code?: number; status?: string; message?: string; details?: { reason?: string; "@type"?: string }[] };
+/** Google error bodies: legacy RPC style (`code` number + `status`) or the newer style (`code` string such as "quota_exceeded"). */
+type GoogleError = { code?: number | string; status?: string; message?: string; details?: { reason?: string; "@type"?: string }[] };
 
 const fail = (code: AiErrorCode, message: string, retryable: boolean, httpStatus: number): LlmResult => ({ ok: false, code, message, retryable, httpStatus });
 
@@ -108,21 +109,22 @@ export function parseGemini(status: number, text: string, model: string): LlmRes
   }
   const err = (payload.error ?? {}) as GoogleError;
   const reasons = (err.details ?? []).map((d) => d.reason ?? "").filter(Boolean);
-  const said = `${err.status ?? ""} ${reasons.join(" ")} ${err.message ?? ""}`;
+  const named = typeof err.code === "string" ? err.code : "";
+  const said = `${err.status ?? ""} ${named} ${reasons.join(" ")} ${err.message ?? ""}`;
 
   if (status !== 200) {
     if (status === 401 || reasons.includes("API_KEY_INVALID") || /API[ _]KEY[ _](?:INVALID|NOT[ _]VALID|EXPIRED)/i.test(said)) {
       return fail("invalid_credentials", "The AI provider rejected the API key as invalid or expired.", false, status);
     }
-    if (status === 404 || (status === 400 && /model[^.]*(not found|not supported|no longer available|is not available)/i.test(said))) {
+    if (status === 404 || named === "model_not_found" || (status === 400 && /model[^.]*(not found|not supported|no longer available|is not available)/i.test(said))) {
       return fail("model_unavailable", `The model “${model}” is not available to this API key.`, false, status);
     }
-    if (status === 402 || err.status === "FAILED_PRECONDITION") {
+    if (status === 402 || err.status === "FAILED_PRECONDITION" || named === "failed_precondition" || named === "payment_required") {
       return fail("billing_required", "The AI provider requires billing or is not available in this region for this project.", false, status);
     }
     if (status === 403) return fail("permission_denied", "The AI provider denied permission for this API key or project.", false, status);
     if (status === 429) {
-      const daily = /per[ _]?day|daily|RPD/i.test(said);
+      const daily = named === "quota_exceeded" || /per[ _]?day|daily|RPD/i.test(said);
       return fail("quota_exhausted", daily ? "The AI provider's daily quota is used up." : "The AI provider is rate-limiting requests or the quota is used up.", !daily, status);
     }
     if (status === 408) return fail("timeout", "The AI provider timed out.", true, status);

@@ -101,7 +101,7 @@ for private data (Phase 1C).
 - **Structured output:** every request sets `responseMimeType: application/json` and also states the schema in the prompt. The connection test additionally asks for native enforcement (`responseJsonSchema`).
 - **Temperature:** Gemini 3 and later keep the default temperature, following Google's guidance, so none is sent. Older families keep the requested value.
 - **Thinking:** no thinking configuration is sent. Flash-Lite defaults to minimal thinking, and any thinking tokens reported (`thoughtsTokenCount`) are shown.
-- **Failure classes:** each is distinct, with MoneyBhai's own fixed message; the provider's text is never passed on.
+- **Failure classes:** each is distinct, with MoneyBhai's own fixed message; the provider's text is never passed on. Both Google error formats are understood: the legacy RPC style (`INVALID_ARGUMENT` with reason `API_KEY_INVALID`, observed live) and the newer string codes (`authentication`, `model_not_found`, `failed_precondition`, `payment_required`, `quota_exceeded`, …).
 
 | Code | Cause | Retried |
 |---|---|---|
@@ -110,7 +110,7 @@ for private data (Phase 1C).
 | `permission_denied` | 403 (restricted or leaked key, API not enabled, project not eligible) | no |
 | `model_unavailable` | 404 NOT_FOUND, or "model not found / not supported" | no |
 | `billing_required` | 400 FAILED_PRECONDITION (billing or region), 402 | no |
-| `quota_exhausted` | 429 RESOURCE_EXHAUSTED | yes, except a daily quota |
+| `quota_exhausted` | 429 RESOURCE_EXHAUSTED (`rate_limit_exceeded`, `quota_exceeded`) | yes, except a daily quota (`quota_exceeded`) |
 | `timeout` | no reply within `MONEYBHAI_AI_TIMEOUT_MS`, or 408 | yes |
 | `network_error` | DNS, TLS or connection failure | yes |
 | `provider_error` | 5xx | yes |

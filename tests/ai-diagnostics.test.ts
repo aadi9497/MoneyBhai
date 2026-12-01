@@ -91,6 +91,18 @@ describe("Gemini adapter — every failure is classified distinctly", () => {
     expect(calls).toBe(1);
   });
 
+  it("also understands Google's newer string error codes (quota_exceeded is daily; rate_limit_exceeded is retried)", async () => {
+    const newer = (status: number, code: string) => http(status, { error: { code, message: "x" } });
+    expect(await gemini(newer(429, "quota_exceeded")).generateJson(req)).toMatchObject({ code: "quota_exhausted", retryable: false });
+    expect(await gemini(newer(429, "rate_limit_exceeded"), { maxRetries: 0 }).generateJson(req)).toMatchObject({ code: "quota_exhausted", retryable: true });
+    expect(await gemini(newer(404, "model_not_found")).generateJson(req)).toMatchObject({ code: "model_unavailable" });
+    expect(await gemini(newer(400, "failed_precondition")).generateJson(req)).toMatchObject({ code: "billing_required" });
+    expect(await gemini(newer(401, "authentication")).generateJson(req)).toMatchObject({ code: "invalid_credentials" });
+    expect(await gemini(newer(402, "payment_required")).generateJson(req)).toMatchObject({ code: "billing_required" });
+    expect(await gemini(newer(403, "permission_denied")).generateJson(req)).toMatchObject({ code: "permission_denied" });
+    expect(await gemini(newer(400, "parameter_unknown")).generateJson(req)).toMatchObject({ code: "bad_request" });
+  });
+
   it("timeout, network failure and provider outage are distinct", async () => {
     const slow = gemini((_u, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })))), { timeoutMs: 20, maxRetries: 0 });
     expect(await slow.generateJson(req)).toMatchObject({ ok: false, code: "timeout" });
