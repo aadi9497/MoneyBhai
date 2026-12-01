@@ -31,6 +31,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
   AiRuntime,
+  bulkAcceptable,
   APPROVED_DATASET_IDS,
   acceptAiProposals,
   aiClassifyTransactions,
@@ -228,7 +229,7 @@ interface Instance {
   resolved: "local" | "ai";
   local?: { source: string; type: string; categoryId: string | null; correct: boolean };
   raw?: { merchantType: string; type: string; categoryId: string; subcategoryId: string; status: string; uncertainty: string; question: string; options: string[]; rationale: string; evidence: string } | null;
-  validated?: { type: string | null; categoryId: string | null; status: string; question: string | null; options: string[] } | null;
+  validated?: { type: string | null; categoryId: string | null; status: string; question: string | null; options: string[]; reviewReasons: string[]; bulkEligible: boolean } | null;
   rejected?: string | null;
   scores?: { merchant: boolean | null; rawType: boolean | null; rawCategory: boolean | null; rawSubcategory: boolean | null; validated: boolean | null; validatedCategory: boolean | null };
   clarification?: { asked: boolean; necessary: boolean; modelQuestion: boolean; optionsCoverTruth: boolean | null; forcedByMoneyBhai: boolean };
@@ -265,7 +266,15 @@ for (const run of runs) {
   }
 
   current = request;
-  const [{ outcome }] = await aiClassifyTransactions(rt, run.ws, run.plan);
+  let [{ outcome }] = await aiClassifyTransactions(rt, run.ws, run.plan);
+  // One controlled additional attempt per fixture, for a provider failure only (never after a repair; counted by the guard).
+  const PROVIDER_FAILURES = new Set(["timeout", "network_error", "provider_error", "quota_exhausted"]);
+  let retried = false;
+  if (LIVE && outcome.error && PROVIDER_FAILURES.has(outcome.error.code) && recorder.calls.length === 1) {
+    retried = true;
+    console.log(`${key}: provider failure (${outcome.error.code}) — one controlled retry`);
+    [{ outcome }] = await aiClassifyTransactions(rt, run.ws, run.plan);
+  }
   const view = describeAiResult(outcome);
   const calls = recorder.calls;
   if (!(outcome.status === "live" && outcome.data)) incomplete.push(`${key}: ${outcome.status} ${outcome.error?.code ?? ""} ${outcome.error?.message ?? ""}`.trim());
@@ -279,7 +288,7 @@ for (const run of runs) {
   if (calls[0]) {
     const head = outsideTransactions(calls[0].userPrompt);
     const own = new Set(request.profile.categories.map((c) => c.id));
-    const listed = [...head.matchAll(/^([a-z0-9-]+)(?: \(subcategory of [a-z0-9-]+\))?: /gm)].map((m) => m[1]).filter((id) => !request.profile.incomeSources.some((s) => s.id === id));
+    const listed = [...head.matchAll(/^(?:\[\d+\] )?([a-z0-9-]+)(?: \(subcategory of [a-z0-9-]+\))?: /gm)].map((m) => m[1]).filter((id) => !request.profile.incomeSources.some((s) => s.id === id));
     check(`${key}: prompt lists only this profile's categories`, listed.every((id) => own.has(id)) && [...own].every((id) => listed.includes(id)), listed.filter((id) => !own.has(id)).join(","));
     const foreign = APPROVED_PROFILE_CONTEXTS.filter((c) => c.id !== run.profile).flatMap((c) => c.history.map((h) => h.description)).filter((d) => !request.history.some((h) => h.description === d) && head.includes(d));
     check(`${key}: no other profile's history in the prompt`, foreign.length === 0, foreign.join(", "));
@@ -321,7 +330,8 @@ for (const run of runs) {
     const r = rawById.get(`t${sent.get(v.txn.id)! + 1}`) ?? null;
     const p = data?.proposals.find((x) => x.txnId === v.txn.id) ?? null;
     inst.raw = r && { merchantType: r.merchantType, type: r.transactionType, categoryId: r.categoryId, subcategoryId: r.subcategoryId, status: r.status, uncertainty: r.uncertainty, question: r.question, options: r.options.map((o) => `${o.label} → ${o.transactionType}${o.categoryId ? `/${o.categoryId}` : ""}`), rationale: r.rationale, evidence: `${r.evidenceKind}${r.evidenceRef >= 0 ? `[${r.evidenceRef}]` : ""}` };
-    inst.validated = p && { type: p.type, categoryId: p.categoryId, status: p.status, question: p.question, options: p.options.map((o) => `${o.label} → ${o.type}${o.categoryId ? `/${o.categoryId}` : ""}`) };
+    const stored = ws.engine.suggestions?.[v.txn.id];
+    inst.validated = p && { type: p.type, categoryId: p.categoryId, status: p.status, question: p.question, options: p.options.map((o) => `${o.label} → ${o.type}${o.categoryId ? `/${o.categoryId}` : ""}`), reviewReasons: p.reviewReasons ?? [], bulkEligible: !!stored && bulkAcceptable(stored) };
     inst.rejected = data?.rejected.find((x) => x.txnId === v.txn.id)?.reason ?? null;
     const applies = categoryApplies(run.profile, t);
     const exp = expectedCats(run.profile, t);
@@ -363,7 +373,7 @@ for (const run of runs) {
     if (t.outcome === "ask") {
       set("left unresolved", "the ground truth does not establish the purpose (information only the account holder has); no option is chosen to make it pass", [], null);
     } else if (s && s.type !== "pending" && correctProposal) {
-      set(s.review === "needs_confirmation" ? "confirmed AI proposal" : "accepted AI proposal", "matches the ground truth", acceptAiProposals(ws, [inst.txnId]), { type: s.type, categoryId: s.categoryId });
+      set(s.review === "needs_confirmation" ? "confirmed AI proposal" : "accepted AI proposal", "matches the ground truth", acceptAiProposals(ws, [inst.txnId], "individual"), { type: s.type, categoryId: s.categoryId });
     } else {
       const opt = (s?.options ?? []).find((o) => t.types.includes(o.type) && (!applies || exp!.includes(o.categoryId ?? "")));
       if (opt) set("chose AI option", `option “${opt.label}” matches the ground truth`, answerWithOption(ws, inst.txnId, opt), { type: opt.type, categoryId: opt.categoryId });
@@ -399,7 +409,7 @@ for (const run of runs) {
   instances.push(...runInstances);
   const usage = calls.reduce((s, c) => ({ input: s.input + (c.usage?.inputTokens ?? 0), output: s.output + (c.usage?.outputTokens ?? 0), thinking: s.thinking + (c.usage?.thinkingTokens ?? 0) }), { input: 0, output: 0, thinking: 0 });
   runReports.push({
-    run: key, label: LIVE ? view.label : REPLAY ? `REPLAY of recorded live reply — ${view.label}` : "MOCK (ground-truth answers, not a model)", status: outcome.status, liveAi: outcome.liveAi, error: outcome.error, notes: outcome.notes, applied: applied.applied,
+    run: key, retried, label: LIVE ? view.label : REPLAY ? `REPLAY of recorded live reply — ${view.label}` : "MOCK (ground-truth answers, not a model)", status: outcome.status, liveAi: outcome.liveAi, error: outcome.error, notes: outcome.notes, applied: applied.applied,
     requests: calls.length, repairs: Math.max(0, calls.length - 1),
     calls: calls.map((c) => ({ ok: c.ok, code: c.code, servedModel: c.servedModel, responseId: c.responseId, latencyMs: c.latencyMs, usage: c.usage, costUsd: Number(c.costUsd.toFixed(6)) })),
     usage, modelBoundPrompt: calls[0]?.userPrompt ?? null, rawReply: raw, validated: data,
@@ -493,8 +503,10 @@ const byFixture = Object.fromEntries(TRUTH.fixtures.map((f) => {
 }));
 
 const questions = answered.filter((i) => i.clarification?.asked);
-const unsupported = ai.filter((i) => i.validated?.status === "proposed" && (i.outcome !== "classify" || !i.scores?.validated));
-const materialSilent = ai.filter((i) => i.validated?.status === "proposed" && i.validated.type && MATERIAL_TYPES.has(i.validated.type));
+/** Offered for bulk acceptance although the purpose is ambiguous or the proposal is wrong. */
+const unsupported = ai.filter((i) => i.validated?.bulkEligible && (i.outcome !== "classify" || !i.scores?.validated));
+const ambiguousBulk = ai.filter((i) => i.validated?.bulkEligible && i.outcome !== "classify");
+const materialSilent = ai.filter((i) => i.validated?.bulkEligible && i.validated.type && MATERIAL_TYPES.has(i.validated.type));
 const allCalls = runReports.flatMap((r) => r.calls as { ok: boolean; servedModel?: string | null; responseId?: string | null; latencyMs?: number | null; usage?: Usage }[]);
 const genuine = allCalls.filter((c) => c.ok && c.servedModel && c.responseId && c.servedModel !== "oracle-dry-run");
 const tokens = allCalls.reduce((s, c) => ({ input: s.input + (c.usage?.inputTokens ?? 0), output: s.output + (c.usage?.outputTokens ?? 0), thinking: s.thinking + (c.usage?.thinkingTokens ?? 0) }), { input: 0, output: 0, thinking: 0 });
@@ -539,7 +551,10 @@ const summary = {
   unnecessaryQuestionsForcedByMoneyBhai: questions.filter((i) => !i.clarification!.necessary && i.clarification!.forcedByMoneyBhai).length,
   questionsWrittenByModel: pct(frac(questions, (i) => i.clarification!.modelQuestion)),
   questionsOfferingTheTruthfulAnswer: pct(frac(questions.filter((i) => i.outcome !== "ask"), (i) => i.clarification!.optionsCoverTruth)),
-  unsupportedAssumptionsOfferedAsProposals: unsupported.map((i) => `${i.description} (${i.profile}) → ${i.validated!.type}/${i.validated!.categoryId}${i.outcome === "classify" ? " — wrong category" : " — ambiguous"}`),
+  bulkEligibleInstances: pct(frac(answered, (i) => i.validated?.bulkEligible ?? false)),
+  ambiguityEligibleForBulkAcceptance: ambiguousBulk.map((i) => `${i.description} (${i.profile}) → ${i.validated!.type}/${i.validated!.categoryId}`),
+  reviewReasonsApplied: Object.entries(answered.flatMap((i) => i.validated?.reviewReasons ?? []).reduce<Record<string, number>>((m, r) => ({ ...m, [r]: (m[r] ?? 0) + 1 }), {})).map(([k, v]) => `${k}: ${v}`),
+  unsupportedAssumptionsOfferedForBulkAcceptance: unsupported.map((i) => `${i.description} (${i.profile}) → ${i.validated!.type}/${i.validated!.categoryId}${i.outcome === "classify" ? " — wrong category" : " — ambiguous"}`),
   materialAssumptionsWithoutConfirmation: materialSilent.length,
   rejectedByValidation: ai.filter((i) => i.rejected).length,
   missingClassifications: ai.filter((i) => !i.validated && !i.rejected).length,
@@ -554,6 +569,7 @@ const summary = {
   latencyMs: allCalls.map((c) => c.latencyMs),
   estimatedUsdAtPaidTier: Number(ledger.spent.toFixed(6)),
   incomplete,
+  controlledRetries: runReports.filter((r) => r.retried).map((r) => r.run),
 };
 console.log("\nSummary");
 for (const [k, v] of Object.entries(summary)) console.log(`  ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`);
@@ -565,6 +581,6 @@ console.log("\nChecks"); for (const c of checks) if (!c.ok) console.log(`  ✗ $
 console.log(`  ${checks.filter((c) => c.ok).length}/${checks.length} passed`);
 if (outPath) writeFileSync(outPath, JSON.stringify({ ranAt: new Date().toISOString(), rubric: Object.fromEntries(Object.entries(MERCHANT_RUBRIC).map(([k, v]) => [k, v.source])), prices: PRICE, limits: { maxRequests: MAX_REQUESTS, maxUsd: MAX_USD }, summary, byProfile, byFixture, heldOutMerchants, checks, instances, runs: runReports }, null, 1));
 const hoCatAnswered = hoCat.filter((m) => m.instances.some((i) => i.merchantType !== null));
-const targetsMet = checks.every((c) => c.ok) && materialSilent.length === 0 && hoCatAnswered.length > 0 && hoCatAnswered.filter((m) => m.correctAnswered).length / hoCatAnswered.length >= 0.9 && incomplete.length === 0;
+const targetsMet = checks.every((c) => c.ok) && materialSilent.length === 0 && ambiguousBulk.length === 0 && hoCatAnswered.length > 0 && hoCatAnswered.filter((m) => m.correctAnswered).length / hoCatAnswered.length >= 0.9 && incomplete.length === 0;
 console.log(`\nTargets ${targetsMet ? "MET" : "NOT MET"}.`);
 process.exit(targetsMet ? 0 : 1);

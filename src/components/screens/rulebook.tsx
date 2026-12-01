@@ -12,6 +12,7 @@ import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field
 import { aiProposeRule, describeAiResult, RemoteAiRunner, type RuleProposal } from "@/lib/ai";
 import { currentMonth, DEMO_DATASET } from "@/lib/app/state";
 import { updateRule } from "@/lib/finance/actions";
+import { ruleOverlaps } from "@/lib/finance/classify";
 import { SYSTEM_CATEGORY_IDS } from "@/lib/finance/categories";
 import type { TransactionType } from "@/lib/finance/types";
 import { TYPE_LABELS } from "@/lib/format";
@@ -40,6 +41,7 @@ export function RulebookScreen() {
             <NewCategory top={top.map((c) => ({ id: c.id, name: c.name }))} onOp={op} />
           </CardContent>
         </Card>
+        <OverlappingRules />
         <Card>
           <CardHeader><div><CardTitle>Rules</CardTitle><CardDescription>Structured rules run automatically every month. Rules in your own words guide suggestions; you still confirm every result. Corrections you make on a single transaction never become rules unless you choose “from now on”.</CardDescription></div></CardHeader>
           <CardContent className="space-y-2">
@@ -200,5 +202,28 @@ function AiRule({ onPropose }: { onPropose: () => Promise<Awaited<ReturnType<typ
         </>
       )}
     </div>
+  );
+}
+
+/** Rules that match the same transactions with different outcomes, and how each overlap is settled. */
+function OverlappingRules() {
+  const { ws } = useFinance();
+  const overlaps = ruleOverlaps(ws!.engine.rules, ws!.engine.transactions);
+  if (!overlaps.length) return null;
+  const outcome = (r: (typeof overlaps)[number]["winner"]) => `${TYPE_LABELS[r.action.type]}${r.action.categoryId ? ` / ${ws!.engine.categories.find((c) => c.id === r.action.categoryId)?.name ?? r.action.categoryId}` : ""}`;
+  return (
+    <Card data-testid="rule-overlaps">
+      <CardHeader><div><CardTitle>Overlapping rules</CardTitle><CardDescription>Rules that match the same transactions but classify them differently. Your priorities decide; where they do not, MoneyBhai asks you in Monthly Reconciliation.</CardDescription></div></CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {overlaps.map((o) => (
+          <div key={`${o.winner.id}|${o.other.id}`} className="rounded-xl border border-line p-3" data-testid="rule-overlap" data-resolution={o.resolution}>
+            <p>“{o.winner.name}” ({outcome(o.winner)}, priority {o.winner.priority}) and “{o.other.name}” ({outcome(o.other)}, priority {o.other.priority}) both match {o.count} transaction(s), e.g. “{o.example}”.</p>
+            <p className="text-xs text-ink-muted">
+              {o.resolution === "priority" ? `Settled by your priority: “${o.winner.name}” applies.` : o.resolution === "explicit_over_learned" ? `Settled: your explicit rule “${o.winner.name}” outranks a rule learned from history.` : "Not settled by your priorities (same priority): MoneyBhai applies the newer rule and asks you to confirm each affected transaction. Give one rule a higher priority to settle it permanently."}
+            </p>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }

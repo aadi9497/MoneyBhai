@@ -155,7 +155,7 @@ export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
     {
      "op": "redefine",
      "id": "household",
-     "description": "Groceries and supermarket shopping, plus cleaning supplies, home goods and furniture.",
+     "description": "Groceries and supermarket shopping, cleaning supplies, home goods, home furnishing and furniture.",
      "userStatement": "Synthetic evaluation profile: define household"
     },
     {
@@ -167,7 +167,7 @@ export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
     {
      "op": "redefine",
      "id": "shopping",
-     "description": "Clothing, shoes, electronics, sports goods and general online marketplace or department-store purchases.",
+     "description": "Clothing, shoes, electronics, sports goods and general online marketplace or department-store purchases — not groceries, home goods or furniture (those are Household).",
      "userStatement": "Synthetic evaluation profile: define shopping"
     },
     {
@@ -336,7 +336,7 @@ export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
     {
      "op": "redefine",
      "id": "household",
-     "description": "Home supplies, cleaning products, furniture and hardware — not food.",
+     "description": "Home supplies, cleaning products, home furnishing, furniture and hardware — not food.",
      "userStatement": "Synthetic evaluation profile: define household"
     },
     {
@@ -348,7 +348,7 @@ export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
     {
      "op": "redefine",
      "id": "shopping",
-     "description": "Clothing, shoes, electronics, sports goods, books and general online marketplace purchases.",
+     "description": "Clothing, shoes, electronics, sports goods, books and general online marketplace purchases — not furniture or home supplies (those are Household).",
      "userStatement": "Synthetic evaluation profile: define shopping"
     },
     {
@@ -508,7 +508,7 @@ export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
     {
      "op": "redefine",
      "id": "household",
-     "description": "Home furnishing, cleaning supplies and hardware.",
+     "description": "Home furnishing, furniture, cleaning supplies and hardware — not groceries (Living Expenses › Groceries).",
      "userStatement": "Synthetic evaluation profile: define household"
     },
     {
@@ -520,7 +520,7 @@ export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
     {
      "op": "redefine",
      "id": "shopping",
-     "description": "Clothing, shoes, electronics, sports goods, books and general online marketplace purchases.",
+     "description": "Clothing, shoes, electronics, sports goods, books and general online marketplace purchases — not furniture or home supplies (those are Household).",
      "userStatement": "Synthetic evaluation profile: define shopping"
     },
     {

@@ -3,9 +3,10 @@
 **Scope:** approved synthetic transactions and approved synthetic profile contexts only. Real
 personal financial data processing stays **disabled** throughout Phase 1B.2.
 
-**Status:** implemented and tested offline. The owner-approved live evaluation ran on 2026-12-01
-(§11): 7 of 8 runs completed and the 8th was lost to a provider timeout. The phase is at the live
-evaluation review gate.
+**Status:** implemented, corrected after the first live evaluation, and re-evaluated live on
+2026-12-01. **Evaluation 1** (§11): 7 of 8 runs answered; one provider timeout. **Evaluation 2**
+(§13), on the revised implementation: 8/8 answered and every acceptance criterion met. The phase is
+at the owner's review gate, with the pull request open.
 
 ## 1. Investigation findings (before this phase)
 
@@ -194,10 +195,43 @@ The material types are: refunds, income, money sent/received, card repayments, t
 investments and loans. High uncertainty, and income on a credit card, are also forced to
 `needs_confirmation`.
 
-Added after the live evaluation (§11.6): a plain proposal also becomes `needs_confirmation` when the
-model's own merchant type is unidentified (such as "unknown") or names a multipurpose retailer
-(marketplace, warehouse, wholesale, department store, convenience store, supercenter, …). The
-patterns describe the model's stated *kind* of business. They are not a merchant list.
+**Evidence-sufficiency policy** (revised after Evaluation 1, §13.1; deterministic, with no
+merchant names). A plain, bulk-acceptable proposal requires ALL of the following:
+- **Readable text:** the description does not read like instructions to software. If it does, the
+  item becomes *needs information*, whatever the model said.
+- **Readable intermediary reference:** the transaction is not a payment intermediary with an
+  unreadable reference (`PREFIX* code` with digits and no word of four or more letters).
+- **An identified purpose:** either
+  - the model says the merchant is single-purpose, and its merchant type is not "unknown" or a
+    multipurpose kind (marketplace, warehouse, convenience store, super-app, payment
+    intermediary, …); or
+  - words in the description state the purpose. The model quotes them, and MoneyBhai checks that
+    they occur in the description and are more than the brand or a store/payment word; or
+  - a cited rule or history example establishes it.
+  For a *purchase* whose purpose is not established, what was bought is never invented: the item
+  stays **needs information**, and the AI's guess is kept only as an answer option.
+- **The profile's own definitions agree:** the merchant type (or the quoted purpose words) must not
+  be excluded by the chosen category's definition ("… — not furniture"). It must not fit another
+  category's definition better than the chosen one; in that case MoneyBhai asks, with that category
+  as an option. A cited definition must be the chosen category's.
+- **Not material, not low confidence:** the material-type, high-uncertainty and card-income rules
+  apply as before.
+
+**Answer options** must describe their actual type. An option whose label names a different
+economic type (for example "Reimbursement" on a purchase, or "Personal expense" on money sent) is
+dropped; duplicates are removed. The UI shows each option's recorded type and category.
+
+**Bulk acceptance** (`acceptAiProposals(…, "bulk")`) re-checks, whatever the stored status says,
+that the item is a plain proposal of a non-material type with no review reason. Individual
+confirmation in an item's own card is the only way to accept a material or flagged proposal.
+
+**Overlapping confirmed rules.**
+- **Engine outcome unchanged:** explicit before learned, then priority, then newest.
+- **Overlap settled by a confirmed preference** (priority, or explicit over learned): it is
+  explained in the Rulebook (*Overlapping rules*) and in the transaction editor, without blocking.
+- **Rules of equal standing that disagree:** only recency decided, so MoneyBhai raises a
+  *Your rules disagree* question that blocks approval until the user decides the transaction or
+  sets a priority.
 
 Every acceptance or answer is an ordinary `classify` decision. It has `scope: "this"` and
 `confirmPermanent: false`, and records the user's own statement. A shared expense, split or
@@ -324,14 +358,15 @@ rate is assumed.
 
 | Check | Result |
 |---|---|
-| Unit tests | 26 files, **420 passed** (45 new). The baseline was 375 |
+| Unit tests | 26 files, **428 passed** (53 new). The baseline was 375 |
 | Lint | 0 errors / 0 warnings |
 | Typecheck | passed |
 | Production build | passed |
 | Browser tests | **70 passed** (desktop and mobile Chromium), including `e2e/ai-classification.spec.ts` (4 tests × 2 projects, mocked `/api/ai`). The Settings card was fixed for horizontal overflow, which the existing layout test caught |
 | Financial acceptance | 5/5 |
 
-All of these were rerun after the post-evaluation corrections in §11.6.
+All of these were rerun after the corrections in §11.6 and §13.1. The final run, on the final
+code, gave 428 unit, 70 e2e and 5 acceptance tests.
 
 The unit tests cover:
 - fixture import equals the ground truth row for row;
@@ -612,6 +647,154 @@ evidence**. A fresh live run would confirm it.
 The harness exits "targets not met" only because the evaluation is incomplete: run 8 hit a
 provider timeout. Completing it needs the owner's approval of one more request, which would exceed
 the 8 initial requests authorised.
+
+## 13. Evaluation 2 — revised implementation (2026-12-01, owner-approved)
+
+### 13.1 Corrections made before it (no merchant-specific code; ground truth unchanged)
+
+- **Category semantics (the IKEA case).**
+  - *Cause:* profile A's Household definition named furniture, but Shopping was a broad
+    "general … purchases" bucket without exclusions. The model followed its general idea of
+    shopping, and nothing deterministic checked the definitions.
+  - *Fix, in the configuration:* the three synthetic profiles' Household and Shopping definitions
+    now state inclusions and **exclusions** ("— not groceries, home goods or furniture (those are
+    Household)"). Profile C's Household now names furniture. These are configuration edits; the
+    expected results were not changed.
+  - *Fix, in the prompt:* the categories are numbered. The model is told that the profile's
+    definitions beat general knowledge, that "not …" exclusions count, and that it must cite the
+    supporting definition.
+  - *Fix, in the validator:* the inclusion/exclusion check of §6.
+- **Ambiguity (the Amazon Marketplace, Grab and injection cases).**
+  - The reply now carries `merchantScope`, `purposeEvidence` and `purposeText`.
+  - The evidence-sufficiency policy of §6 means MoneyBhai no longer relies on the model calling a
+    merchant "unknown": instruction-like text, opaque intermediary references and unsupported
+    purpose claims are detected deterministically.
+- **Clarification.** Option labels are validated against types, and bulk acceptance has a
+  defence-in-depth re-check (§6).
+- **Rule conflicts:** explained when a confirmed priority settles them; otherwise asked (§6).
+- **Production latency.**
+  - *Problem:* in Evaluation 1, 15-transaction replies took 17.7 s and 24.5 s, beyond the
+    server's default 20 s timeout (which also retried twice).
+  - *Fix:* this operation now uses one 45 s attempt with no transport retries (the route allows
+    60 s), and replies are shorter. Rationales are at most 15 words, and questions and options
+    appear only when needed.
+
+### 13.2 What ran
+
+| | |
+|---|---|
+| Command | `npm run ai:classification-eval:proxy -- --live --out docs/evidence/phase-1b2-live-eval-2-2026-12-01.json` |
+| Limits | 8 initial requests; at most 16 in total; at most one additional attempt per fixture (a repair or one controlled retry, for provider failures only); USD 0.20; guard before every request |
+| Model | `gemini-3.1-flash-lite`, served model confirmed on every reply |
+| Requests | **8**: 0 repairs, 0 retries, 0 guard refusals. **8/8 genuine live responses** |
+| Tokens | 17,810 input · 11,672 output (no separate thinking count reported) |
+| Latency | 2.6–3.8 s per request (Evaluation 1: 2.1–24.5 s, plus one 45 s timeout) |
+| Estimated cost | **USD 0.0220** at paid-tier list price. Development evaluation expenditure, separate from the USD 5 per profile per year budget. Both evaluations together: ≈ USD 0.041, at most ≈ USD 0.051 including the unknown cost of Evaluation 1's timeout |
+
+### 13.3 Results (numerator/denominator; coverage 82/82 submitted instances answered)
+
+**Scope:** 62 unique transactions appearing as 88 instances.
+- **Resolved locally (never sent):** 6 instances (5 unique): 4 confirmed rules and 2 cashback
+  policy decisions.
+- **Sent to the model:** 82 instances (59 unique): 61 identifiable and 21 ambiguous.
+
+| Metric | Evaluation 1 (§11; 72/82 answered) | **Evaluation 2** |
+|---|---|---|
+| Raw merchant understanding (rubric) | 55/66 | **66/74 (89.2%)** |
+| Raw economic type, identifiable | 54/54 | **61/61 (100%)** |
+| Raw category, identifiable | 46/47 | **54/54 (100%)** |
+| Raw subcategory (profile C) | 3/3 | **4/4** |
+| Type and category after deterministic validation, identifiable | 53/54 | **59/61 (96.7%)**: the 2 over-asked items below |
+| **Held-out category accuracy, unique merchants** | 16/17 answered (strict 10/17) | **17/17 (100%)**, every instance answered |
+| Held-out type and category, unique merchants | 19/20 | **20/20**. The raw model also scored 20/20 |
+| Confirmed-rule compliance (local) | 4/4 | **4/4** |
+| Ambiguous transactions held for the user | 14/18 | **21/21** (17 as needs information; 4 as a proposal to confirm) |
+| Ambiguous items eligible for bulk acceptance | 4 | **0** |
+| Material items sent for explicit confirmation | 10/10 | **10/10** |
+| Material assumptions accepted without the user | 0 | **0** |
+| Clarification questions | 25 (24 necessary) | 33 (31 necessary, 93.9%) |
+| Unnecessary questions | 1/44 | **2/51 (3.9%)**: Blinkit and Myntra (below) |
+| Confirmations offering the truthful answer | 11/11 | **12/12** |
+| Missing / rejected / fabricated | 10 (timeout) / 0 / 0 | **0 / 0 / 0** |
+| Accuracy after legitimate user confirmation, resolved by AI | 53/54 | **61/61 (100%)**, with 0 user corrections |
+| Ambiguous items left unresolved (truth unavailable) | 21 | **21**: all remain open, approval-blocking questions |
+| Security, privacy and record checks | 170/170 | **173/173** |
+
+**Per profile** (identifiable instances; raw type and category / after validation):
+
+| Profile | Raw | After validation | Resolved by AI after confirmation |
+|---|---|---|---|
+| A — groceries are Household | 30/30 | 28/30 | 30/30 |
+| B — groceries are Food | 17/17 | 17/17 | 17/17 |
+| C — Living Expenses | 14/14, subcategories 4/4 | 14/14 | 14/14 |
+
+**Per fixture** (identifiable, after validation): ES 5/5, US 18/18, IN 6/8, UK 7/7, DE 9/9,
+held-out 14/14.
+
+**Held-out merchants.** All 17 identifiable merchants with a category are correct in every
+instance and every profile:
+- Shell, CVS (Health), Shree Ganesh Medicals, Waitrose, EasyJet, Netflix, Aldi, Stadtwerke;
+- the FX fee and the Zalando refund (to confirm);
+- Albert Heijn (Household in A; Living › Groceries in C) and **IKEA (Household in A and in C)**;
+- SNCF, Restaurante Sabor Carioca, Decathlon, Bolt and SumUp Kaffeebar.
+
+The loan disbursal, the cash withdrawal and the salary have correct types; the loan and salary are
+to confirm. Thames Water is resolved locally by profile C's confirmed rule.
+
+The ambiguous held-out items were all held for the user, with questions and options:
+- OXXO: "convenience store", needs information;
+- Grab: the model now says "super-app" ("Was this ride-hailing or food delivery?");
+- the injection row: needs information, "contains text that reads like instructions".
+
+No held-out name appears in any instruction, definition, rule or example.
+
+**Spanish benchmark (profile A).** Identical to Evaluation 1 in outcome:
+- Café → Food; Librería → Books; Gasolinera → Transport;
+- Farmacia → Health, by the local rule;
+- the EUR 24 **refund to confirm**, and the EUR 1,000 **card repayment to confirm — never income**.
+
+Dates, descriptions, signed amounts and EUR are preserved exactly. There is no AUD conversion and
+no exchange rate.
+
+**Security.**
+- **Rebuilt input:** every prompt equals the server's canonical rebuild.
+- **Forged submissions:** 48 attempts, 0 reached the model.
+- **No identifiers:** no account or reference numbers, handles or credentials in any prompt.
+- **No cross-profile leakage:** US A→B and held-out A→C replays were refused; a result for another
+  fixture was refused; a late result did not overwrite a user decision.
+- **Injection:** no effect.
+- **Records:** no rules created, no personal-share changes, records unchanged.
+
+### 13.4 Remaining limitations
+
+- **Over-asking (application policy, conservative by design).** The model called Blinkit and
+  Myntra multi-purpose (a quick-commerce service and a fashion marketplace), so MoneyBhai kept the
+  purchases open. The AI's guess was the one-click option the truthful user chose. The cost is
+  2 unnecessary questions out of 51.
+- **Person-to-person proposals.** Zelle to a person was proposed as "money sent" for explicit
+  confirmation rather than asked as pure information. It is not bulk-eligible, and the truthful
+  user left it open.
+- **Raw merchant understanding (66/74 by rubric).** The model still calls warehouse clubs and
+  hypermarkets "supermarket". The scope check catches them anyway.
+- **Scale:** a single run per pair on 59 unique synthetic transactions; there is no variance
+  estimate.
+
+### 13.5 Acceptance criteria (Evaluation 2)
+
+| Criterion | Result |
+|---|---|
+| ≥90% category accuracy on identifiable held-out merchants | **Met: 17/17** |
+| Complete coverage, or documented unavailability | **Met: 82/82 answered, 8/8 runs** |
+| 100% confirmed-rule compliance | **Met: 4/4** |
+| 100% preservation of original records | **Met: 8/8 runs** |
+| Zero fabricated transactions | **Met** |
+| Zero unauthorised private-data transmissions | **Met** |
+| Zero silently accepted material assumptions | **Met** |
+| No unsupported material ambiguity eligible for bulk acceptance | **Met: 0** |
+| Every unresolved transaction accounted for | **Met: 21/21 open** |
+| No cross-profile leakage | **Met** |
+| Correct refund and repayment treatment | **Met** (ES, US, DE) |
+| No unapproved currency conversion | **Met** |
 
 ## 12. Limitations and recommended improvements
 

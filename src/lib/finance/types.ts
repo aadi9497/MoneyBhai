@@ -205,6 +205,8 @@ export interface ClassificationSuggestion extends Correction {
   question?: string | null;
   options?: { label: string; type: TransactionType; categoryId: string | null }[];
   evidence?: { kind: string; ref: number | null; text: string | null } | null;
+  /** Phase 1B.2: MoneyBhai's own reasons for requiring review (never empty for a non-material item the user must confirm). */
+  reviewReasons?: string[];
 }
 
 export interface ClassificationHint {

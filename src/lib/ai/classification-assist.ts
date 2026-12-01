@@ -17,7 +17,7 @@ import { applySuggestions, createWorkspace, onboardingInput, type DecisionInput,
 import { APPROVED_CLASSIFICATION_FIXTURES, APPROVED_PROFILE_CONTEXTS, type ApprovedClassificationFixture, type ApprovedProfileContext } from "./approved-classification.generated";
 import { aiAvailability } from "./assist";
 import type { AiRunner } from "./runtime";
-import { classificationContextHash, classificationProfileSnapshot, type ClassificationProposals, type ClassifyTransactionsInput, type ProfileSnapshot } from "./transaction-classification";
+import { classificationContextHash, classificationProfileSnapshot, MATERIAL_TYPES, type ClassificationProposals, type ClassifyTransactionsInput, type ProfileSnapshot } from "./transaction-classification";
 import type { AiOutcome } from "./types";
 
 export const CLASSIFICATION_BATCH_SIZE = 25;
@@ -145,19 +145,26 @@ export function applyClassificationOutcome(ws: Workspace, request: ClassifyTrans
       question: p.question,
       options: p.options.filter((o) => o.type !== "reimbursement" && o.type !== "shared_expense"),
       evidence: p.evidence,
+      reviewReasons: p.reviewReasons,
     }];
   });
   if (!suggestions.length) return { ws, applied: 0, skipped };
   return { ws: applySuggestions(ws, { by, suggestions }, now).ws, applied: suggestions.length, skipped };
 }
 
-/** The user's acceptance of AI proposals, as ordinary one-time classify decisions (never permanent rules). */
-export function acceptAiProposals(ws: Workspace, txnIds: readonly string[]): DecisionInput[] {
+/**
+ * The user's acceptance of AI proposals, as ordinary one-time classify decisions (never permanent rules).
+ * "bulk": only plain proposals — never one that needs confirmation, never a material type, never an
+ * unresolved item (defence in depth: re-checked here, whatever the stored review status says).
+ * "individual": the user confirmed this specific item in its own review card.
+ */
+export function acceptAiProposals(ws: Workspace, txnIds: readonly string[], mode: "bulk" | "individual"): DecisionInput[] {
   const suggestions = ws.engine.suggestions ?? {};
   return txnIds.flatMap((id) => {
     const s = suggestions[id] as ClassificationSuggestion | undefined;
     const txn = ws.engine.transactions.find((t) => t.id === id);
     if (!s || !txn || s.type === "pending") return [];
+    if (mode === "bulk" && !bulkAcceptable(s)) return [];
     return [{
       kind: "classify" as const,
       txnId: id,
@@ -165,10 +172,13 @@ export function acceptAiProposals(ws: Workspace, txnIds: readonly string[]): Dec
       scope: "this" as const,
       confirmPermanent: false,
       note: null,
-      userStatement: `Accepted the AI proposal for “${txn.description}” on ${txn.txnDate} after review (${s.review === "needs_confirmation" ? "confirmed by me" : "reviewed"}): ${s.reason}`.slice(0, 500),
+      userStatement: `Accepted the AI proposal for “${txn.description}” on ${txn.txnDate} after review (${mode === "individual" ? (s.review === "needs_confirmation" ? "confirmed by me individually" : "accepted individually") : "accepted in bulk"}): ${s.reason}`.slice(0, 500),
     }];
   });
 }
+
+/** Whether a stored proposal may be accepted together with others (no material assumption, nothing asked). */
+export const bulkAcceptable = (s: ClassificationSuggestion) => s.type !== "pending" && s.review === "proposed" && !MATERIAL_TYPES.has(s.type) && !(s.reviewReasons ?? []).length;
 
 /** One-click answer to an AI question/option for an unresolved transaction. */
 export function answerWithOption(ws: Workspace, txnId: string, option: { label: string; type: string; categoryId: string | null }): DecisionInput[] {

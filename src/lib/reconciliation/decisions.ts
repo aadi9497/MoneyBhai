@@ -82,7 +82,7 @@ export function applySuggestions(ws: Workspace, input: SuggestionsInput, now: Da
     else if (s.review !== "needs_information") throw new SkillError(`An unresolved suggestion must be a question for the user (txn ${s.txnId}).`);
     suggestions[s.txnId] = {
       type: s.type, categoryId: s.type === "pending" ? null : s.categoryId, incomeSourceId: s.type === "pending" ? null : s.incomeSourceId, note: null, reason: s.reason, confidence: s.confidence, by: input.by,
-      ...(s.review ? { review: s.review, merchantType: s.merchantType, question: s.question ?? null, options: s.options ?? [], evidence: s.evidence ?? null } : {}),
+      ...(s.review ? { review: s.review, merchantType: s.merchantType, question: s.question ?? null, options: s.options ?? [], evidence: s.evidence ?? null, reviewReasons: s.reviewReasons ?? [] } : {}),
     };
     months.add(month);
   }

@@ -100,6 +100,44 @@ export function ruleMatches(rule: FinancialRule, txn: SourceTransaction): boolea
   return Boolean(c.merchantEquals || c.descriptionContains || c.direction || c.accountId);
 }
 
+/**
+ * Overlapping confirmed rules for one transaction. The engine's outcome is unchanged (an explicit rule outranks a
+ * learned one, then the higher priority, then the newest); this says HOW the overlap was settled, so the user can
+ * see it — and, when only recency decided between rules of equal standing, be asked.
+ */
+export interface RuleOverlap {
+  winner: FinancialRule;
+  others: FinancialRule[];
+  resolution: "same_outcome" | "explicit_over_learned" | "priority" | "tie";
+}
+export function ruleOverlapFor(txn: SourceTransaction, rules: readonly FinancialRule[]): RuleOverlap | null {
+  const latest = new Map<string, FinancialRule>();
+  for (const r of rules) if (ruleMatches(r, txn) && (latest.get(r.id)?.version ?? -1) < r.version) latest.set(r.id, r);
+  if (latest.size < 2) return null;
+  const learned = (r: FinancialRule) => (r.tier === "learned" ? 1 : 0);
+  const [winner, ...others] = [...latest.values()].sort((a, b) => learned(a) - learned(b) || b.priority - a.priority || b.version - a.version || b.updatedAt.localeCompare(a.updatedAt));
+  const same = (r: FinancialRule) => r.action.type === winner.action.type && (r.action.categoryId ?? null) === (winner.action.categoryId ?? null) && (r.action.incomeSourceId ?? null) === (winner.action.incomeSourceId ?? null);
+  const differing = others.filter((r) => !same(r));
+  if (!differing.length) return { winner, others, resolution: "same_outcome" };
+  const next = differing[0];
+  const resolution = learned(winner) < learned(next) ? "explicit_over_learned" : winner.priority > next.priority ? "priority" : "tie";
+  return { winner, others: differing, resolution };
+}
+
+/** Every pair of overlapping rules seen on these transactions, with how it is settled (for the Rulebook). */
+export function ruleOverlaps(rules: readonly FinancialRule[], transactions: readonly SourceTransaction[]) {
+  const out = new Map<string, { winner: FinancialRule; other: FinancialRule; resolution: RuleOverlap["resolution"]; count: number; example: string }>();
+  for (const t of transactions) {
+    const o = ruleOverlapFor(t, rules);
+    if (!o || o.resolution === "same_outcome") continue;
+    const other = o.others[0];
+    const key = `${o.winner.id}|${other.id}`;
+    const cur = out.get(key);
+    out.set(key, cur ? { ...cur, count: cur.count + 1 } : { winner: o.winner, other, resolution: o.resolution, count: 1, example: t.description });
+  }
+  return [...out.values()];
+}
+
 // ---------------------------------------------------------------------------
 // Known merchants (built-in, transparent keyword table)
 // ---------------------------------------------------------------------------

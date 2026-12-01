@@ -42,6 +42,10 @@ export interface LlmRequest {
   temperature?: number;
   /** Ask the provider to enforce `jsonSchema` natively (structured output), not only through the prompt. */
   enforceSchema?: boolean;
+  /** Per-request override of the provider's timeout (e.g. a long structured reply within the route's time budget). */
+  timeoutMs?: number;
+  /** Per-request override of transport retries (0 = a single attempt). */
+  maxRetries?: number;
 }
 
 export interface LlmUsage {

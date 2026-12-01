@@ -12,6 +12,7 @@
  */
 import { answerMonthQuestion } from "@/lib/finance/actions";
 import { totalsFromEntries } from "@/lib/finance/analytics";
+import { ruleOverlapFor } from "@/lib/finance/classify";
 import { fnv1a64 } from "@/lib/finance/ids";
 import { buildMonthView, buildTxnViews, ledgerEntry, movementReportApplies, personalShareApplies, type ReviewIssue, type TxnView } from "@/lib/finance/reconcile";
 import type { MonthKey, MonthQuestionId, TransactionType } from "@/lib/finance/types";
@@ -82,7 +83,7 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
 
 export interface GeneratedQuestion {
   id: string;
-  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "ai_proposal" | "ai_confirm" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
+  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "ai_proposal" | "ai_confirm" | "rule_conflict" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
   txnIds: string[];
   question: string;
   /** Decision kind(s) that resolve it. */
@@ -153,6 +154,16 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
     const candidates = mv.transactions.filter((p) => p.txn.id !== v.txn.id && p.txn.accountId === v.txn.accountId && p.txn.amountMinor < 0 && !/^Bank or card fee/.test(p.classification.reason) && (Date.parse(v.txn.txnDate) - Date.parse(p.txn.txnDate)) / day >= 0 && (Date.parse(v.txn.txnDate) - Date.parse(p.txn.txnDate)) / day <= 3);
     if (!candidates.length) continue;
     out.push({ id: `fee:${v.txn.id}`, kind: "fee_link", txnIds: [v.txn.id, ...candidates.map((p) => p.txn.id)], question: `${describe(v, currency)} looks like a fee on a purchase. Which one — ${candidates.map((p) => `“${p.txn.description}” (${p.txn.txnDate})`).join(", ")}? The fee will follow its category. If it belongs to none, it stays Miscellaneous.`, resolveWith: "link_fee (or classify to keep it as Miscellaneous)" });
+  }
+
+  // Confirmed rules of equal standing that classify a transaction differently: only recency decided — ask.
+  for (const v of mv.transactions) {
+    if (v.classification.source !== "user_rule") continue;
+    const o = ruleOverlapFor(v.txn, engine.rules);
+    if (!o || o.resolution !== "tie") continue;
+    const other = o.others[0];
+    const outcome = (r: typeof other) => `${TYPE_LABELS[r.action.type]}${r.action.categoryId ? ` / ${catName(r.action.categoryId)}` : ""}`;
+    out.push({ id: `rule_conflict:${v.txn.id}`, kind: "rule_conflict", txnIds: [v.txn.id], question: `${describe(v, currency)} matches your rules “${o.winner.name}” (${outcome(o.winner)}) and “${other.name}” (${outcome(other)}) with the same priority (${o.winner.priority}). MoneyBhai applied the newer rule, but your preferences do not settle it. Which is right? Decide this transaction, or give one rule a higher priority in the Rulebook.`, resolveWith: "classify (or change a rule's priority)" });
   }
 
   const suggestions = engine.suggestions ?? {};

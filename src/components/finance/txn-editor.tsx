@@ -6,6 +6,7 @@ import { AiProposalActions, aiBadgeOf } from "@/components/reconcile/ai-classifi
 import { useFinance } from "@/components/providers/finance-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
+import { ruleOverlapFor } from "@/lib/finance/classify";
 import type { TxnView } from "@/lib/finance/reconcile";
 import type { TransactionType } from "@/lib/finance/types";
 import { fmt, fmtDate, TYPE_LABELS } from "@/lib/format";
@@ -101,6 +102,11 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
         <LayerBadge layer={layerOf(view.classification.source)} ai={aiBadgeOf(ws!, view)} />
       </div>
       <AiProposalActions view={view} />
+      {view.classification.source === "user_rule" && (() => {
+        const o = ruleOverlapFor(view.txn, ws!.engine.rules);
+        if (!o || o.resolution === "same_outcome") return null;
+        return <p className="text-xs text-ink-muted" data-testid="rule-overlap-note">Also matches your rule “{o.others[0].name}”. {o.resolution === "priority" ? `Your priority (${o.winner.priority} over ${o.others[0].priority}) decides: “${o.winner.name}” applies.` : o.resolution === "explicit_over_learned" ? `Your explicit rule “${o.winner.name}” outranks the rule learned from history.` : "Both have the same priority — please confirm which is right."}</p>;
+      })()}
 
       {notByClassification.length > 0 && (
         <section className="space-y-2 rounded-xl border border-caution-200 bg-caution-50 p-3 text-sm text-caution-800" data-testid="txn-open-items">

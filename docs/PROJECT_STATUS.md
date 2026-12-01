@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.2 (transaction intelligence) in progress · branch `claude/phase-1b2-transaction-intelligence`_
 
-## Phase 1B.2 — transaction intelligence 🟡 (live evaluation run 2026-12-01; at the live-evaluation review gate)
+## Phase 1B.2 — transaction intelligence 🟡 (Evaluation 2: all acceptance criteria met; PR open, awaiting owner review)
 
 Design, payloads, security and evaluation: [TRANSACTION_INTELLIGENCE.md](TRANSACTION_INTELLIGENCE.md).
 
@@ -13,7 +13,8 @@ Design, payloads, security and evaluation: [TRANSACTION_INTELLIGENCE.md](TRANSAC
 | Review | proposals (bulk acceptance allowed) · material items need explicit confirmation · unresolved items stay open with the AI's question and options · every acceptance is a one-time decision, never a rule · the monthly approval gate is unchanged |
 | UI | Settings → *Synthetic AI classification profiles* (A, B, C); Monthly Reconciliation → Classify: explicit AI action, results and review cards; All Transactions and the editor: *Rule* · *Your decision* · *AI proposal · live AI / cached AI* · *Needs you* |
 | Ground truth | 62 hand-written synthetic transactions across 6 statements (ES benchmark, US, IN, UK, DE, held-out with prompt injection); 24 held out; 3 profile contexts; 8 evaluation runs |
-| Tests | **420 unit** (45 new) · **70 end-to-end** (8 new, desktop and mobile) · **5 financial acceptance** · lint, typecheck and build clean (rerun after the post-evaluation correction) |
+| Tests | **428 unit** (53 new) · **70 end-to-end** (8 new, desktop and mobile) · **5 financial acceptance** · lint, typecheck and build clean, on the final code |
+| Evaluation 2 (revised) | 8/8 runs answered, 8 requests, 2.6–3.8 s each, ≈ USD 0.022. Held-out category **17/17**. Raw type 61/61; raw category 54/54. Ambiguous items held for the user 21/21; 0 bulk-eligible. Rule compliance 4/4. 173/173 security checks. Unnecessary questions 2/51 |
 | Offline evaluation | `npm run ai:classification-eval -- --dry-run` (ground-truth mock): all targets met. This checks the harness, not a model |
 | Live evaluation | 8 requests to `gemini-3.1-flash-lite`: 7 answered; 1 **provider timeout** (held-out × profile C), not retried, as authorised. Tokens 13,365 in / 10,188 out; ≈ USD 0.019 for the answered requests (upper bound ≈ USD 0.029). This is development expenditure, separate from the USD 5 per profile per year budget |
 | Live results | Raw economic type 54/54. Raw category 46/47. **Held-out category accuracy 16/17 (94.1%)** on answered instances. Rule compliance 4/4. Material items confirmed 10/10. 0 fabricated, altered or unauthorised items. All 170 security, privacy and record checks passed. Spanish benchmark: repayment and refund confirmed, never income |

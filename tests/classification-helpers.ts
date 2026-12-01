@@ -102,9 +102,10 @@ export function oracleReply(request: Request): Reply {
     classifications: request.transactions.map((t, n) => {
       const truth = truthFor(request.fixtureSha256, t)!;
       const category = TRUTH.categoryByKind[profile]?.[truth.kind]?.[0] ?? "";
-      const base = { id: `t${n + 1}`, merchantType: truth.kind, categoryId: "", subcategoryId: "", incomeSourceId: "", uncertainty: "low" as const, rationale: `Ground truth: ${truth.kind}.`, evidenceKind: "description" as const, evidenceRef: -1, question: "", options: [] as Reply["classifications"][number]["options"] };
+      const scope = truth.kind === "multipurpose" ? ("multi_purpose" as const) : truth.kind === "none" && truth.outcome === "ask" ? ("unidentified" as const) : ("single_purpose" as const);
+      const base = { id: `t${n + 1}`, merchantType: truth.kind.replace("_", " "), merchantScope: scope, purposeEvidence: "merchant_type" as const, purposeText: "", categoryId: "", subcategoryId: "", incomeSourceId: "", uncertainty: "low" as const, rationale: `Ground truth: ${truth.kind}.`, evidenceKind: "description" as const, evidenceRef: -1, question: "", options: [] as Reply["classifications"][number]["options"] };
       if (truth.outcome === "ask") {
-        return { ...base, transactionType: "unresolved" as const, status: "needs_information" as const, uncertainty: "high" as const, question: "What was this for?", options: truth.types.filter((x) => x !== "unresolved").slice(0, 3).map((x) => ({ label: x, transactionType: x as never, categoryId: x === "personal_expense" ? (TRUTH.categoryByKind[profile]?.[truth.kind]?.[0] ?? "miscellaneous") : "" })) };
+        return { ...base, transactionType: "unresolved" as const, status: "needs_information" as const, uncertainty: "high" as const, question: "What was this for?", options: truth.types.filter((x) => x !== "unresolved").slice(0, 3).map((x) => ({ label: x.replace(/_/g, " "), transactionType: x as never, categoryId: x === "personal_expense" ? (TRUTH.categoryByKind[profile]?.[truth.kind]?.[0] ?? "miscellaneous") : "" })) };
       }
       const type = truth.types[0] as Reply["classifications"][number]["transactionType"];
       const needsCat = type === "personal_expense" || type === "merchant_refund";

@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { useFinance } from "@/components/providers/finance-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { acceptAiProposals, aiClassifyTransactions, aiProvenance, answerWithOption, applyClassificationOutcome, classificationPlan, describeAiResult, RemoteAiRunner } from "@/lib/ai";
+import { acceptAiProposals, aiClassifyTransactions, bulkAcceptable, aiProvenance, answerWithOption, applyClassificationOutcome, classificationPlan, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import type { TxnView } from "@/lib/finance/reconcile";
 import type { ClassificationSuggestion } from "@/lib/finance/types";
 import { TYPE_LABELS } from "@/lib/format";
@@ -112,7 +112,7 @@ export function AiProposalActions({ view, onDone }: { view: TxnView; onDone?: ()
   };
   const proposal = s.type === "pending" ? null : `${TYPE_LABELS[s.type]}${s.categoryId ? ` / ${categoryName(ws!, s.categoryId)}` : ""}`;
   return (
-    <div className="space-y-1.5 rounded-lg bg-surface-muted p-2 text-xs" data-testid="ai-proposal" data-review={s.review}>
+    <div className="space-y-1.5 rounded-lg bg-surface-muted p-2 text-xs" data-testid="ai-proposal" data-review={s.review} data-reasons={(s.reviewReasons ?? []).join(" ") || undefined}>
       <p>
         <Badge tone="caution">{provenance === "cached" ? "Cached AI" : "Live AI"}</Badge>{" "}
         {s.merchantType && <span>Merchant: {s.merchantType}. </span>}
@@ -123,7 +123,7 @@ export function AiProposalActions({ view, onDone }: { view: TxnView; onDone?: ()
       {s.review === "needs_information" && s.question && <p className="font-medium">{s.question}</p>}
       <div className="flex flex-wrap gap-1.5">
         {proposal && (
-          <Button size="sm" variant="secondary" data-testid="ai-accept" onClick={() => run(acceptAiProposals(ws!, [view.txn.id]))}>
+          <Button size="sm" variant="secondary" data-testid="ai-accept" onClick={() => run(acceptAiProposals(ws!, [view.txn.id], "individual"))}>
             {s.review === "needs_confirmation" ? `Yes — ${proposal}` : "Accept"}
           </Button>
         )}
@@ -140,11 +140,11 @@ export function AiProposalActions({ view, onDone }: { view: TxnView; onDone?: ()
 export function AcceptAllAiProposals({ txnIds }: { txnIds: string[] }) {
   const { ws, decide } = useFinance();
   const [error, setError] = useState<string | null>(null);
-  const ids = txnIds.filter((id) => suggestionOf(ws!, id)?.review === "proposed");
+  const ids = txnIds.filter((id) => { const s = suggestionOf(ws!, id); return !!s && bulkAcceptable(s); });
   if (ids.length < 2) return null;
   return (
     <span className="flex items-center gap-2">
-      <Button size="sm" variant="secondary" data-testid="ai-accept-all" onClick={() => setError(decide(acceptAiProposals(ws!, ids)))}>Accept these {ids.length} reviewed proposals</Button>
+      <Button size="sm" variant="secondary" data-testid="ai-accept-all" onClick={() => setError(decide(acceptAiProposals(ws!, ids, "bulk")))}>Accept these {ids.length} reviewed proposals</Button>
       {error && <span className="text-xs text-negative-600" role="alert">{error}</span>}
     </span>
   );

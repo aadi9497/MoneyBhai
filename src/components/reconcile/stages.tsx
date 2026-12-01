@@ -277,7 +277,7 @@ export function QuestionsStage({ month, focus, onGo }: { month: string; focus?: 
 // ---------------------------------------------------------------------------
 
 const KIND_TITLE: Record<string, string> = {
-  ai_proposal: "AI proposals — accept or change", ai_confirm: "AI proposals that need your confirmation",
+  ai_proposal: "AI proposals — accept or change", ai_confirm: "AI proposals that need your confirmation", rule_conflict: "Your rules disagree",
   classify: "What are these?", low_confidence: "Please check these suggestions", category: "Choose a category", housing_share: "Your personal housing amounts", housing_confirm: "Your personal housing amounts",
   fx_rate: "Foreign-currency amounts", duplicate: "Possible duplicates", date: "Posting dates", interpretation_conflict: "Conflicting readings", cross_document_duplicate: "Same payment in two documents?", fee_link: "Fees", shared_details: "Shared expenses", shared_suggestion: "Was this shared?", coverage: "Statements", housing_item: "Your housing amounts", housing_unmatched: "Housing payments not linked to your amounts",
 };
