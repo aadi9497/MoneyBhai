@@ -16,24 +16,14 @@
  * MoneyBhai's own and never reach the model (the prompt uses t1…tn).
  */
 import { isDeepStrictEqual } from "node:util";
-import { createWorkspace, onboardingInput } from "@/lib/reconciliation";
 import { APPROVED_PROFILE_CONTEXTS } from "../approved-classification.generated";
 import type { PolicyDecision } from "../privacy";
-import { classificationProfileSnapshot, type ClassifyTransactionsInput } from "../transaction-classification";
+import { contextProfileSnapshot } from "../classification-assist";
+import type { ClassifyTransactionsInput } from "../transaction-classification";
 import { APPROVED_CLASSIFICATION_CONTENT } from "./approved-classification-content.generated";
 
-const CONTEXT_DATE = new Date("2026-11-01T00:00:00Z");
-const snapshots = new Map<string, ReturnType<typeof classificationProfileSnapshot>>();
-
-/** The snapshot of a profile freshly created from an approved synthetic context. */
-export function canonicalProfileSnapshot(contextId: string) {
-  if (!snapshots.has(contextId)) {
-    const ctx = APPROVED_PROFILE_CONTEXTS.find((c) => c.id === contextId);
-    if (!ctx) return null;
-    snapshots.set(contextId, classificationProfileSnapshot(createWorkspace(onboardingInput.parse(ctx.onboarding), "2026-11", CONTEXT_DATE)));
-  }
-  return snapshots.get(contextId)!;
-}
+/** The snapshot of a profile freshly created from an approved synthetic context (the same function the browser uses). */
+export const canonicalProfileSnapshot = contextProfileSnapshot;
 
 export function verifyClassificationInput(sha256: string, input: unknown): PolicyDecision {
   const deny = (reason: string): PolicyDecision => ({ allowed: false, reason: `${reason} In this phase only MoneyBhai's approved synthetic transactions and synthetic profile contexts may be classified by AI; other data stays on the device.` });

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Amount, EmptyState, LayerBadge, TypeBadge } from "@/components/finance/bits";
+import { aiBadgeOf } from "@/components/reconcile/ai-classification";
 import { activeCategories, CHOOSABLE_TYPES, TxnEditor } from "@/components/finance/txn-editor";
 import { ManualEntry } from "@/components/reconcile/documents";
 import { PageHeader } from "@/components/page-header";
@@ -92,7 +93,7 @@ export function TransactionsScreen() {
                       {v.personalShare ? " · personal amount" : ""}{v.movementReport ? ` · also in Other Entries (${v.movementReport})` : ""}
                     </p>
                   </button>
-                  <div className="hidden items-center gap-1 sm:flex"><TypeBadge type={v.effectiveType} /><LayerBadge layer={layerOf(v.classification.source)} />{v.locked && <Badge tone="brand">Approved</Badge>}</div>
+                  <div className="hidden items-center gap-1 sm:flex"><TypeBadge type={v.effectiveType} /><LayerBadge layer={layerOf(v.classification.source)} ai={aiBadgeOf(ws, v)} />{v.locked && <Badge tone="brand">Approved</Badge>}</div>
                   <Amount minor={v.txn.amountMinor} currency={v.txn.currency} className="w-28 text-right text-sm" />
                 </li>
               ))}

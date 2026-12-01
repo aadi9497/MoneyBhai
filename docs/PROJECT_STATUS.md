@@ -2,6 +2,21 @@
 
 _Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.2 (transaction intelligence) in progress · branch `claude/phase-1b2-transaction-intelligence`_
 
+## Phase 1B.2 — transaction intelligence 🟡 (implemented and tested offline; at the review gate; live evaluation awaits approval)
+
+Design, payloads, security and evaluation: [TRANSACTION_INTELLIGENCE.md](TRANSACTION_INTELLIGENCE.md).
+
+| | |
+|---|---|
+| Operation | `classify_transactions`: merchant type, economic type, category or subcategory, evidence, uncertainty, review status, clarification question and options — for approved synthetic transactions in an **unchanged approved synthetic profile context** only |
+| Boundary | server rebuilds and verifies every model-bound field (fixture, account, context, profile snapshot, history, each transaction); results are bound to the request hash and to unchanged, still-open transactions |
+| Review | proposals (bulk acceptance allowed) · material items need explicit confirmation · unresolved items stay open with the AI's question and options · every acceptance is a one-time decision, never a rule · the monthly approval gate is unchanged |
+| UI | Settings → *Synthetic AI classification profiles* (A, B, C); Monthly Reconciliation → Classify: explicit AI action, results and review cards; All Transactions and the editor: *Rule* · *Your decision* · *AI proposal · live AI / cached AI* · *Needs you* |
+| Ground truth | 62 hand-written synthetic transactions across 6 statements (ES benchmark, US, IN, UK, DE, held-out with prompt injection); 24 held out; 3 profile contexts; 8 evaluation runs |
+| Tests | **419 unit** (44 new) · **70 end-to-end** (8 new, desktop and mobile) · **5 financial acceptance** · lint, typecheck and build clean |
+| Offline evaluation | `npm run ai:classification-eval -- --dry-run` (ground-truth mock): all targets met. This checks the harness, not a model |
+| Live evaluation | **not run** — the plan is 8 requests, at most 16 with repairs and no retries; expected ≈ USD 0.02, worst case ≤ USD 0.16. It needs the owner's approval |
+
 ## Milestone: Phase 1B.1 complete and accepted — production statement analysis verified ✅
 
 | | |
@@ -24,7 +39,7 @@ _Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.2 (transaction intelligence)
 | Production connection test | **Live AI verified**: 8/8 synthetic merchants correctly classified; 1,115 ms; 461 input / 325 output tokens; MoneyBhai's keyword rules recognised 0/8 |
 | Regression baseline at merge | 313 unit tests, 50 end-to-end tests, 5 financial acceptance tests — all passed |
 
-## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (final live evaluation passed; PR #9 awaiting owner approval)
+## Phase 1B.1 — intelligent statement structure identification and normalisation ✅ (accepted; PR #9 merged — development record)
 
 **Final live evaluation (2026-12-01, owner-authorised, cap USD 0.05):** revised prompt, schema, canonical verification and full redaction.
 - Raw model interpretation **7/8** (the Spanish date ambiguity was not flagged by the model; MoneyBhai asked).

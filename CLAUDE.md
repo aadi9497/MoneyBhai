@@ -13,6 +13,7 @@ monthly approval → ledger and reports.
 5. `docs/RECONCILIATION_SKILL.md` — backend-first Phase 1: the `moneybhai-financial-reconciliation` skill (`.claude/skills/`), its library (`src/lib/reconciliation/`) and CLI (`npm run skill`).
 6. `docs/RUNTIME_AI.md` — runtime AI (`src/lib/ai/`): provider interface, Gemini adapter, privacy modes, endpoints, connection test.
 7. `docs/STATEMENT_INTELLIGENCE.md` — Phase 1B.1: AI statement-structure proposals, whole-file verification, approved-synthetic-fixture boundary.
+8. `docs/TRANSACTION_INTELLIGENCE.md` — Phase 1B.2: AI transaction understanding and classification (approved synthetic transactions and synthetic profile contexts only), clarification workflow, evaluation harness.
 
 Work one phase at a time (0, 1A, 1B, 1C, …) and stop when the phase is done: each phase needs the owner's review and approval before the next starts.
 
@@ -69,6 +70,7 @@ npm run skill:fixtures     # regenerate the skill's synthetic documents (determi
 npm run ai:connection-test # ONE real model call on synthetic data; exit 0 only when live AI is verified (needs server env)
 npm run ai:live-check      # real model requests for every operation on the synthetic demo dataset
 npm run ai:schema-eval     # LIVE statement-structure evaluation on the approved synthetic fixtures (8 requests)
+npm run ai:classification-eval  # classification evaluation: no flags = plan and cost only; --dry-run = offline; --live = real calls (owner approval)
 npm run fixtures:approved  # regenerate the approved synthetic fixture allowlist (a test checks it is current)
 npm run verify             # all of the above in order
 ```

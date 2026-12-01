@@ -271,6 +271,9 @@ function profilePolicy(txn: SourceTransaction, ctx: ClassificationContext): Clas
     const learnedCat = ctx.learned?.get(txn.merchant);
     const category = (learnedCat && (!ctx.activeCategoryIds || ctx.activeCategoryIds.has(learnedCat)) ? learnedCat : null) ?? knownMerchantCategory(txn.merchant, { demo: ctx.profile.isDemo, activeCategoryIds: ctx.activeCategoryIds });
     if (category) return policy("merchant_refund", "Merchant refund — recorded as a negative expense in the original category.", category);
+    // The category is unknown here: a stored interpreter proposal for this refund (provisional, reviewed by the user) may supply it.
+    const proposal = ctx.suggestions?.[txn.id];
+    if (proposal?.type === "merchant_refund") return fromSuggestion(proposal);
     return pending("Looks like a refund, but the merchant's category is unknown.");
   }
 
@@ -342,9 +345,11 @@ export function classifyTransaction(txn: SourceTransaction, ctx: ClassificationC
   // 6. Optional interpreter recommendation (provisional until the user approves the month).
   const suggestion = ctx.suggestions?.[txn.id];
   if (suggestion?.type === "pending") return pending(suggestion.question || suggestion.reason);
-  if (suggestion) {
-    return { type: suggestion.type, categoryId: suggestion.categoryId, incomeSourceId: suggestion.incomeSourceId, source: "ai_suggestion", ruleId: null, reason: `Suggested (${suggestion.confidence} confidence, ${suggestion.by}): ${suggestion.reason}` };
-  }
+  if (suggestion) return fromSuggestion(suggestion);
   // 7. Pending clarification
   return pending(txn.amountMinor > 0 ? "Unrecognised incoming money — what is it?" : "Unrecognised merchant — choose a category.");
+}
+
+function fromSuggestion(s: ClassificationSuggestion): Classification {
+  return { type: s.type, categoryId: s.categoryId, incomeSourceId: s.incomeSourceId, source: "ai_suggestion", ruleId: null, reason: `Suggested (${s.confidence} confidence, ${s.by}): ${s.reason}` };
 }

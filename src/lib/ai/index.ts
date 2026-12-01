@@ -15,4 +15,7 @@ export * from "./remote";
 export * from "./result";
 export * from "./diagnostics";
 export * from "./statement-schema";
+export * from "./transaction-classification";
+export * from "./classification-assist";
+export { APPROVED_CLASSIFICATION_FIXTURES, APPROVED_PROFILE_CONTEXTS } from "./approved-classification.generated";
 export { APPROVED_FIXTURES, APPROVED_FIXTURE_SHA256 } from "./approved-fixtures.generated";

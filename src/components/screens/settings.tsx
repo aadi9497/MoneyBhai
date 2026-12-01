@@ -16,6 +16,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
 import { backupOf } from "@/lib/app/state";
 import { readWorkbook, sha256HexBytes } from "@/lib/files/xlsx";
+import { APPROVED_CLASSIFICATION_FIXTURES, APPROVED_PROFILE_CONTEXTS } from "@/lib/ai/approved-classification.generated";
+import { matchProfileContext } from "@/lib/ai/classification-assist";
 import { isMoneyBhaiWorkbook, restoreMoneyBhaiWorkbook } from "@/lib/reconciliation";
 import { ACCOUNT_KINDS } from "@/lib/reconciliation/schemas";
 
@@ -35,7 +37,7 @@ function download(name: string, text: string) {
 }
 
 export function SettingsScreen() {
-  const { ready, ws, app, decide, demo, ai, aiCode, setAiCode, restore, resetDemo, deleteProfile, storage } = useFinance();
+  const { ready, ws, app, decide, demo, ai, aiCode, setAiCode, restore, resetDemo, deleteProfile, storage, startSynthetic } = useFinance();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -117,6 +119,30 @@ export function SettingsScreen() {
           </CardContent>
         </Card>
 
+        <Card data-testid="synthetic-profiles">
+          <CardHeader><div><CardTitle>Synthetic AI classification profiles</CardTitle><CardDescription>Fictional profiles with different category set-ups, for trying AI transaction classification on MoneyBhai&apos;s approved synthetic statements. Your own profiles never use AI in this release.</CardDescription></div></CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            {demo && ws && (() => {
+              const ctx = matchProfileContext(ws);
+              return <p data-testid="synthetic-context-status" className={ctx ? "font-medium text-brand-800" : "text-ink-muted"}>{ctx ? `This profile matches the approved synthetic context “${ctx.label}”.` : "This profile is not an unchanged approved synthetic context — AI transaction classification is off for it."}</p>;
+            })()}
+            <ul className="space-y-2">
+              {APPROVED_PROFILE_CONTEXTS.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
+                  <span className="min-w-0">{c.label}</span>
+                  <Button size="sm" variant="secondary" data-testid={`synthetic-open-${c.id}`} onClick={() => { startSynthetic(c.id); router.push("/reconcile"); }}>Open</Button>
+                </li>
+              ))}
+            </ul>
+            <p className="break-words text-ink-muted">
+              Approved synthetic statements to upload in Monthly Reconciliation (each to the synthetic account of its currency):{" "}
+              {APPROVED_CLASSIFICATION_FIXTURES.map((f, i) => (
+                <span key={f.id}>{i ? " · " : ""}<a className="break-all underline" href={f.id === "es" ? `/samples/statement-schemas/${f.fileName}` : `/samples/transaction-classification/${f.fileName}`} download>{f.fileName}</a> ({f.account.currency})</span>
+              ))}
+            </p>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader><div><CardTitle>Your data</CardTitle><CardDescription>Records are stored locally in this browser ({storage === "indexeddb" ? "IndexedDB" : storage === "memory" ? "memory only — storage is unavailable, so nothing survives a reload" : "checking…"}). There is no account and no cloud database; clearing site data deletes them.</CardDescription></div></CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -147,7 +173,7 @@ export function SettingsScreen() {
 
       <Dialog open={confirm !== null} onClose={() => setConfirm(null)} title={confirm === "reset" ? "Reset the demo?" : confirm === "delete" ? `Delete ${p.name}?` : "Restore this backup?"}>
         <p className="text-sm">
-          {confirm === "reset" ? "The synthetic demo goes back to its starting state. Your own profiles are not touched."
+          {confirm === "reset" ? "The synthetic demo goes back to its starting state and the synthetic classification profiles are removed (you can open them again). Your own profiles are not touched."
             : confirm === "delete" ? `Every month, transaction, rule and approval in ${p.name} is removed from this device. This cannot be undone unless you have a backup.`
             : `Every profile currently on this device (${Object.keys(app.workspaces).length}) is replaced by the profiles in the backup.`}
         </p>

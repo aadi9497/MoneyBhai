@@ -177,7 +177,8 @@ export interface ClassificationProposals {
   rejected: { txnId: string; reason: string }[];
 }
 
-export const classificationContextHash = (i: ClassifyTransactionsInput) => fnv1a64(JSON.stringify(i));
+/** Over the schema-normalised input, so the browser and the server hash identical bytes. */
+export const classificationContextHash = (i: ClassifyTransactionsInput) => fnv1a64(JSON.stringify(classifyTransactionsInput.parse(i)));
 
 const DEFAULT_QUESTION = (type: AiType | null) =>
   type === null ? "What was this transaction for?" : type === "credit_card_repayment" ? "Is this a repayment of your card (not income)?" : type === "merchant_refund" ? "Is this a refund of an earlier purchase?" : type === "income" ? "Is this income, and from which source?" : "Please confirm what this transaction is.";

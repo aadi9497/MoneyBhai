@@ -67,7 +67,7 @@ export interface ApprovedProfileContext { id: string; label: string; onboarding:
 export const APPROVED_PROFILE_CONTEXTS: readonly ApprovedProfileContext[] = [
  {
   "id": "synthetic-household-groceries",
-  "label": "Synthetic profile A (Akshata-style): groceries are Household",
+  "label": "Synthetic profile A: groceries are Household",
   "onboarding": {
    "profile": {
     "id": "synthetic-household-groceries",

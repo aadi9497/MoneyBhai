@@ -3,7 +3,7 @@
  "profiles": [
   {
    "id": "synthetic-household-groceries",
-   "label": "Synthetic profile A (Akshata-style): groceries are Household",
+   "label": "Synthetic profile A: groceries are Household",
    "onboarding": {
     "profile": {
      "id": "synthetic-household-groceries",

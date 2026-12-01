@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Amount, LayerBadge, TypeBadge } from "@/components/finance/bits";
+import { AiProposalActions, aiBadgeOf } from "@/components/reconcile/ai-classification";
 import { useFinance } from "@/components/providers/finance-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Field, Input, Select } from "@/components/ui/field";
@@ -97,8 +98,9 @@ export function TxnEditor({ view, onDone }: { view: TxnView; onDone?: () => void
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Amount minor={t.amountMinor} currency={t.currency} className="font-semibold" />
         <TypeBadge type={view.effectiveType} />
-        <LayerBadge layer={layerOf(view.classification.source)} />
+        <LayerBadge layer={layerOf(view.classification.source)} ai={aiBadgeOf(ws!, view)} />
       </div>
+      <AiProposalActions view={view} />
 
       {notByClassification.length > 0 && (
         <section className="space-y-2 rounded-xl border border-caution-200 bg-caution-50 p-3 text-sm text-caution-800" data-testid="txn-open-items">
