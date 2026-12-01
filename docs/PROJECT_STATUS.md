@@ -2,7 +2,7 @@
 
 _Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connectivity) · branch `claude/tender-bell-skt25j`_
 
-## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A 🟡 (implemented; live verification awaits the owner's key)
+## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ live AI verified in the Claude cloud environment (owner review pending; production not yet configured)
 
 - **Phase 0:** repository audit and plan, [V2_PHASE0_AUDIT.md](V2_PHASE0_AUDIT.md). The owner accepted it as the baseline. The 2.0 scope and owner decisions are in [RELEASE_SCOPE.md](RELEASE_SCOPE.md).
 - **Phase 1A:** [RUNTIME_AI.md](RUNTIME_AI.md) → "Gemini adapter" and "AI connection test".
@@ -12,9 +12,16 @@ _Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connec
   - **Settings panel.** It shows provider, model, whether a key is configured, verified or not, the last success, the failure reason and action, latency, tokens, and live vs nothing-substituted.
   - **Tests (this branch):**
     - lint ✅ · typecheck ✅ · build ✅;
-    - unit **310/310** ✅ (281 baseline + 29 new);
+    - unit **311/311** ✅ (281 baseline + 30 new);
     - Playwright **50/50** ✅ (42 baseline + 8 new, desktop + Pixel 7).
-  - **Live API:** a real call with a deliberately invalid key returned Google's `API_KEY_INVALID`, which is now reported as `invalid_credentials`. That call went through both the script and the built server's `/api/ai/diagnostics`. **A successful live model reply has not yet been verified.** It needs the owner's Gemini key.
+  - **Live API:** a real call with a deliberately invalid key returned Google's `API_KEY_INVALID`, which is now reported as `invalid_credentials`. That call went through both the script and the built server's `/api/ai/diagnostics`.
+  - **Live verification (2026-12-01):** `npm run ai:connection-test:proxy` in the MoneyBhai cloud environment, with the owner's key injected by the network proxy (never on the machine), made one real call. Result: **Live AI verified**.
+    - Google reported the served model as `gemini-3.1-flash-lite`.
+    - 8/8 synthetic merchants classified correctly (7 needed), nonce echoed, every item answered once, valid categories. MoneyBhai's keyword rules recognised 0/8.
+    - Latency 6,217 ms; 461 input and 324 output tokens; no thinking tokens reported.
+    - Google's model metadata (`models.get`): version `3.1-flash-lite-05-2026`, `generateContent` supported, thinking supported.
+  - **Proxy-injected keys:** the proxy adds `x-goog-api-key` only when the request has none, and Node's built-in `fetch` uses the proxy only with `NODE_USE_ENV_PROXY=1`. So proxy mode sends no key header and the script requires that setting. Without injection the call fails, so it cannot pass.
+  - **Not verified:** Vercel production. It has no key configured, and nothing was deployed.
 - **Model facts** were checked on Google's official pages (now served from aistudio.google.com) on 2026-12-01:
   - `gemini-3.1-flash-lite` is Stable, supports structured outputs and thinking, with 1,048,576 input / 65,536 output tokens.
   - The free tier is free of charge and "Used to improve our products: Yes". The paid tier is $0.25 per 1M input and $1.50 per 1M output (including thinking), "No".

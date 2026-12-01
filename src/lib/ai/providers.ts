@@ -45,14 +45,29 @@ export class GeminiProvider implements LlmProvider {
   readonly name = "gemini";
   readonly live = true;
   constructor(
-    private readonly options: { apiKey: string | null; model: string; timeoutMs: number; maxRetries: number; fetch?: FetchLike; backoffMs?: number; now?: () => number },
+    private readonly options: {
+      apiKey: string | null;
+      /**
+       * The key is added by an outbound network proxy (e.g. a Claude Code cloud
+       * environment's network secret), so no key header is sent from here. The
+       * proxy injects the header only when the request has none.
+       */
+      keyFromProxy?: boolean;
+      model: string;
+      timeoutMs: number;
+      maxRetries: number;
+      fetch?: FetchLike;
+      backoffMs?: number;
+      now?: () => number;
+    },
   ) {}
   get model() {
     return this.options.model;
   }
 
   async generateJson(request: LlmRequest): Promise<LlmResult> {
-    if (!this.options.apiKey) return { ok: false, code: "missing_credentials", message: "GEMINI_API_KEY is not set on the server.", retryable: false };
+    if (!this.options.apiKey && !this.options.keyFromProxy) return { ok: false, code: "missing_credentials", message: "GEMINI_API_KEY is not set on the server.", retryable: false };
+    const headers: Record<string, string> = { "content-type": "application/json", ...(this.options.keyFromProxy ? {} : { "x-goog-api-key": this.options.apiKey as string }) };
     const doFetch: FetchLike = this.options.fetch ?? ((url, init) => fetch(url, init));
     const now = this.options.now ?? Date.now;
     const model = this.options.model;
@@ -72,7 +87,7 @@ export class GeminiProvider implements LlmProvider {
       const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
       const started = now();
       try {
-        const res = await doFetch(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": this.options.apiKey }, body, signal: controller.signal });
+        const res = await doFetch(url, { method: "POST", headers, body, signal: controller.signal });
         const text = await res.text();
         last = { ...parseGemini(res.status, text, model), latencyMs: now() - started };
       } catch (error) {

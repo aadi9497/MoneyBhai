@@ -85,6 +85,13 @@ Environment Variables, then **redeploy** (variables apply only to new
 deployments).
 - `npm run ai:connection-test` makes one real call and exits 0 only when live AI
   is verified.
+- **Claude Code cloud environment:** store the key as a network secret instead of
+  a variable: host `generativelanguage.googleapis.com`, header `x-goog-api-key`,
+  no prefix. Then run `npm run ai:connection-test:proxy`.
+  - It sends no key header; the proxy adds one only when it is absent.
+  - It sets `NODE_USE_ENV_PROXY=1`, because Node's built-in `fetch` otherwise
+    bypasses the proxy and Google sees no key.
+  - The key never exists on the machine. Without injection the call fails, so it cannot pass.
 - `npm run ai:live-check` sends the synthetic demo dataset through every
   operation and reports which ones a live model answered.
 

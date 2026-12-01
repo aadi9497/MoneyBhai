@@ -23,6 +23,7 @@
     "ai:instructions": "tsx scripts/generate-ai-instructions.ts",
     "ai:live-check": "tsx scripts/ai-live-check.ts",
     "ai:connection-test": "tsx scripts/ai-connection-test.ts",
+    "ai:connection-test:proxy": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx scripts/ai-connection-test.ts --key-from-proxy",
     "fixtures:migration": "tsx scripts/generate-migration-fixtures.ts"
   },
   "dependencies": {

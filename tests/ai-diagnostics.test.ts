@@ -133,6 +133,16 @@ describe("Gemini adapter — every failure is classified distinctly", () => {
     expect(body.generationConfig).not.toHaveProperty("temperature");
   });
 
+  it("proxy-injected key: no key header is sent from here (the proxy adds it), and the missing-key guard does not fire", async () => {
+    let headers: Record<string, string> = {};
+    const p = new GeminiProvider({ apiKey: null, keyFromProxy: true, model: "gemini-3.1-flash-lite", timeoutMs: 1000, maxRetries: 0, fetch: async (_u, init) => ((headers = init.headers), { status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }], modelVersion: "gemini-3.1-flash-lite" }) }) });
+    expect(await p.generateJson(req)).toMatchObject({ ok: true });
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain("x-goog-api-key");
+    // Without injection Google answers that the key is missing or invalid: the test fails, it cannot pass.
+    const noProxy = new GeminiProvider({ apiKey: null, keyFromProxy: true, model: "gemini-3.1-flash-lite", timeoutMs: 1000, maxRetries: 0, fetch: http(403, googleError(403, "PERMISSION_DENIED", "Method doesn't allow unregistered callers.")) });
+    expect(await runConnectionTest(noProxy)).toMatchObject({ kind: "failed", liveAi: false, failure: { code: "permission_denied" } });
+  });
+
   it("older model families keep the requested temperature; schema enforcement is opt-in", async () => {
     let body: Record<string, Record<string, unknown>> = {};
     const p = gemini(async (_u, init) => ((body = JSON.parse(init.body)), { status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }) }), { model: "gemini-2.5-flash" });
