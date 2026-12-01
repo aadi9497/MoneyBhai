@@ -7,7 +7,7 @@
 import { fnv1a64 } from "@/lib/finance/ids";
 import type { AiConfig } from "./config";
 import { OPERATIONS, type OperationSpec } from "./operations";
-import { checkDataPolicy, type DataOrigin } from "./privacy";
+import { checkDataPolicy, type DataOrigin, type FixtureVerifier } from "./privacy";
 import type { AiErrorCode, AiOperation, AiOutcome, LlmProvider } from "./types";
 
 export interface RuntimeOptions {
@@ -16,6 +16,8 @@ export interface RuntimeOptions {
   approvedDatasets: ReadonlySet<string>;
   now?: () => number;
   cacheSize?: number;
+  /** Server only: verifies that approved-fixture inputs really come from an approved synthetic fixture. */
+  fixtureVerifier?: FixtureVerifier;
 }
 
 export interface RunRequest<I> {
@@ -72,7 +74,7 @@ export class AiRuntime implements AiRunner {
     const input = spec.input.safeParse(request.input);
     if (!input.success) return fail("bad_request", `Invalid input: ${input.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
 
-    const policy = checkDataPolicy(this.options.config, request.origin, this.options.approvedDatasets);
+    const policy = checkDataPolicy(this.options.config, request.origin, this.options.approvedDatasets, { verifier: this.options.fixtureVerifier, operation: request.operation, input: input.data });
     if (!policy.allowed) return fail("policy_denied", policy.reason);
     if (!p.live) return fail("ai_disabled", "AI is not configured (manual mode). No model was called.");
 

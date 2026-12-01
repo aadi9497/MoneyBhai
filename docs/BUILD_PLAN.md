@@ -7,8 +7,9 @@ Phase 1 record. Current scope: RELEASE_SCOPE.md. Status: ✅ done · 🟡 partia
 | Milestone | Status |
 |---|---|
 | 0 — Repository audit and plan | ✅ accepted |
-| 1A — Verified runtime LLM connectivity | ✅ live AI verified 2026-12-01 (cloud environment); owner review pending; production not configured |
-| 1B — Genuine AI processing of uploaded synthetic transactions | ⬜ |
+| 1A — Verified runtime LLM connectivity | ✅ complete and approved; production verified (8/8, 1,115 ms, 461/325 tokens; merge `0440081`) |
+| 1B.1 — Statement structure identification and normalisation | 🟡 in progress |
+| 1B.2 — Transaction classification and clarification | ⬜ |
 | 1C — Secure personal-profile intelligence (auth, privacy, consent, durable budget) | ⬜ |
 
 ## Phase 1 — Web application and financial reconciliation ✅ (this PR)

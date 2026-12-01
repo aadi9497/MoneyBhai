@@ -1,8 +1,18 @@
 # Project status
 
-_Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connectivity) · branch `claude/tender-bell-skt25j`_
+_Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intelligence) in progress · branch `claude/phase-1b-statement-intelligence`_
 
-## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ live AI verified in the Claude cloud environment (owner review pending; production not yet configured)
+## Milestone: Phase 1A complete and approved — production live AI verified ✅
+
+| | |
+|---|---|
+| Merge | PR #8 → `main`, merge commit `0440081`; Vercel deployment Ready |
+| Production | https://money-bhai.vercel.app/ |
+| Model | `gemini-3.1-flash-lite` (existing Gemini API key reused) |
+| Production connection test | **Live AI verified**: 8/8 synthetic merchants correctly classified; 1,115 ms; 461 input / 325 output tokens; MoneyBhai's keyword rules recognised 0/8 |
+| Regression baseline at merge | 313 unit tests, 50 end-to-end tests, 5 financial acceptance tests — all passed |
+
+## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ (complete; record of the development work)
 
 - **Phase 0:** repository audit and plan, [V2_PHASE0_AUDIT.md](V2_PHASE0_AUDIT.md). The owner accepted it as the baseline. The 2.0 scope and owner decisions are in [RELEASE_SCOPE.md](RELEASE_SCOPE.md).
 - **Phase 1A:** [RUNTIME_AI.md](RUNTIME_AI.md) → "Gemini adapter" and "AI connection test".

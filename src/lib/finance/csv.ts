@@ -234,6 +234,18 @@ export interface ApplyMappingResult {
   balanceMismatches: number[];
 }
 
+const indicatorKey = (v: string) => v.normalize("NFC").trim().toUpperCase();
+
+/** A direction cell read with the user-confirmed indicator vocabulary when there is one, else the built-in DR/CR tokens. */
+export function directionWith(mapping: Pick<ColumnMapping, "directionValues">, value: string): "out" | "in" | null {
+  const vocab = mapping.directionValues;
+  if (!vocab) return directionOf(value);
+  const key = indicatorKey(value);
+  if (vocab.out.some((v) => indicatorKey(v) === key)) return "out";
+  if (vocab.in.some((v) => indicatorKey(v) === key)) return "in";
+  return null;
+}
+
 /** Convert raw CSV rows to draft transactions using a confirmed mapping. */
 export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCurrency: string, options: ApplyMappingOptions = {}): ApplyMappingResult {
   const data = rows.slice(mapping.headerRow + 1);
@@ -286,7 +298,7 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
       const parsed = parseDecimalAmount(clean, currency, amountOpts);
       return parsed.ok ? { ok: true as const, amountMinor: parsed.amountMinor, marker } : parsed;
     };
-    const direction = mapping.directionColumn != null ? directionOf(cell(mapping.directionColumn)) : null;
+    const direction = mapping.directionColumn != null ? directionWith(mapping, cell(mapping.directionColumn)) : null;
     if (mapping.directionColumn != null && cell(mapping.directionColumn) && !direction) return fail(`Direction "${cell(mapping.directionColumn)}" is not a recognised debit/credit value.`);
 
     let amountMinor: number;

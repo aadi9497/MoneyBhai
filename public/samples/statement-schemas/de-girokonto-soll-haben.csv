@@ -1,0 +1,11 @@
+Kontoumsätze Girokonto (Beispiel);;;;;
+Zeitraum: 01.11.2026 - 30.11.2026;;;;;
+Buchungstag;Wertstellung;Empfänger/Auftraggeber;Verwendungszweck;Betrag (EUR);Soll/Haben
+;;;Alter Kontostand;1.250,08;H
+03.11.2026;03.11.2026;BÄCKEREI SONNENKORN;Kartenzahlung;4,80;S
+05.11.2026;05.11.2026;ARBEITGEBER BEISPIEL GMBH;Gehalt November;2.450,00;H
+10.11.2026;10.11.2026;STADTWERKE NORDHEIM;Abschlag Strom;78,00;S
+14.11.2026;15.11.2026;DROGERIE KLEEBLATT;Kartenzahlung;23,45;S
+20.11.2026;20.11.2026;ONLINESHOP WERKSTATT;Erstattung Bestellung 7781;19,99;H
+27.11.2026;27.11.2026;HAUSVERWALTUNG LINDENHOF;Miete Dezember;950,00;S
+;;;Neuer Kontostand;2.663,82;H

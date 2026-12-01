@@ -69,8 +69,9 @@ mappings or account numbers.
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Repository audit and implementation plan | ✅ Accepted |
-| 1A | Verified runtime LLM connectivity: repaired Gemini adapter, distinct failure classes, protected "Test AI connection" in Settings, a real-call connection test on synthetic data | ✅ Live AI verified 2026-12-01 in the Claude cloud environment (`gemini-3.1-flash-lite`, 8/8). Owner review pending; Vercel production not yet configured |
-| 1B | Genuine AI processing of newly uploaded **synthetic** transactions | ⬜ Not started |
+| 1A | Verified runtime LLM connectivity: repaired Gemini adapter, distinct failure classes, protected "Test AI connection" in Settings, a real-call connection test on synthetic data | ✅ **Complete and approved.** PR #8 merged (`0440081`). Production live AI verified: `gemini-3.1-flash-lite`, 8/8, 1,115 ms, 461/325 tokens |
+| 1B.1 | Intelligent statement structure identification and normalisation (approved synthetic uploads only) | 🟡 In progress — branch `claude/phase-1b-statement-intelligence` |
+| 1B.2 | Intelligent transaction classification and clarification | ⬜ Not started |
 | 1C | Secure personal-profile runtime intelligence: authentication, authorisation, privacy, consent and durable budget enforcement | ⬜ Not started |
 | 2–8 | Private-data AI across the workflow, backend and encrypted sync, five-page navigation and Copilot, conversational corrections, analytics/budgets/exports, custom workbook updates, hardening — as planned in [V2_PHASE0_AUDIT.md](V2_PHASE0_AUDIT.md) §11, re-sequenced around 1A–1C | ⬜ Not started |
 

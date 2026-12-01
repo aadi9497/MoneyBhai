@@ -104,6 +104,8 @@ export interface TabularExtractionInput {
   /** Statement period printed in the file (evidence must appear in it) or confirmed by the user. */
   period?: { start: string; end: string; evidence?: string; userStatement?: string };
   acceptBalanceMismatch?: Confirmation<true>;
+  /** The user accepted a column mapping proposed by AI (recorded in the audit trail with its source). */
+  mappingConfirmation?: Confirmation<{ source: "ai_proposed"; provider: string; model: string | null }>;
   country?: string;
   now?: Date;
 }
@@ -162,7 +164,7 @@ export function extractTabular(ws0: Workspace, input: TabularExtractionInput): E
     } else throw new SkillError("A statement period needs evidence from the file or the user's confirmation.");
   }
 
-  const confirmations = [input.dateFormat, input.positiveMeans, input.usePostingDates, input.acceptBalanceMismatch].filter(Boolean) as Confirmation<unknown>[];
+  const confirmations = [input.mappingConfirmation, input.dateFormat, input.positiveMeans, input.usePostingDates, input.acceptBalanceMismatch].filter(Boolean) as Confirmation<unknown>[];
   for (const c of confirmations) ws = recordDecision(ws, { month: input.month, kind: "extraction_confirmation", userStatement: c.userStatement, input: { file: input.fileName, value: c.value }, result: `Applied to ${input.fileName}` }, now);
 
   return importDocumentRows(ws, {

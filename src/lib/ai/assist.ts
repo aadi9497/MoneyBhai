@@ -6,7 +6,8 @@
  * functions (suggestions stay provisional; questions must be answered; rules
  * need the user's confirmation). Nothing here can approve a month.
  */
-import { suggestMapping } from "@/lib/finance/csv";
+import { applyMapping, suggestMapping } from "@/lib/finance/csv";
+import { deterministicSufficient, statementContext, type StatementContext, type StatementSchemaProposal } from "@/lib/finance/schema-proposal";
 import { buildTxnViews, isLocked } from "@/lib/finance/reconcile";
 import type { TextPage } from "@/lib/files/pdf";
 import { money, toDecimalString } from "@/lib/money";
@@ -41,7 +42,7 @@ export type WorkflowStep = "source_collection" | "clarification" | "preview" | "
 
 /** AI may assist only where the workflow allows; approval is never an AI operation. */
 export const AI_ALLOWED: Readonly<Record<WorkflowStep, readonly AiOperation[]>> = {
-  source_collection: ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule"],
+  source_collection: ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule", "identify_statement_schema"],
   clarification: ["classify", "questions", "interpret_rule"],
   preview: ["classify", "interpret_rule"],
   approval: [],
@@ -63,7 +64,7 @@ export function workflowState(ws: Workspace, month: string): { step: WorkflowSte
   return current ? { step: "approval", blockers: ["Waiting for the user's explicit approval of the shown preview."], aiAllowed: AI_ALLOWED.approval } : { step: "preview", blockers: ["Generate and show the complete preview."], aiAllowed: AI_ALLOWED.preview };
 }
 
-const OPERATION_NAMES: Record<AiOperation, string> = { classify: "AI classification", questions: "AI questioning", insights: "AI insight writing", interpret_rule: "AI rule interpretation", interpret_tabular: "AI column mapping", interpret_text: "AI document reading", identify_account: "AI account identification" };
+const OPERATION_NAMES: Record<AiOperation, string> = { classify: "AI classification", questions: "AI questioning", insights: "AI insight writing", interpret_rule: "AI rule interpretation", interpret_tabular: "AI column mapping", interpret_text: "AI document reading", identify_account: "AI account identification", identify_statement_schema: "AI statement structure analysis" };
 
 /**
  * Whether an AI operation is available for this month now and, if not, the specific missing
@@ -106,6 +107,37 @@ export async function aiMapTabular(rt: AiRuntime, ws: Workspace, doc: { fileName
     origin,
     input: { fileName: doc.fileName, headers: s.headers, sampleRows: doc.rows.slice(headerRow + 1, headerRow + 9), deterministic: { roles: s.roles.map((r, i) => `${i}:${r}`), warnings: s.warnings } },
     fallback: { label: "Deterministic column analysis (no AI)", data: { mapping: s.mapping, warnings: s.warnings, needs: s.needs } },
+  });
+}
+
+/**
+ * The minimal, sanitised structural context of the ACTUAL uploaded file (Phase 1B.1): its preamble, header,
+ * first and last rows, the account's kind and currency, and MoneyBhai's own analysis as hints. Built in the
+ * browser; the file itself never leaves the device.
+ */
+export function statementContextFor(ws: Workspace, doc: { rows: string[][]; accountId: string; summaryRowIndices?: ReadonlySet<number> }): StatementContext {
+  const account = ws.engine.accounts.find((a) => a.id === doc.accountId);
+  if (!account) throw new Error(`Unknown account ${doc.accountId}`);
+  const s = suggestMapping(doc.rows, { country: ws.engine.profile.country, accountKind: account.kind, summaryRowIndices: doc.summaryRowIndices });
+  const local = applyMapping(doc.rows, s.mapping, account.currency, { summaryRowIndices: doc.summaryRowIndices });
+  return statementContext(doc.rows, {
+    account: { kind: account.kind, currency: account.currency },
+    deterministic: { headerRow: s.mapping.headerRow, roles: s.roles, dateFormatCandidates: s.dateFormatCandidates, decimalSeparator: s.mapping.decimalSeparator, sufficient: deterministicSufficient(s, local) },
+  });
+}
+
+/**
+ * Live AI statement structure analysis of the uploaded file. Only an approved synthetic fixture qualifies in
+ * this phase: the request carries the file's fingerprint and its structural context, and the server verifies
+ * every row against its allowlist before any model call. Nothing is substituted; the result is a proposal.
+ */
+export async function aiIdentifyStatementSchema(rt: AiRuntime, ws: Workspace, doc: { rows: string[][]; accountId: string; sha256: string; summaryRowIndices?: ReadonlySet<number> }): Promise<AiOutcome<StatementSchemaProposal>> {
+  return rt.run<StatementSchemaProposal>({
+    operation: "identify_statement_schema",
+    profileId: profileId(ws),
+    origin: { kind: "approved_fixture", sha256: doc.sha256 },
+    input: statementContextFor(ws, doc),
+    fallback: { label: "MoneyBhai's local column detection (no AI)", data: null },
   });
 }
 

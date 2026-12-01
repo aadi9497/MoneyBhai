@@ -106,6 +106,11 @@ export interface ColumnMapping {
   creditColumn: number | null;
   /** DEBIT/CREDIT (DR/CR…) indicator. Required for unsigned_direction; cross-checks signed amounts. */
   directionColumn?: number | null;
+  /**
+   * The statement's own indicator vocabulary, confirmed by the user (e.g. CARGO/ABONO, Sale/Return),
+   * matched case-insensitively against the whole cell. When absent, the built-in DR/CR tokens apply.
+   */
+  directionValues?: { out: string[]; in: string[] } | null;
   /** Bank-provided details, preserved for classification (never used as amounts or dates). */
   bankTypeColumn?: number | null;
   bankCategoryColumn?: number | null;

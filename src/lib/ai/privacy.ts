@@ -8,16 +8,33 @@
  */
 import type { AiConfig } from "./config";
 
-export type DataOrigin = { kind: "approved_synthetic"; datasetId: string } | { kind: "user"; consent: boolean };
+export type DataOrigin =
+  | { kind: "approved_synthetic"; datasetId: string }
+  /** The actual uploaded file, which must be an approved synthetic fixture: verified on the server row by row. */
+  | { kind: "approved_fixture"; sha256: string }
+  | { kind: "user"; consent: boolean };
+
+/** Server-side check that an input really is (part of) an approved synthetic fixture. Browsers never supply one. */
+export type FixtureVerifier = (sha256: string, operation: string, input: unknown) => PolicyDecision;
 
 export interface PolicyDecision {
   allowed: boolean;
   reason: string;
 }
 
-export function checkDataPolicy(config: AiConfig, origin: DataOrigin, approvedDatasets: ReadonlySet<string>): PolicyDecision {
+export function checkDataPolicy(
+  config: AiConfig,
+  origin: DataOrigin,
+  approvedDatasets: ReadonlySet<string>,
+  fixture?: { verifier?: FixtureVerifier; operation: string; input: unknown },
+): PolicyDecision {
   if (origin.kind === "approved_synthetic") {
     return approvedDatasets.has(origin.datasetId) ? { allowed: true, reason: "Approved synthetic dataset." } : { allowed: false, reason: `“${origin.datasetId}” is not an approved synthetic dataset.` };
+  }
+  if (origin.kind === "approved_fixture") {
+    // Never trusted on the caller's word: only the server's row-by-row content check can allow it.
+    if (!fixture?.verifier) return { allowed: false, reason: "Approved synthetic fixtures can only be verified on the MoneyBhai server." };
+    return fixture.verifier(origin.sha256, fixture.operation, fixture.input);
   }
   if (config.mode !== "private") return { allowed: false, reason: "Demo mode: only approved synthetic datasets may be sent to the AI provider." };
   if (!config.privateDataAllowed) return { allowed: false, reason: "Private financial data is not enabled for AI (MONEYBHAI_AI_PRIVATE_DATA_ALLOWED is not true): the provider's data-handling terms must be verified first." };

@@ -12,7 +12,9 @@ import { describeDiagnostics, INSIGHT_TYPES, insightFacts, periodYears, validate
 import { STATEMENT_DATE_FORMATS } from "@/lib/dates";
 import type { TextPage } from "@/lib/files/pdf";
 import { ACCOUNT_KINDS, TRANSACTION_TYPES, interpretedDocument, ruleInput } from "@/lib/reconciliation/schemas";
+import type { StatementSchemaProposal } from "@/lib/finance/schema-proposal";
 import { redact, redactWithMap, untrusted } from "./privacy";
+import { buildStatementSchemaRequest, statementSchemaInput, statementSchemaReply, validateStatementSchema, type StatementSchemaInput, type StatementSchemaReply } from "./statement-schema";
 import { SKILL_SECTIONS as S } from "./skill-instructions.generated";
 import type { AiOperation, LlmRequest } from "./types";
 
@@ -419,4 +421,16 @@ export const insights: OperationSpec<z.infer<typeof insightsInput>, InsightsRepl
   },
 };
 
-export const OPERATIONS = { interpret_tabular: interpretTabular, interpret_text: interpretText, identify_account: identifyAccount, interpret_rule: interpretRule, classify, questions: generateQuestions, insights } as const;
+// ---------------------------------------------------------------------------
+// 7. Statement structure identification (Phase 1B.1)
+// ---------------------------------------------------------------------------
+
+export const identifyStatementSchema: OperationSpec<StatementSchemaInput, StatementSchemaReply, StatementSchemaProposal> = {
+  operation: "identify_statement_schema",
+  input: statementSchemaInput,
+  reply: statementSchemaReply,
+  build: buildStatementSchemaRequest,
+  validate: validateStatementSchema,
+};
+
+export const OPERATIONS = { interpret_tabular: interpretTabular, interpret_text: interpretText, identify_account: identifyAccount, interpret_rule: interpretRule, classify, questions: generateQuestions, insights, identify_statement_schema: identifyStatementSchema } as const;
