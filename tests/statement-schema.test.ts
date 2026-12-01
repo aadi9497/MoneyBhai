@@ -207,6 +207,9 @@ describe("synthetic-only boundary: unapproved or private uploads never reach a m
     expect(text).not.toMatch(/6045123398|6045998123|N309262811|0000431277|chaiwala@okbank|freshmart@okbank/);
     expect(text).toContain("[number …3398]");
     expect(text).toContain("[handle]");
+    // Above the header (preamble), only labels, dates, amounts and currency codes are kept.
+    expect(text).not.toMatch(/SYNTHETIC TEST CUSTOMER|XXXXXXXX4821/);
+    expect(ctx.rows.find((r) => r.index === 1)!.cells.slice(0, 2)).toEqual(["Customer", "[text]"]);
     expect(text).toContain("1,25,000.00");
     expect(text).toContain("02/11/2026");
     expect(sanitizeCell("DE89 3704 0044 0532 0130 00")).toBe("[iban …3000]");

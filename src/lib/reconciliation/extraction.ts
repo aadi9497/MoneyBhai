@@ -125,10 +125,18 @@ export function extractTabular(ws0: Workspace, input: TabularExtractionInput): E
   const suggestion = suggestMapping(input.rows, { country: input.country ?? ws.engine.profile.country, accountKind: account.kind, summaryRowIndices: input.summaryRowIndices });
 
   const problems: string[] = [];
-  if (suggestion.needs.dateFormat && !input.dateFormat) problems.push(`Ambiguous date format (${suggestion.dateFormatCandidates.join(" or ")}): ask the user and pass the confirmed format.`);
-  if (suggestion.needs.sign && !input.positiveMeans && input.mappingOverride?.positiveMeans === undefined) problems.push("Unproven sign convention: ask the user whether a positive amount is money in or money out.");
-  if (suggestion.needs.postingDate && !input.usePostingDates) problems.push("Only posting dates exist: ask the user before using them as transaction dates.");
-  if (input.dateFormat && suggestion.dateFormatCandidates.length && !suggestion.dateFormatCandidates.includes(input.dateFormat.value)) {
+  // A user-confirmed AI-proposed mapping was verified against every row by verifyProposal (its own header row,
+  // date and sign evidence); the local analysis' questions do not apply to it, but its explicit confirmations must be present.
+  const aiMapping = !!input.mappingConfirmation;
+  if (aiMapping) {
+    if (!input.dateFormat) problems.push("An AI-proposed mapping needs the confirmed date format.");
+    if ((input.mappingOverride?.amountMode ?? suggestion.mapping.amountMode) === "signed" && !input.positiveMeans) problems.push("An AI-proposed mapping with signed amounts needs the confirmed sign convention.");
+    if (input.mappingOverride?.dateColumn == null && input.mappingOverride?.postingDateColumn != null && !input.usePostingDates) problems.push("Only posting dates exist: ask the user before using them as transaction dates.");
+  }
+  if (!aiMapping && suggestion.needs.dateFormat && !input.dateFormat) problems.push(`Ambiguous date format (${suggestion.dateFormatCandidates.join(" or ")}): ask the user and pass the confirmed format.`);
+  if (!aiMapping && suggestion.needs.sign && !input.positiveMeans && input.mappingOverride?.positiveMeans === undefined) problems.push("Unproven sign convention: ask the user whether a positive amount is money in or money out.");
+  if (!aiMapping && suggestion.needs.postingDate && !input.usePostingDates) problems.push("Only posting dates exist: ask the user before using them as transaction dates.");
+  if (!aiMapping && input.dateFormat && suggestion.dateFormatCandidates.length && !suggestion.dateFormatCandidates.includes(input.dateFormat.value)) {
     problems.push(`The confirmed date format ${input.dateFormat.value} does not fit the values (candidates: ${suggestion.dateFormatCandidates.join(", ")}).`);
   }
   if (problems.length) throw new SkillError(`Cannot extract ${input.fileName} yet:\n- ${problems.join("\n- ")}`);

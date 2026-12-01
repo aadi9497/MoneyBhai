@@ -24,6 +24,8 @@
     "ai:live-check": "tsx scripts/ai-live-check.ts",
     "ai:connection-test": "tsx scripts/ai-connection-test.ts",
     "ai:connection-test:proxy": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx scripts/ai-connection-test.ts --key-from-proxy",
+    "ai:schema-eval": "NODE_NO_WARNINGS=1 tsx scripts/ai-schema-eval.ts",
+    "ai:schema-eval:proxy": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx scripts/ai-schema-eval.ts --key-from-proxy",
     "fixtures:migration": "tsx scripts/generate-migration-fixtures.ts",
     "fixtures:approved": "tsx scripts/generate-approved-fixtures.ts"
   },

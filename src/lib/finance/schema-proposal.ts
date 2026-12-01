@@ -104,6 +104,18 @@ export function sanitizeCell(raw: string): string {
 
 export const sanitizeRow = (cells: readonly string[]) => cells.map(sanitizeCell);
 
+/**
+ * A row as it may be sent. Rows above the header (statement preamble: holder, address, account details) keep
+ * only their first cell (the label) plus dates, amounts and currency codes; any other text becomes “[text]”,
+ * because names and addresses cannot be detected reliably. Table rows are sanitised cell by cell.
+ */
+export function contextRow(cells: readonly string[], index: number, headerRow: number): string[] {
+  const clean = sanitizeRow(cells);
+  if (index >= headerRow) return clean;
+  const first = clean.findIndex((c) => c !== "");
+  return clean.map((c, i) => (i === first || !c || isDateCell(c) || /^[A-Z]{3}$/.test(c) || (AMOUNT_LIKE.test(c) && c.replace(/\D/g, "").length <= 7) ? c : "[text]"));
+}
+
 export interface StatementContext {
   /** Number of rows in the file and its widest row. */
   totalRows: number;
@@ -132,7 +144,7 @@ export function statementContext(
   return {
     totalRows: rows.length,
     width,
-    rows: contextRowIndices(rows.length, options.deterministic.headerRow).map((index) => ({ index, cells: sanitizeRow((rows[index] ?? []).slice(0, 40)) })),
+    rows: contextRowIndices(rows.length, options.deterministic.headerRow).map((index) => ({ index, cells: contextRow((rows[index] ?? []).slice(0, 40), index, options.deterministic.headerRow) })),
     account: options.account,
     deterministic: options.deterministic,
   };

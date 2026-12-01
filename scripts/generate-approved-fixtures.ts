@@ -3,8 +3,8 @@
  *
  * Reads fixtures/synthetic/statement-schemas/*.csv (entirely fictional) and writes
  * src/lib/ai/approved-fixtures.generated.ts: per file, its SHA-256 fingerprint,
- * row count and the SHA-256 of every row AS IT MAY BE SENT (sanitised, with its
- * position). The server allows AI analysis only for rows whose hashes are in this
+ * row count and the SHA-256 of every row AS IT MAY BE SENT (sanitised and, above
+ * the header, minimised — see contextRow — with its position). The server allows AI analysis only for rows whose hashes are in this
  * list, so arbitrary or private uploads can never reach a model in this phase.
  * Also copies the files to public/samples/statement-schemas/ for manual testing.
  *
@@ -13,8 +13,8 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseCsvText } from "@/lib/finance/csv";
-import { sanitizeRow } from "@/lib/finance/schema-proposal";
+import { detectHeaderRow, parseCsvText } from "@/lib/finance/csv";
+import { contextRow } from "@/lib/finance/schema-proposal";
 
 export const FIXTURE_DIR = "fixtures/synthetic/statement-schemas";
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
@@ -29,7 +29,8 @@ export function buildApprovedFixtures(dir = FIXTURE_DIR) {
     .map((fileName) => {
       const bytes = readFileSync(join(dir, fileName));
       const rows = parseCsvText(new TextDecoder().decode(bytes)).rows;
-      return { id: fileName.replace(/\.(csv|tsv)$/i, ""), fileName, sha256: sha(bytes), rowCount: rows.length, rowHashes: rows.map((r, i) => rowHash(i, sanitizeRow(r))) };
+      const headerRow = detectHeaderRow(rows);
+      return { id: fileName.replace(/\.(csv|tsv)$/i, ""), fileName, sha256: sha(bytes), rowCount: rows.length, rowHashes: rows.map((r, i) => rowHash(i, contextRow(r.slice(0, 40), i, headerRow))) };
     });
 }
 
