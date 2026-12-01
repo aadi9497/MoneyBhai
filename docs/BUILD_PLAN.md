@@ -9,8 +9,8 @@ Phase 1 record. Current scope: RELEASE_SCOPE.md. Status: ✅ done · 🟡 partia
 | 0 — Repository audit and plan | ✅ accepted |
 | 1A — Verified runtime LLM connectivity | ✅ complete and approved; production verified (8/8, 1,115 ms, 461/325 tokens; merge `0440081`) |
 | 1B.1 — Statement structure identification and normalisation | ✅ complete; production verified (`1ca7ba3`) |
-| 1B.2 — Transaction classification and clarification | 🟡 acceptance criteria met (revised live evaluation 8/8); PR open, awaiting owner review |
-| 1C — Secure personal-profile intelligence (auth, privacy, consent, durable budget) | ⬜ |
+| 1B.2 — Transaction classification and clarification | ✅ complete; PR #10 merged and production verified (owner, 2026-12-01) |
+| 1C — Secure personal-profile intelligence (Package B: auth, privacy, consent, durable budget, encrypted sync) | 🟡 offline foundations built on `claude/package-b-secure-intelligence`; activation needs owner setup and approval |
 
 ## Phase 1 — Web application and financial reconciliation ✅ (this PR)
 

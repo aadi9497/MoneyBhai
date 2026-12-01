@@ -1,0 +1,41 @@
+{
+  "description": "HELD-OUT synthetic corpus for personal-name detection, written after the detector and NOT used to tune it. Results are reported as measured (see docs/PRIVACY_SANITISATION.md). Invented combinations of common names; no real person's data.",
+  "people": [
+    { "text": "ZELLE FROM ROBERTO ALVAREZ", "mask": ["ROBERTO", "ALVAREZ"] },
+    { "text": "VENMO FROM HANNAH LEE BIRTHDAY", "mask": ["HANNAH"] },
+    { "text": "PAYMENT FROM DR AMIT PATEL", "mask": ["AMIT", "PATEL"] },
+    { "text": "UPI/8123456789/POOJA GUPTA/pooja.g@okhdfcbank", "mask": ["POOJA", "GUPTA"] },
+    { "text": "UPI/8123456790/SANTHOSH K/santhoshk@ibl", "mask": ["SANTHOSH"] },
+    { "text": "UPI/8123456791/MOHAMMED IRFAN/irfan@axl", "mask": ["MOHAMMED", "IRFAN"] },
+    { "text": "NEFT TO KAVYA REDDY", "mask": ["KAVYA", "REDDY"] },
+    { "text": "TRANSFERENCIA RECIBIDA DE ALEJANDRO MORENO", "mask": ["ALEJANDRO", "MORENO"] },
+    { "text": "BIZUM A CARMEN", "mask": ["CARMEN"] },
+    { "text": "PIX ENVIADO RAFAEL SOUZA", "mask": ["RAFAEL", "SOUZA"] },
+    { "text": "ECHTZEITUEBERWEISUNG AN LENA BRAUN", "mask": ["LENA", "BRAUN"] },
+    { "text": "UEBERWEISUNG VON FAMILIE BECKER", "mask": ["BECKER"] },
+    { "text": "VIREMENT EMIS VERS NICOLAS GIRARD", "mask": ["NICOLAS", "GIRARD"] },
+    { "text": "PAYLIB A ELODIE FAURE", "mask": ["ELODIE", "FAURE"] },
+    { "text": "BONIFICO DA MATTEO CONTI", "mask": ["MATTEO", "CONTI"] },
+    { "text": "BETAALVERZOEK VAN DAAN BAKKER", "mask": ["DAAN", "BAKKER"] },
+    { "text": "フリコミ スズキ イチロウ", "mask": ["スズキ", "イチロウ"] },
+    { "text": "转账 张伟 午饭", "mask": ["张伟"] },
+    { "text": "송금 박지민", "mask": ["박지민"] },
+    { "text": "перевод Ольга Смирнова", "mask": ["Ольга", "Смирнова"] },
+    { "text": "حوالة إلى فاطمة علي", "mask": ["فاطمة", "علي"] },
+    { "text": "T. NAKAMURA", "mask": ["NAKAMURA"] },
+    { "text": "SCHMIDT, KLAUS", "mask": ["SCHMIDT", "KLAUS"] },
+    { "text": "GCASH TO MARICEL SANTOS", "mask": ["MARICEL", "SANTOS"] },
+    { "text": "DUITNOW TO AHMAD BIN ISMAIL", "mask": ["AHMAD", "ISMAIL"] },
+    { "text": "TRF FR OLUWASEUN ADEYEMI", "mask": ["OLUWASEUN", "ADEYEMI"] },
+    { "text": "XFER TO KWAME MENSAH", "mask": ["KWAME", "MENSAH"] },
+    { "text": "INTERAC E-TRANSFER FROM ZOE MACDONALD", "mask": ["ZOE", "MACDONALD"] }
+  ],
+  "businesses": [
+    "TARGET 00012345", "WHOLE FOODS MKT #10234", "CHIPOTLE 0987", "LYFT *RIDE SUN 8PM", "DOORDASH*JIMS DINER", "APPLE.COM/BILL", "SPOTIFY P1A2B3C4D5",
+    "BIG BAZAAR", "RELIANCE FRESH", "ZOMATO", "OLA CABS", "BOOKMYSHOW", "INDIGO AIRLINES", "APOLLO PHARMACY",
+    "EL CORTE INGLES", "CARREFOUR MARKET", "RENFE VIAJEROS", "EROSKI", "DIA SUPERMERCADO",
+    "EDEKA CENTER", "DM DROGERIE MARKT", "DEUTSCHE BAHN", "ROSSMANN", "KAUFLAND",
+    "MONOPRIX", "FNAC", "BOULANGERIE PAUL", "ESSELUNGA", "TRENITALIA", "JUMBO SUPERMARKTEN", "HEMA",
+    "SEVEN-ELEVEN TOKYO", "LAWSON STORE", "GRABFOOD", "SHOPEE PAY", "TRANSFER TO MY SAVINGS ACCOUNT", "PAYMENT TO HDFC CREDIT CARD", "ZELLE TO CHASE CREDIT CARD"
+  ]
+}

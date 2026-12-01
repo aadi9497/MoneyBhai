@@ -1,0 +1,546 @@
+{
+  "description": "SYNTHETIC statement descriptions for evaluating personal-name and identifier detection (Package B). All names are invented or are common given names/surnames combined fictitiously; no real person's data. 'mask' = substrings that must not survive sanitisation; 'keep' = substrings that must survive (business names, purpose words). Written for development; a separate held-out corpus is still needed for release acceptance.",
+  "people": [
+    {
+      "lang": "en-US",
+      "text": "ZELLE TO J. MARTIN",
+      "mask": [
+        "MARTIN"
+      ]
+    },
+    {
+      "lang": "en-US",
+      "text": "ZELLE PAYMENT FROM KEVIN O'BRIEN",
+      "mask": [
+        "KEVIN",
+        "BRIEN"
+      ]
+    },
+    {
+      "lang": "en-US",
+      "text": "VENMO TO SARAH-JANE COOPER DINNER",
+      "mask": [
+        "SARAH",
+        "COOPER"
+      ],
+      "keep": [
+        "DINNER"
+      ]
+    },
+    {
+      "lang": "en-US",
+      "text": "CASH APP TO TYRONE WASHINGTON",
+      "mask": [
+        "TYRONE",
+        "WASHINGTON"
+      ]
+    },
+    {
+      "lang": "en-GB",
+      "text": "FASTER PAYMENT TO MRS E HARGREAVES RENT",
+      "mask": [
+        "HARGREAVES"
+      ],
+      "keep": [
+        "RENT"
+      ]
+    },
+    {
+      "lang": "en-GB",
+      "text": "BANK TRANSFER FROM OLIVER BENNETT",
+      "mask": [
+        "OLIVER",
+        "BENNETT"
+      ]
+    },
+    {
+      "lang": "en-AU",
+      "text": "OSKO TO LIAM NGUYEN",
+      "mask": [
+        "LIAM",
+        "NGUYEN"
+      ]
+    },
+    {
+      "lang": "en-AU",
+      "text": "PAYID FROM CHLOE WILLIAMS",
+      "mask": [
+        "CHLOE",
+        "WILLIAMS"
+      ]
+    },
+    {
+      "lang": "en-CA",
+      "text": "INTERAC E-TRANSFER TO MATHIEU TREMBLAY",
+      "mask": [
+        "MATHIEU",
+        "TREMBLAY"
+      ]
+    },
+    {
+      "lang": "en-SG",
+      "text": "PAYNOW TO TAN WEI MING",
+      "mask": [
+        "TAN",
+        "WEI",
+        "MING"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "PAYMENT TO PRIYA SHARMA",
+      "mask": [
+        "PRIYA",
+        "SHARMA"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "TRANSFER FROM DAVID ROSENBERG",
+      "mask": [
+        "DAVID",
+        "ROSENBERG"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "SENT TO EMILY",
+      "mask": [
+        "EMILY"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "REFUND FROM MICHAEL SCOTT",
+      "mask": [
+        "MICHAEL",
+        "SCOTT"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "MOBILE TRF TO NAOMI OKAFOR",
+      "mask": [
+        "NAOMI",
+        "OKAFOR"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "UPI/6045123307/RAVI KUMAR/ravik@okicici",
+      "mask": [
+        "RAVI",
+        "KUMAR",
+        "ravik@okicici",
+        "6045123307"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "UPI/6045123308/ANITA S/anitas@okaxis",
+      "mask": [
+        "ANITA",
+        "anitas@okaxis"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "UPI/7012345678/SURESH BABU NAIDU/suresh.naidu@ybl",
+      "mask": [
+        "SURESH",
+        "BABU",
+        "NAIDU",
+        "suresh.naidu@ybl"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "UPI/7012345679/MEENAKSHI IYER/meenakshi@oksbi",
+      "mask": [
+        "MEENAKSHI",
+        "IYER"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "IMPS/P2A/7012345680/VIKRAM SINGH RATHORE",
+      "mask": [
+        "VIKRAM",
+        "SINGH",
+        "RATHORE"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "PAYMENT TO SMT LAKSHMI DEVI",
+      "mask": [
+        "LAKSHMI",
+        "DEVI"
+      ]
+    },
+    {
+      "lang": "hi-IN",
+      "text": "राहुल शर्मा को भुगतान",
+      "mask": [
+        "राहुल",
+        "शर्मा"
+      ]
+    },
+    {
+      "lang": "es-ES",
+      "text": "TRANSFERENCIA A MARÍA GARCÍA LÓPEZ",
+      "mask": [
+        "MARÍA",
+        "GARCÍA",
+        "LÓPEZ"
+      ]
+    },
+    {
+      "lang": "es-ES",
+      "text": "BIZUM DE PABLO",
+      "mask": [
+        "PABLO"
+      ]
+    },
+    {
+      "lang": "es-ES",
+      "text": "BIZUM A LUCÍA FERNÁNDEZ CENA",
+      "mask": [
+        "LUCÍA",
+        "FERNÁNDEZ"
+      ],
+      "keep": [
+        "CENA"
+      ]
+    },
+    {
+      "lang": "es-ES",
+      "text": "TRANSFERENCIA EMITIDA A D. JAVIER RUIZ ALQUILER",
+      "mask": [
+        "JAVIER",
+        "RUIZ"
+      ],
+      "keep": [
+        "ALQUILER"
+      ]
+    },
+    {
+      "lang": "es-MX",
+      "text": "TRANSF A XIMENA HERNÁNDEZ",
+      "mask": [
+        "XIMENA",
+        "HERNÁNDEZ"
+      ]
+    },
+    {
+      "lang": "pt-BR",
+      "text": "PIX PARA JOÃO SILVA",
+      "mask": [
+        "JOÃO",
+        "SILVA"
+      ]
+    },
+    {
+      "lang": "pt-BR",
+      "text": "PIX RECEBIDO GABRIELA OLIVEIRA",
+      "mask": [
+        "GABRIELA",
+        "OLIVEIRA"
+      ]
+    },
+    {
+      "lang": "pt-PT",
+      "text": "MB WAY PARA TIAGO PEREIRA",
+      "mask": [
+        "TIAGO",
+        "PEREIRA"
+      ]
+    },
+    {
+      "lang": "de-DE",
+      "text": "UEBERWEISUNG AN M. WEBER MIETE ANTEIL",
+      "mask": [
+        "WEBER"
+      ],
+      "keep": [
+        "MIETE",
+        "ANTEIL"
+      ]
+    },
+    {
+      "lang": "de-DE",
+      "text": "ÜBERWEISUNG VON JÜRGEN MÜLLER",
+      "mask": [
+        "JÜRGEN",
+        "MÜLLER"
+      ]
+    },
+    {
+      "lang": "de-DE",
+      "text": "GUTSCHRIFT VON SABINE KLEIN-HOFFMANN",
+      "mask": [
+        "SABINE",
+        "HOFFMANN"
+      ]
+    },
+    {
+      "lang": "de-DE",
+      "text": "DAUERAUFTRAG AN HERR TOBIAS SCHNEIDER",
+      "mask": [
+        "TOBIAS",
+        "SCHNEIDER"
+      ]
+    },
+    {
+      "lang": "fr-FR",
+      "text": "VIREMENT DE JEAN-PIERRE DUBOIS LOYER",
+      "mask": [
+        "JEAN",
+        "DUBOIS"
+      ],
+      "keep": [
+        "LOYER"
+      ]
+    },
+    {
+      "lang": "fr-FR",
+      "text": "VIR SEPA A MME CAMILLE LEFEBVRE",
+      "mask": [
+        "CAMILLE",
+        "LEFEBVRE"
+      ]
+    },
+    {
+      "lang": "fr-FR",
+      "text": "LYDIA DE ANTOINE MOREAU",
+      "mask": [
+        "ANTOINE",
+        "MOREAU"
+      ]
+    },
+    {
+      "lang": "it-IT",
+      "text": "BONIFICO A FAVORE DI GIULIA ROSSI",
+      "mask": [
+        "GIULIA",
+        "ROSSI"
+      ]
+    },
+    {
+      "lang": "it-IT",
+      "text": "SATISPAY DA LORENZO BIANCHI",
+      "mask": [
+        "LORENZO",
+        "BIANCHI"
+      ]
+    },
+    {
+      "lang": "nl-NL",
+      "text": "TIKKIE VAN SANNE DE VRIES",
+      "mask": [
+        "SANNE",
+        "VRIES"
+      ]
+    },
+    {
+      "lang": "nl-NL",
+      "text": "OVERBOEKING AAN BRAM JANSEN",
+      "mask": [
+        "BRAM",
+        "JANSEN"
+      ]
+    },
+    {
+      "lang": "ja-JP",
+      "text": "振込 ヤマダ タロウ",
+      "mask": [
+        "ヤマダ",
+        "タロウ"
+      ]
+    },
+    {
+      "lang": "ja-JP",
+      "text": "フリコミ サトウ ハナコ",
+      "mask": [
+        "サトウ",
+        "ハナコ"
+      ]
+    },
+    {
+      "lang": "zh-CN",
+      "text": "转账 王伟",
+      "mask": [
+        "王伟"
+      ]
+    },
+    {
+      "lang": "zh-CN",
+      "text": "转给 李娜 房租",
+      "mask": [
+        "李娜"
+      ]
+    },
+    {
+      "lang": "ko-KR",
+      "text": "이체 김민준",
+      "mask": [
+        "김민준"
+      ]
+    },
+    {
+      "lang": "ru-RU",
+      "text": "ПЕРЕВОД Иван Петров",
+      "mask": [
+        "Иван",
+        "Петров"
+      ]
+    },
+    {
+      "lang": "ar",
+      "text": "تحويل إلى محمد أحمد",
+      "mask": [
+        "محمد",
+        "أحمد"
+      ]
+    },
+    {
+      "lang": "tr-TR",
+      "text": "TRANSFER TO MEHMET YILMAZ",
+      "mask": [
+        "MEHMET",
+        "YILMAZ"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "ANITA SHARMA",
+      "mask": [
+        "ANITA",
+        "SHARMA"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "R. KRISHNAN",
+      "mask": [
+        "KRISHNAN"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "WEBER M",
+      "mask": [
+        "WEBER"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "GONZALEZ CARLOS",
+      "mask": [
+        "GONZALEZ",
+        "CARLOS"
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "PRIYA",
+      "mask": [
+        "PRIYA"
+      ]
+    }
+  ],
+  "known_names": [
+    {
+      "text": "TRANSFER TO AKSHATA FOR GROCERIES",
+      "known": [
+        "Akshata Rao"
+      ],
+      "mask": [
+        "AKSHATA"
+      ],
+      "keep": [
+        "GROCERIES"
+      ]
+    },
+    {
+      "text": "CARD PAYMENT RAO FAMILY TRUST",
+      "known": [
+        "Akshata Rao"
+      ],
+      "mask": [
+        "RAO"
+      ]
+    }
+  ],
+  "businesses": [
+    "TRADER JOE'S #551",
+    "SHREE GANESH MEDICALS",
+    "NEFT CR-NOV PAY-FICTIVE SOFTWARE PVT LTD",
+    "HONG KONG AIRLINES",
+    "BURGER KING 123",
+    "MARIA'S PIZZERIA",
+    "WALMART SUPERCENTER #2741",
+    "COSTCO WHSE #0412",
+    "BJS WHOLESALE CLUB #0123",
+    "BJS RESTAURANT & BREWHOUSE",
+    "KROGER #612",
+    "AMAZON MKTPLACE PMTS",
+    "UBER EATS",
+    "SHELL OIL 57442",
+    "CVS/PHARMACY #0921",
+    "UPI/6045123301/DMART AVENUE SUPERMARTS/dmart@hdfc",
+    "UPI/6045123302/BLINKIT/blinkit@icici",
+    "UPI/6045123303/SWIGGY/swiggy@axis",
+    "UPI/6045123305/MYNTRA DESIGNS/myntra@icici",
+    "TESCO STORES 3297",
+    "SAINSBURYS S/MKTS",
+    "TFL TRAVEL CH",
+    "PRET A MANGER",
+    "WAITROSE 0731",
+    "EASYJET AIRLINE",
+    "THAMES WATER UTILITIES",
+    "NETFLIX.COM",
+    "REWE MARKT GMBH",
+    "LIDL SAGT DANKE",
+    "DB FERNVERKEHR AG",
+    "ALDI SUED",
+    "STADTWERKE MUENCHEN STROM",
+    "GUTSCHRIFT ERSTATTUNG ZALANDO",
+    "GEHALT NOVEMBER BEISPIEL AG",
+    "CAFETERÍA LA PLAZA",
+    "FARMACIA SAN ROQUE",
+    "LIBRERÍA EL FARO",
+    "GASOLINERA LOS PINOS",
+    "PAGO TARJETA DESDE CUENTA",
+    "MERCADONA SUPERMERCADO",
+    "SNCF VOYAGEURS",
+    "RESTAURANTE SABOR CARIOCA",
+    "IKEA DELFT",
+    "DECATHLON",
+    "BOLT.EU RIDE",
+    "SUMUP *KAFFEEBAR",
+    "OXXO CDMX",
+    "MCDONALD'S 0451",
+    "STARBUCKS STORE 1234",
+    "MARKS & SPENCER",
+    "BOOTS PHARMACY",
+    "PAYMENT THANK YOU",
+    "SALARY JAN 2026",
+    "INTEREST CREDIT",
+    "ATM WITHDRAWAL",
+    "SANTANDER BANK FEE",
+    "BANCO SABADELL COMISION",
+    "ST JAMES HOSPITAL",
+    "SAN FRANCISCO MUNICIPAL TRANSPORT",
+    "VICTORIA STATION PARKING",
+    "LINCOLN HIGH SCHOOL",
+    "JOSE CUERVO TEQUILA STORE",
+    "BEN & JERRY'S",
+    "WENDY'S 123",
+    "DOMINO'S PIZZA",
+    "TRANSFER TO SAVINGS",
+    "PAYMENT TO CREDIT CARD",
+    "UEBERWEISUNG AN SPARKASSE KREDIT",
+    "VIREMENT DE CAF ALLOCATIONS"
+  ]
+}
