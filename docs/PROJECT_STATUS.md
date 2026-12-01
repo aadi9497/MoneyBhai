@@ -12,7 +12,7 @@ _Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connec
   - **Settings panel.** It shows provider, model, whether a key is configured, verified or not, the last success, the failure reason and action, latency, tokens, and live vs nothing-substituted.
   - **Tests (this branch):**
     - lint ✅ · typecheck ✅ · build ✅;
-    - unit **311/311** ✅ (281 baseline + 30 new);
+    - unit **313/313** ✅ (281 baseline + 32 new);
     - Playwright **50/50** ✅ (42 baseline + 8 new, desktop + Pixel 7).
   - **Live API:** a real call with a deliberately invalid key returned Google's `API_KEY_INVALID`, which is now reported as `invalid_credentials`. That call went through both the script and the built server's `/api/ai/diagnostics`.
   - **Live verification (2026-12-01):** `npm run ai:connection-test:proxy` in the MoneyBhai cloud environment, with the owner's key injected by the network proxy (never on the machine), made one real call. Result: **Live AI verified**.

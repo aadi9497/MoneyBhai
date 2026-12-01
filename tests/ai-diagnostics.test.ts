@@ -157,6 +157,23 @@ describe("Gemini adapter — every failure is classified distinctly", () => {
   });
 });
 
+describe("production key handling — proxy-injected keys are a development-diagnostics option only", () => {
+  it("the server's provider comes from environment variables: with no GEMINI_API_KEY no request is made, and no variable enables proxy mode", async () => {
+    const { providerFromConfig } = await import("@/lib/ai");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const p = providerFromConfig(aiConfigFromEnv({ MONEYBHAI_AI_PROVIDER: "gemini", GEMINI_API_KEY: "", MONEYBHAI_AI_KEY_FROM_PROXY: "true", NODE_USE_ENV_PROXY: "1" }));
+    expect(await p.generateJson(req)).toMatchObject({ ok: false, code: "missing_credentials" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("only the provider definition and the development script mention proxy mode — no route, screen or library builds one", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const files = execFileSync("git", ["grep", "-l", "keyFromProxy\\|key-from-proxy", "--", "src", "scripts"], { encoding: "utf8" }).trim().split("\n").sort();
+    expect(files).toEqual(["scripts/ai-connection-test.ts", "src/lib/ai/providers.ts"]);
+  });
+});
+
 describe("connection test — only a genuine, correct model reply verifies live AI", () => {
   it("MoneyBhai's deterministic keyword rules recognise none of the synthetic merchants", () => {
     for (const item of CONNECTION_TEST_ITEMS) {
