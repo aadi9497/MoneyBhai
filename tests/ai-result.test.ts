@@ -109,7 +109,7 @@ describe("describeAiResult distinguishes the four kinds of AI outcome", () => {
   });
 
   it("names the provider only when there is one", () => {
-    expect(describeAiResult({ ...base, provider: "remote", status: "error", liveAi: false, data: null, fallback: null, error: { code: "api_error", message: "x" } }).label).toBe("AI unavailable — the AI service could not be reached");
+    expect(describeAiResult({ ...base, provider: "remote", status: "error", liveAi: false, data: null, fallback: null, error: { code: "api_error", message: "x" } }).label).toBe("AI unavailable — the MoneyBhai AI service could not be reached");
   });
 });
 

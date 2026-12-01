@@ -212,7 +212,7 @@ describe("failures are explicit and never presented as AI", () => {
     const slow = new GeminiProvider({ apiKey: "k", model: "m", timeoutMs: 20, maxRetries: 1, backoffMs: 1, fetch: (_u, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })))) });
     expect(await slow.generateJson(req)).toMatchObject({ ok: false, code: "timeout" });
     const auth = new GeminiProvider({ apiKey: "k", model: "m", timeoutMs: 1000, maxRetries: 2, fetch: async () => ({ status: 403, text: async () => "{}" }) });
-    expect(await auth.generateJson(req)).toMatchObject({ ok: false, code: "auth_error" });
+    expect(await auth.generateJson(req)).toMatchObject({ ok: false, code: "permission_denied" });
   });
 
   it("sends the key in a header (never the URL) and asks for JSON", async () => {
@@ -280,7 +280,7 @@ describe("workflow gates stay in executable code", () => {
 
   it("no runtime AI module can approve, reopen or write official outputs", () => {
     const dir = join(process.cwd(), "src", "lib", "ai");
-    for (const f of readdirSync(dir)) {
+    for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"))) {
       const src = readFileSync(join(dir, f), "utf8");
       expect(src, f).not.toMatch(/approveMonth|reopenMonth|cancelRevision|exportOutputs|buildConsolidatedWorkbook/);
     }

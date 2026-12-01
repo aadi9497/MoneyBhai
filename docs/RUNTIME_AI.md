@@ -1,4 +1,4 @@
-# Runtime AI (backend-first Phase 2)
+# Runtime AI (backend-first Phase 2; MoneyBhai 2.0 Phase 1A)
 
 The validated reconciliation skill's interpretation layer, executable by the
 deployed app without Claude Code. **The model proposes; the user decides;
@@ -15,6 +15,7 @@ deterministic code calculates; only an approved preview becomes official.**
 | Workflow | `src/lib/ai/assist.ts` | `workflowState()` (the skill's gates as a state machine), per-step AI permissions, workspace-level helpers that apply results only through the gated engine functions |
 | Browser | `src/lib/ai/remote.ts` | `RemoteAiRunner`: the local workspace stays on the device; only the minimal operation input is POSTed |
 | Endpoint | `src/app/api/ai/route.ts` | `POST /api/ai` (typed operations only) and `GET /api/ai` (status, never secrets) |
+| Diagnostics | `src/lib/ai/diagnostics.ts`, `src/lib/ai/server/*`, `src/app/api/ai/diagnostics/route.ts` | Protected connection test on synthetic data (Phase 1A) |
 | Demo | `src/lib/ai/demo-datasets.ts`, `demo.ts` | Approved synthetic datasets held on the server for the restricted live demonstration |
 
 ## Capabilities
@@ -69,21 +70,86 @@ deterministic code calculates; only an approved preview becomes official.**
 
 ## Configuration (server-side environment variables)
 
-| Variable | Value |
-|---|---|
-| `MONEYBHAI_AI_PROVIDER` | `gemini` to enable; empty = manual mode |
-| `GEMINI_API_KEY` | your Google AI Studio API key (free tier) |
-| `GEMINI_MODEL` | optional; default `gemini-2.5-flash-lite` |
-| `MONEYBHAI_AI_ACCESS_CODE` | required for any live request; without it everything runs in local mode |
-| `MONEYBHAI_AI_MODE` | `demo` (default) or `private` |
-| `MONEYBHAI_AI_PRIVATE_DATA_ALLOWED` | `true` only after verifying the provider's data terms |
-| `MONEYBHAI_AI_TIMEOUT_MS`, `MONEYBHAI_AI_REQUESTS_PER_MINUTE` | optional limits |
+| Variable | Kind | Value |
+|---|---|---|
+| `MONEYBHAI_AI_PROVIDER` | configuration | `gemini` to enable; empty = manual mode |
+| `GEMINI_API_KEY` | **secret** | a Google AI Studio (Gemini API) key |
+| `GEMINI_MODEL` | configuration | optional; default `gemini-3.1-flash-lite` |
+| `MONEYBHAI_AI_ACCESS_CODE` | **secret** | required for any live request and for the connection test; without it everything runs in local mode |
+| `MONEYBHAI_AI_MODE` | configuration | `demo` (default) or `private` (not used by any screen yet) |
+| `MONEYBHAI_AI_PRIVATE_DATA_ALLOWED` | configuration | `true` only after verifying the provider's data terms (Phase 1C) |
+| `MONEYBHAI_AI_TIMEOUT_MS`, `MONEYBHAI_AI_REQUESTS_PER_MINUTE` | configuration | optional limits |
 
 Local: put them in `.env.local` (git-ignored). Vercel: Project → Settings →
-Environment Variables. Then `npm run ai:live-check` sends the synthetic demo
-dataset through every operation and reports which ones a live model answered.
-Free-tier providers may use submitted data to improve their products: keep
-`demo` mode until that is acceptable for private financial data.
+Environment Variables, then **redeploy** (variables apply only to new
+deployments).
+- `npm run ai:connection-test` makes one real call and exits 0 only when live AI
+  is verified.
+- **Claude Code cloud environment:** store the key as a network secret instead of
+  a variable: host `generativelanguage.googleapis.com`, header `x-goog-api-key`,
+  no prefix. Then run `npm run ai:connection-test:proxy`.
+  - It sends no key header; the proxy adds one only when it is absent.
+  - It sets `NODE_USE_ENV_PROXY=1`, because Node's built-in `fetch` otherwise
+    bypasses the proxy and Google sees no key.
+  - The key never exists on the machine. Without injection the call fails, so it cannot pass.
+- `npm run ai:live-check` sends the synthetic demo dataset through every
+  operation and reports which ones a live model answered.
+
+Free-tier data may be used by the provider to improve its products. Google's
+pricing page marks the free tier "Used to improve our products: Yes" and the
+paid tier "No". So keep `demo` mode until a no-training tier is configured
+for private data (Phase 1C).
+
+## Gemini adapter (Phase 1A)
+
+- **Endpoint:** `POST https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent`.
+  - The key goes in the `x-goog-api-key` header, never in the URL, and is read on the server only.
+  - Google now labels `generateContent` "legacy" but still supports it. Migrating to the Interactions API is a later, separate decision.
+- **Structured output:** every request sets `responseMimeType: application/json` and also states the schema in the prompt. The connection test additionally asks for native enforcement (`responseJsonSchema`).
+- **Temperature:** Gemini 3 and later keep the default temperature, following Google's guidance, so none is sent. Older families keep the requested value.
+- **Thinking:** no thinking configuration is sent. Flash-Lite defaults to minimal thinking, and any thinking tokens reported (`thoughtsTokenCount`) are shown.
+- **Failure classes:** each is distinct, with MoneyBhai's own fixed message; the provider's text is never passed on. Both Google error formats are understood: the legacy RPC style (`INVALID_ARGUMENT` with reason `API_KEY_INVALID`, observed live) and the newer string codes (`authentication`, `model_not_found`, `failed_precondition`, `payment_required`, `quota_exceeded`, …).
+
+| Code | Cause | Retried |
+|---|---|---|
+| `missing_credentials` | no `GEMINI_API_KEY` (no request is made) | no |
+| `invalid_credentials` | 400 INVALID_ARGUMENT / `API_KEY_INVALID`, or 401 | no |
+| `permission_denied` | 403 (restricted or leaked key, API not enabled, project not eligible) | no |
+| `model_unavailable` | 404 NOT_FOUND, or "model not found / not supported" | no |
+| `billing_required` | 400 FAILED_PRECONDITION (billing or region), 402 | no |
+| `quota_exhausted` | 429 RESOURCE_EXHAUSTED (`rate_limit_exceeded`, `quota_exceeded`) | yes, except a daily quota (`quota_exceeded`) |
+| `timeout` | no reply within `MONEYBHAI_AI_TIMEOUT_MS`, or 408 | yes |
+| `network_error` | DNS, TLS or connection failure | yes |
+| `provider_error` | 5xx | yes |
+| `invalid_response` | not valid JSON, or cut off at the token limit | no (the runtime makes one repair attempt for schema failures) |
+| `bad_request` | any other 4xx | no |
+
+## AI connection test (Phase 1A)
+
+`POST /api/ai/diagnostics` (Settings → AI assistance → **Test AI connection**)
+and `npm run ai:connection-test` run the same test (`src/lib/ai/diagnostics.ts`).
+
+- **What is sent:** eight fixed, fictional merchant descriptions in German, Italian, Spanish, Portuguese, Finnish and Japanese. No personal or financial data. The model classifies each one into a fixed category list.
+- **Why a canned answer cannot pass:**
+  - Every run uses fresh random ids, a random order and a random nonce the model must echo.
+  - MoneyBhai's own keyword rules recognise none of the descriptions (reported as `deterministicBaseline`, and tested to be 0).
+  - Only a provider on the genuine-provider list (`gemini`) can verify; the manual provider and test doubles are refused.
+  - The reply must carry Google's own evidence (`modelVersion` or `responseId`).
+  - Passing needs at least 7 of 8 correct, with every id answered exactly once.
+- **No fallback, no cache, no retry of a wrong answer:** the result is `live_verified`, `failed` (with a safe failure code and the action to take) or `not_configured`.
+- **Protection:** the endpoint accepts no input. Before any model call it requires:
+  1. same origin;
+  2. at most 5 attempts per client per 10 minutes;
+  3. a configured owner access code (otherwise 403);
+  4. that exact code in the `x-moneybhai-ai-code` header (otherwise 401);
+  5. at most one test per 15 seconds per server instance.
+  These limits live in memory per instance. Durable limits come with the Phase 1C backend.
+- **Shown in Settings:**
+  - provider, model, and whether a key is configured (never the key);
+  - verified or not, and the last successful test;
+  - the safe failure reason and action;
+  - latency, tokens (input, output, thinking), and the result source (genuine model reply vs nothing substituted).
+  - The last results are kept in this browser's local storage; they hold diagnostic metadata only.
 
 ## In the app (frontend integration)
 
@@ -152,5 +218,13 @@ AI insights use the same approved overview model (`overviewModel`, with the user
 
 - `tests/ai-runtime.test.ts`: runtime acceptance (scripted model double and
   fake HTTP; no frontend).
+- `tests/ai-diagnostics.test.ts`: every Gemini failure class (fake HTTP shaped
+  like Google's replies), the connection test (replayed or wrong answers and
+  test doubles cannot verify), the protected endpoint (unauthorised, cooldown,
+  attempt limit) and the status endpoint (no secrets).
+- `e2e/ai-diagnostics.spec.ts`: the Settings panel in local mode, and with the
+  endpoints intercepted for verified, failed and unauthorised results.
+- `npm run ai:connection-test`: ONE real model call on synthetic data, when
+  credentials are configured.
 - `npm run ai:live-check`: real model requests on synthetic data, when
   credentials are configured.

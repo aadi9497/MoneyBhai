@@ -15,6 +15,11 @@ export interface AiStatus {
   mode: string;
   privateDataAllowed: boolean;
   accessCodeRequired: boolean;
+  /** Whether the server holds an API key (never the key itself). */
+  credentialsConfigured?: boolean;
+  accessCodeConfigured?: boolean;
+  /** Whether the protected connection test can run (provider + owner access code configured). */
+  diagnosticsAvailable?: boolean;
 }
 
 interface FinanceContextValue {

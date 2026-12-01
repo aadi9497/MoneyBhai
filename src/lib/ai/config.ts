@@ -28,7 +28,13 @@ export const AI_ENV = {
   accessCode: "MONEYBHAI_AI_ACCESS_CODE",
 } as const;
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
+/**
+ * Default model when GEMINI_MODEL is empty. Always overridable: set GEMINI_MODEL
+ * to any model id the key can use. gemini-3.1-flash-lite is Google's GA low-cost
+ * model (Phase 1A owner decision); gemini-2.5-flash-lite is limited to projects
+ * that used it before, so a new key may get 404 for it.
+ */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 const int = (v: string | undefined, fallback: number, min: number, max: number) => {
   const n = Number.parseInt(v ?? "", 10);

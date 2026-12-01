@@ -17,6 +17,14 @@ export const MILESTONES: readonly Milestone[] = [
   { phase: 4, name: "Ship", summary: "UI refinement, regression tests, Vercel deployment, demo", status: "in-progress" },
 ];
 
+/** MoneyBhai 2.0 milestones. Mirrors docs/BUILD_PLAN.md and docs/RELEASE_SCOPE.md — keep all three in sync. */
+export const V2_MILESTONES: readonly { id: "0" | "1A" | "1B" | "1C"; name: string; status: MilestoneStatus }[] = [
+  { id: "0", name: "Repository audit and implementation plan", status: "done" },
+  { id: "1A", name: "Verified runtime LLM connectivity (live AI verified 2026-12-01; owner review pending)", status: "in-progress" },
+  { id: "1B", name: "Genuine AI processing of uploaded synthetic transactions", status: "planned" },
+  { id: "1C", name: "Secure personal-profile runtime intelligence", status: "planned" },
+];
+
 export function milestone(phase: Phase): Milestone {
   return MILESTONES.find((m) => m.phase === phase)!;
 }

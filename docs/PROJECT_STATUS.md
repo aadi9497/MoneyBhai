@@ -1,6 +1,37 @@
 # Project status
 
-_Last updated: 2026-11-29 · frontend integration and hackathon release candidate · branch `claude/tender-bell-skt25j`_
+_Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connectivity) · branch `claude/tender-bell-skt25j`_
+
+## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ live AI verified in the Claude cloud environment (owner review pending; production not yet configured)
+
+- **Phase 0:** repository audit and plan, [V2_PHASE0_AUDIT.md](V2_PHASE0_AUDIT.md). The owner accepted it as the baseline. The 2.0 scope and owner decisions are in [RELEASE_SCOPE.md](RELEASE_SCOPE.md).
+- **Phase 1A:** [RUNTIME_AI.md](RUNTIME_AI.md) → "Gemini adapter" and "AI connection test".
+  - **Gemini adapter repaired.** Invalid keys (Google's 400 `API_KEY_INVALID`) are reported as such instead of "could not be reached". Missing key, permission, unavailable model, billing/region, quota, timeout, network, provider outage and invalid replies are separate classes, each with MoneyBhai's own message.
+  - **Model.** The default is `gemini-3.1-flash-lite` and stays configurable. Gemini 3 keeps the default temperature.
+  - **Connection test.** The protected **Test AI connection** in Settings → AI assistance (`POST /api/ai/diagnostics`) and `npm run ai:connection-test` make one real call. It is a synthetic multilingual merchant-classification task that a mock, a replayed answer or MoneyBhai's keyword rules cannot pass. There is no fallback.
+  - **Settings panel.** It shows provider, model, whether a key is configured, verified or not, the last success, the failure reason and action, latency, tokens, and live vs nothing-substituted.
+  - **Tests (this branch):**
+    - lint ✅ · typecheck ✅ · build ✅;
+    - unit **313/313** ✅ (281 baseline + 32 new);
+    - Playwright **50/50** ✅ (42 baseline + 8 new, desktop + Pixel 7).
+  - **Live API:** a real call with a deliberately invalid key returned Google's `API_KEY_INVALID`, which is now reported as `invalid_credentials`. That call went through both the script and the built server's `/api/ai/diagnostics`.
+  - **Live verification (2026-12-01):** `npm run ai:connection-test:proxy` in the MoneyBhai cloud environment, with the owner's key injected by the network proxy (never on the machine), made one real call. Result: **Live AI verified**.
+    - Google reported the served model as `gemini-3.1-flash-lite`.
+    - 8/8 synthetic merchants classified correctly (7 needed), nonce echoed, every item answered once, valid categories. MoneyBhai's keyword rules recognised 0/8.
+    - Latency 6,217 ms; 461 input and 324 output tokens; no thinking tokens reported.
+    - Google's model metadata (`models.get`): version `3.1-flash-lite-05-2026`, `generateContent` supported, thinking supported.
+  - **Proxy-injected keys:** the proxy adds `x-goog-api-key` only when the request has none, and Node's built-in `fetch` uses the proxy only with `NODE_USE_ENV_PROXY=1`. So proxy mode sends no key header and the script requires that setting. Without injection the call fails, so it cannot pass.
+  - **Not verified:** Vercel production. It has no key configured, and nothing was deployed.
+- **Model facts** were checked on Google's official pages (now served from aistudio.google.com) on 2026-12-01:
+  - `gemini-3.1-flash-lite` is Stable, supports structured outputs and thinking, with 1,048,576 input / 65,536 output tokens.
+  - The free tier is free of charge and "Used to improve our products: Yes". The paid tier is $0.25 per 1M input and $1.50 per 1M output (including thinking), "No".
+  - Access to 2.5 models is limited to past users.
+  - `responseJsonSchema` is the documented structured-output field.
+- **Not in 1A (by decision):**
+  - AI on uploaded or personal data (1B/1C);
+  - authentication and a durable budget ledger (1C);
+  - navigation changes;
+  - other provider adapters.
 
 ## Frontend integration — five-tab app on the reconciliation skill ✅ (verified locally; not deployed)
 
@@ -20,7 +51,7 @@ The old Phase 1–2 screens have been replaced. These included Review Centre, Im
 - AI classification and questions are offered only at the steps the workflow allows, and the app explains any missing prerequisite. A revision now counts as a draft for AI purposes.
 - AI insights are grounded in the approved overview model: metric references, claim checks, a server-side synthetic replay with a hash match, and invalidation by context. See [RUNTIME_AI.md](RUNTIME_AI.md).
 
-**Live AI status:** not verified with a model. No valid provider credential has been configured (the earlier OpenAI key check returned 401; Gemini has not been configured). Everything above was verified in local mode.
+**Live AI status:** not verified with a model; no valid provider credential had been configured. Everything above was verified in local mode. See Phase 1A below.
 
 **Not done / known limits:**
 - Scanned (image) PDFs are not supported (no OCR); the app says so.

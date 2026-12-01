@@ -4,6 +4,7 @@ import { Download, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { AiDiagnostics } from "@/components/finance/ai-diagnostics";
 import { LoadingState } from "@/components/finance/bits";
 import { PageHeader } from "@/components/page-header";
 import { useFinance } from "@/components/providers/finance-provider";
@@ -107,11 +108,12 @@ export function SettingsScreen() {
               <li>Your statements and records never leave this device. Private-data AI processing is disabled in this release{ai?.privateDataAllowed ? " by default; the server allows it but this app does not send private data" : ""}.</li>
               <li>Live AI, when the server owner has configured a free-tier provider, runs only on the built-in synthetic demo data. Every AI result is marked as a suggestion and needs your approval.</li>
             </ul>
-            {ai?.configured && ai.accessCodeRequired && (
+            {(ai?.diagnosticsAvailable || (ai?.configured && ai.accessCodeRequired)) && (
               <Field label="Owner access code for live AI" hint="Kept in memory for this tab only; never saved. Without it, the server answers in local mode.">
                 <Input type="password" autoComplete="off" value={aiCode} onChange={(e) => setAiCode(e.target.value)} aria-label="AI access code" />
               </Field>
             )}
+            <AiDiagnostics />
           </CardContent>
         </Card>
 
