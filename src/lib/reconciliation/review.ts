@@ -12,6 +12,7 @@
  */
 import { answerMonthQuestion } from "@/lib/finance/actions";
 import { totalsFromEntries } from "@/lib/finance/analytics";
+import { ruleOverlapFor } from "@/lib/finance/classify";
 import { fnv1a64 } from "@/lib/finance/ids";
 import { buildMonthView, buildTxnViews, ledgerEntry, movementReportApplies, personalShareApplies, type ReviewIssue, type TxnView } from "@/lib/finance/reconcile";
 import type { MonthKey, MonthQuestionId, TransactionType } from "@/lib/finance/types";
@@ -82,7 +83,7 @@ export function recordClarifications(ws0: Workspace, month: MonthKey, input: Cla
 
 export interface GeneratedQuestion {
   id: string;
-  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
+  kind: ReviewIssue["kind"] | "interpretation_conflict" | "low_confidence" | "ai_proposal" | "ai_confirm" | "rule_conflict" | "cross_document_duplicate" | "housing_confirm" | "fee_link" | "housing_item" | "housing_unmatched";
   txnIds: string[];
   question: string;
   /** Decision kind(s) that resolve it. */
@@ -155,6 +156,16 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
     out.push({ id: `fee:${v.txn.id}`, kind: "fee_link", txnIds: [v.txn.id, ...candidates.map((p) => p.txn.id)], question: `${describe(v, currency)} looks like a fee on a purchase. Which one — ${candidates.map((p) => `“${p.txn.description}” (${p.txn.txnDate})`).join(", ")}? The fee will follow its category. If it belongs to none, it stays Miscellaneous.`, resolveWith: "link_fee (or classify to keep it as Miscellaneous)" });
   }
 
+  // Confirmed rules of equal standing that classify a transaction differently: only recency decided — ask.
+  for (const v of mv.transactions) {
+    if (v.classification.source !== "user_rule") continue;
+    const o = ruleOverlapFor(v.txn, engine.rules);
+    if (!o || o.resolution !== "tie") continue;
+    const other = o.others[0];
+    const outcome = (r: typeof other) => `${TYPE_LABELS[r.action.type]}${r.action.categoryId ? ` / ${catName(r.action.categoryId)}` : ""}`;
+    out.push({ id: `rule_conflict:${v.txn.id}`, kind: "rule_conflict", txnIds: [v.txn.id], question: `${describe(v, currency)} matches your rules “${o.winner.name}” (${outcome(o.winner)}) and “${other.name}” (${outcome(other)}) with the same priority (${o.winner.priority}). MoneyBhai applied the newer rule, but your preferences do not settle it. Which is right? Decide this transaction, or give one rule a higher priority in the Rulebook.`, resolveWith: "classify (or change a rule's priority)" });
+  }
+
   const suggestions = engine.suggestions ?? {};
   for (const v of mv.transactions) {
     const s = suggestions[v.txn.id];
@@ -167,8 +178,14 @@ export function generatedQuestions(ws: Workspace, month: MonthKey, views: readon
         question: `${describe(v, currency)}: the deterministic rule says ${TYPE_LABELS[v.classification.type]} / ${catName(v.classification.categoryId)} (${v.classification.reason.replace(/\.$/, "")}), but my reading says ${TYPE_LABELS[s.type]} / ${catName(s.categoryId)} (${s.reason.replace(/\.$/, "")}). Which is right?`,
         resolveWith: "classify",
       });
-    } else if (v.classification.source === "ai_suggestion" && s.confidence === "low") {
+    } else if (v.classification.source === "ai_suggestion" && s.review === "needs_confirmation") {
+      out.push({ id: `ai-confirm:${v.txn.id}`, kind: "ai_confirm", txnIds: [v.txn.id], question: `AI proposes ${TYPE_LABELS[s.type]}${s.categoryId ? ` / ${catName(s.categoryId)}` : ""} for ${describe(v, currency)}: ${s.reason.replace(/\.$/, "")}. ${s.question ?? "Please confirm."}`, resolveWith: "classify (confirm or change)" });
+    } else if (v.classification.source === "ai_suggestion" && s.confidence === "low" && !s.review) {
       out.push({ id: `low:${v.txn.id}`, kind: "low_confidence", txnIds: [v.txn.id], question: `I am not confident about ${describe(v, currency)}: I read it as ${TYPE_LABELS[s.type]} / ${catName(s.categoryId)} because ${s.reason.replace(/\.$/, "")}. Is that right?`, resolveWith: "classify" });
+    } else if (v.classification.source === "ai_suggestion" && (s.review || s.by.startsWith("runtime-ai"))) {
+      // An in-app runtime-AI proposal never becomes official by itself: the user accepts it (in bulk where appropriate)
+      // or changes it. (The Claude Code reconciliation skill's interpreter suggestions keep their preview-approval review.)
+      out.push({ id: `ai:${v.txn.id}`, kind: "ai_proposal", txnIds: [v.txn.id], question: `AI proposes ${TYPE_LABELS[s.type]}${s.categoryId ? ` / ${catName(s.categoryId)}` : ""} for ${describe(v, currency)}: ${s.reason.replace(/\.$/, "")}. Accept or change it.`, resolveWith: "classify (accept or change)" });
     }
   }
 

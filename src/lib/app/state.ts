@@ -4,6 +4,7 @@
  * workspace starts completely empty; the demo workspace is built from an
  * approved synthetic dataset and is flagged, labelled and isolated.
  */
+import { APPROVED_PROFILE_CONTEXTS } from "@/lib/ai/approved-classification.generated";
 import { DEMO_DATASETS } from "@/lib/ai/demo-datasets";
 import { createWorkspace, onboardingInput, repairWorkspace, SKILL_NAME, WORKSPACE_SCHEMA_VERSION, type OnboardingInput, type Workspace } from "@/lib/reconciliation";
 
@@ -40,6 +41,26 @@ export function createDemoWorkspace(app: AppData, now: Date = new Date()): AppDa
   const demo: Workspace = { ...ws, engine: { ...ws.engine, profile: { ...ws.engine.profile, isDemo: true } } };
   return { ...app, activeId: id, workspaces: { ...app.workspaces, [id]: demo }, demoIds: [...app.demoIds, id] };
 }
+
+/**
+ * A synthetic profile built from one of MoneyBhai's approved synthetic profile contexts (Phase 1B.2).
+ * Flagged and isolated like the demo; its configuration is entirely fictional. AI classification is
+ * available only while its categories and rules stay identical to the approved context.
+ */
+export function createSyntheticProfile(app: AppData, contextId: string, now: Date = new Date()): AppData {
+  const ctx = APPROVED_PROFILE_CONTEXTS.find((c) => c.id === contextId);
+  if (!ctx) throw new Error(`Unknown synthetic profile context: ${contextId}`);
+  const input = onboardingInput.parse(ctx.onboarding);
+  const existing = app.demoIds.find((id) => app.workspaces[id]?.engine.profile.name === input.profile.alias);
+  if (existing) return { ...app, activeId: existing };
+  const id = uniqueId(app, input.profile.id);
+  const ws = createWorkspace({ ...input, profile: { ...input.profile, id } }, SYNTHETIC_MONTH, now);
+  const synthetic: Workspace = { ...ws, engine: { ...ws.engine, profile: { ...ws.engine.profile, isDemo: true } } };
+  return { ...app, activeId: id, workspaces: { ...app.workspaces, [id]: synthetic }, demoIds: [...app.demoIds, id] };
+}
+
+/** The month of the synthetic classification fixtures. */
+export const SYNTHETIC_MONTH = "2026-11";
 
 export function resetDemo(app: AppData, now: Date = new Date()): AppData {
   const workspaces = { ...app.workspaces };

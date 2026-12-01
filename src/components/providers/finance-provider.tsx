@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createDemoWorkspace, createPersonalWorkspace, emptyApp, isDemo, removeWorkspace, resetDemo as resetDemoData, restoreFrom, upgradeApp, type AppData } from "@/lib/app/state";
+import { createDemoWorkspace, createPersonalWorkspace, createSyntheticProfile, emptyApp, isDemo, removeWorkspace, resetDemo as resetDemoData, restoreFrom, upgradeApp, type AppData } from "@/lib/app/state";
 import { buildTxnViews, type TxnView } from "@/lib/finance/reconcile";
 import type { MonthKey, ProfileState } from "@/lib/finance/types";
 import { applyDecisions, decisionInput, type DecisionInput, type OnboardingInput, type Workspace } from "@/lib/reconciliation";
@@ -41,6 +41,8 @@ interface FinanceContextValue {
   decide: (decisions: unknown[]) => string | null;
   startPersonal: (input: OnboardingInput, month: MonthKey) => string | null;
   startDemo: () => void;
+  /** Opens (or creates) a synthetic profile from an approved synthetic profile context (Phase 1B.2). */
+  startSynthetic: (contextId: string) => void;
   switchProfile: (id: string) => void;
   deleteProfile: (id: string) => void;
   resetDemo: () => void;
@@ -164,6 +166,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     },
     startDemo: () => {
       mutate((current) => createDemoWorkspace(current));
+      setMonth(null);
+    },
+    startSynthetic: (contextId) => {
+      mutate((current) => createSyntheticProfile(current, contextId));
       setMonth(null);
     },
     switchProfile: (id) => {

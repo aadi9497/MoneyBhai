@@ -8,8 +8,8 @@ Phase 1 record. Current scope: RELEASE_SCOPE.md. Status: ✅ done · 🟡 partia
 |---|---|
 | 0 — Repository audit and plan | ✅ accepted |
 | 1A — Verified runtime LLM connectivity | ✅ complete and approved; production verified (8/8, 1,115 ms, 461/325 tokens; merge `0440081`) |
-| 1B.1 — Statement structure identification and normalisation | 🟡 in progress |
-| 1B.2 — Transaction classification and clarification | ⬜ |
+| 1B.1 — Statement structure identification and normalisation | ✅ complete; production verified (`1ca7ba3`) |
+| 1B.2 — Transaction classification and clarification | 🟡 acceptance criteria met (revised live evaluation 8/8); PR open, awaiting owner review |
 | 1C — Secure personal-profile intelligence (auth, privacy, consent, durable budget) | ⬜ |
 
 ## Phase 1 — Web application and financial reconciliation ✅ (this PR)

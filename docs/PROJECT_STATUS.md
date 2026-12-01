@@ -1,6 +1,37 @@
 # Project status
 
-_Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intelligence) in progress · branch `claude/phase-1b-statement-intelligence`_
+_Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.2 (transaction intelligence) in progress · branch `claude/phase-1b2-transaction-intelligence`_
+
+## Phase 1B.2 — transaction intelligence 🟡 (Evaluation 2: all acceptance criteria met; PR open, awaiting owner review)
+
+Design, payloads, security and evaluation: [TRANSACTION_INTELLIGENCE.md](TRANSACTION_INTELLIGENCE.md).
+
+| | |
+|---|---|
+| Operation | `classify_transactions`: merchant type, economic type, category or subcategory, evidence, uncertainty, review status, clarification question and options — for approved synthetic transactions in an **unchanged approved synthetic profile context** only |
+| Boundary | server rebuilds and verifies every model-bound field (fixture, account, context, profile snapshot, history, each transaction); results are bound to the request hash and to unchanged, still-open transactions |
+| Review | proposals (bulk acceptance allowed) · material items need explicit confirmation · unresolved items stay open with the AI's question and options · every acceptance is a one-time decision, never a rule · the monthly approval gate is unchanged |
+| UI | Settings → *Synthetic AI classification profiles* (A, B, C); Monthly Reconciliation → Classify: explicit AI action, results and review cards; All Transactions and the editor: *Rule* · *Your decision* · *AI proposal · live AI / cached AI* · *Needs you* |
+| Ground truth | 62 hand-written synthetic transactions across 6 statements (ES benchmark, US, IN, UK, DE, held-out with prompt injection); 24 held out; 3 profile contexts; 8 evaluation runs |
+| Tests | **428 unit** (53 new) · **70 end-to-end** (8 new, desktop and mobile) · **5 financial acceptance** · lint, typecheck and build clean, on the final code |
+| Evaluation 2 (revised) | 8/8 runs answered, 8 requests, 2.6–3.8 s each, ≈ USD 0.022. Held-out category **17/17**. Raw type 61/61; raw category 54/54. Ambiguous items held for the user 21/21; 0 bulk-eligible. Rule compliance 4/4. 173/173 security checks. Unnecessary questions 2/51 |
+| Offline evaluation | `npm run ai:classification-eval -- --dry-run` (ground-truth mock): all targets met. This checks the harness, not a model |
+| Live evaluation | 8 requests to `gemini-3.1-flash-lite`: 7 answered; 1 **provider timeout** (held-out × profile C), not retried, as authorised. Tokens 13,365 in / 10,188 out; ≈ USD 0.019 for the answered requests (upper bound ≈ USD 0.029). This is development expenditure, separate from the USD 5 per profile per year budget |
+| Live results | Raw economic type 54/54. Raw category 46/47. **Held-out category accuracy 16/17 (94.1%)** on answered instances. Rule compliance 4/4. Material items confirmed 10/10. 0 fabricated, altered or unauthorised items. All 170 security, privacy and record checks passed. Spanish benchmark: repayment and refund confirmed, never income |
+| Correction | Plain proposals for unidentified or multipurpose merchant types now need confirmation. Answer options show their real type. Validated by replaying the recorded replies only |
+| Evidence | `docs/evidence/phase-1b2-live-eval-2026-12-01*.json` |
+
+## Milestone: Phase 1B.1 complete and accepted — production statement analysis verified ✅
+
+| | |
+|---|---|
+| Merge | PR #9 → `main`, production commit `1ca7ba3`; Vercel deployment Ready |
+| Production | https://money-bhai.vercel.app/ · model `gemini-3.1-flash-lite` |
+| Verification | Live Gemini statement analysis of `es-tarjeta-cargo-abono.csv` (owner, on production) |
+| Columns and confirmations | All five column meanings identified. Three material assumptions were presented for confirmation: date format confirmed `DD/MM/YYYY`; transaction date `Fecha operación`; CARGO = money out, ABONO = money in |
+| Import | All six transactions normalised and imported into the November 2026 draft. Money in EUR 1,024; money out EUR 86. Every description, date and signed amount verified in All Transactions |
+| State | The monthly report remains unapproved |
+| Regression baseline | 375 unit · 62 end-to-end · 5 financial acceptance |
 
 ## Milestone: Phase 1A complete and approved — production live AI verified ✅
 
@@ -12,7 +43,7 @@ _Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intel
 | Production connection test | **Live AI verified**: 8/8 synthetic merchants correctly classified; 1,115 ms; 461 input / 325 output tokens; MoneyBhai's keyword rules recognised 0/8 |
 | Regression baseline at merge | 313 unit tests, 50 end-to-end tests, 5 financial acceptance tests — all passed |
 
-## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (final live evaluation passed; PR #9 awaiting owner approval)
+## Phase 1B.1 — intelligent statement structure identification and normalisation ✅ (accepted; PR #9 merged — development record)
 
 **Final live evaluation (2026-12-01, owner-authorised, cap USD 0.05):** revised prompt, schema, canonical verification and full redaction.
 - Raw model interpretation **7/8** (the Spanish date ambiguity was not flagged by the model; MoneyBhai asked).

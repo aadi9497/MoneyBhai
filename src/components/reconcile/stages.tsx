@@ -14,7 +14,8 @@ import { classificationSources } from "@/lib/app/migration";
 import { BlockerList } from "@/components/reconcile/blockers";
 import { ManualEntry } from "@/components/reconcile/documents";
 import { HousingAnswer, HousingSummary } from "@/components/reconcile/housing";
-import { aiAvailability, aiClassifyMonth, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
+import { AcceptAllAiProposals, AiClassificationPanel, AiProposalActions } from "@/components/reconcile/ai-classification";
+import { aiAvailability, aiClassifyMonth, matchProfileContext, aiQuestions, applyAiClassification, applyAiQuestions, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import type { TxnView } from "@/lib/finance/reconcile";
 import { fmt, fmtDate, fmtMonth } from "@/lib/format";
@@ -276,6 +277,7 @@ export function QuestionsStage({ month, focus, onGo }: { month: string; focus?: 
 // ---------------------------------------------------------------------------
 
 const KIND_TITLE: Record<string, string> = {
+  ai_proposal: "AI proposals — accept or change", ai_confirm: "AI proposals that need your confirmation", rule_conflict: "Your rules disagree",
   classify: "What are these?", low_confidence: "Please check these suggestions", category: "Choose a category", housing_share: "Your personal housing amounts", housing_confirm: "Your personal housing amounts",
   fx_rate: "Foreign-currency amounts", duplicate: "Possible duplicates", date: "Posting dates", interpretation_conflict: "Conflicting readings", cross_document_duplicate: "Same payment in two documents?", fee_link: "Fees", shared_details: "Shared expenses", shared_suggestion: "Was this shared?", coverage: "Statements", housing_item: "Your housing amounts", housing_unmatched: "Housing payments not linked to your amounts",
 };
@@ -291,15 +293,17 @@ export function ClassifyStage({ month, onGo }: { month: string; onGo?: (step: "d
   const viewOf = (id: string) => views.find((v) => v.txn.id === id);
   const monthViews = views.filter((v) => v.month === month);
   const provisional = monthViews.filter((v) => v.classification.source === "ai_suggestion").length;
+  const synthetic = demo && !!matchProfileContext(ws!);
   return (
     <div className="space-y-3">
       <p className="text-sm text-ink-muted">
         {monthViews.length} transactions · {questions.length === 0 ? "nothing left to decide" : `${questions.length} item(s) need you`}. Your corrections and rules apply first, then MoneyBhai&apos;s deterministic rules{demo && ai?.configured ? ", then optional AI suggestions" : ""}; anything still unclear is asked here.
-        {provisional > 0 && ` ${provisional} AI suggestion(s) are provisional until you approve the month.`}
+        {provisional > 0 && ` ${provisional} AI proposal(s) are provisional until you accept them.`}
       </p>
       <SourcesSummary month={month} />
-      {demo && ai?.configured && !aiAvailability(ws!, month, "classify").allowed && <AiGuidance text={aiAvailability(ws!, month, "classify").reason} />}
-      {demo && ai?.configured && aiAvailability(ws!, month, "classify").allowed && (
+      {synthetic && <AiClassificationPanel month={month} />}
+      {!synthetic && demo && ai?.configured && !aiAvailability(ws!, month, "classify").allowed && <AiGuidance text={aiAvailability(ws!, month, "classify").reason} />}
+      {!synthetic && demo && ai?.configured && aiAvailability(ws!, month, "classify").allowed && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiClassifyMonth(new RemoteAiRunner({ accessCode: aiCode }), ws!, month, DEMO_ORIGIN);
@@ -312,7 +316,7 @@ export function ClassifyStage({ month, onGo }: { month: string; onGo?: (step: "d
       )}
       {[...byKind].map(([kind, list]) => (
         <Card key={kind}>
-          <CardHeader><CardTitle>{KIND_TITLE[kind] ?? kind}</CardTitle></CardHeader>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2"><CardTitle>{KIND_TITLE[kind] ?? kind}</CardTitle>{kind === "ai_proposal" && <AcceptAllAiProposals txnIds={list.flatMap((q) => q.txnIds)} />}</CardHeader>
           <CardContent>
             <ul className="divide-y divide-line">
               {list.map((q) => {
@@ -322,6 +326,7 @@ export function ClassifyStage({ month, onGo }: { month: string; onGo?: (step: "d
                     <div className="min-w-0 text-sm">
                       {v && <p className="font-medium">{v.txn.description} <span className="text-xs font-normal text-ink-muted">· {fmtDate(v.txn.txnDate)}</span></p>}
                       <p className="text-ink-muted">{q.question}</p>
+                      {v && (q.kind === "ai_proposal" || q.kind === "ai_confirm" || q.kind === "classify") && <AiProposalActions view={v} />}
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {v && <Amount minor={v.txn.amountMinor} currency={v.txn.currency} />}

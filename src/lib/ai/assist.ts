@@ -44,8 +44,8 @@ export type WorkflowStep = "source_collection" | "clarification" | "preview" | "
 /** AI may assist only where the workflow allows; approval is never an AI operation. */
 export const AI_ALLOWED: Readonly<Record<WorkflowStep, readonly AiOperation[]>> = {
   source_collection: ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule", "identify_statement_schema"],
-  clarification: ["classify", "questions", "interpret_rule"],
-  preview: ["classify", "interpret_rule"],
+  clarification: ["classify", "questions", "interpret_rule", "classify_transactions"],
+  preview: ["classify", "interpret_rule", "classify_transactions"],
   approval: [],
   approved: ["insights"],
 };
@@ -65,7 +65,7 @@ export function workflowState(ws: Workspace, month: string): { step: WorkflowSte
   return current ? { step: "approval", blockers: ["Waiting for the user's explicit approval of the shown preview."], aiAllowed: AI_ALLOWED.approval } : { step: "preview", blockers: ["Generate and show the complete preview."], aiAllowed: AI_ALLOWED.preview };
 }
 
-const OPERATION_NAMES: Record<AiOperation, string> = { classify: "AI classification", questions: "AI questioning", insights: "AI insight writing", interpret_rule: "AI rule interpretation", interpret_tabular: "AI column mapping", interpret_text: "AI document reading", identify_account: "AI account identification", identify_statement_schema: "AI statement structure analysis" };
+const OPERATION_NAMES: Record<AiOperation, string> = { classify: "AI classification", questions: "AI questioning", insights: "AI insight writing", interpret_rule: "AI rule interpretation", interpret_tabular: "AI column mapping", interpret_text: "AI document reading", identify_account: "AI account identification", identify_statement_schema: "AI statement structure analysis", classify_transactions: "AI transaction classification" };
 
 /**
  * Whether an AI operation is available for this month now and, if not, the specific missing

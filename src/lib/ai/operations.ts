@@ -15,6 +15,7 @@ import { ACCOUNT_KINDS, TRANSACTION_TYPES, interpretedDocument, ruleInput } from
 import type { StatementSchemaProposal } from "@/lib/finance/schema-proposal";
 import { redact, redactWithMap, untrusted } from "./privacy";
 import { buildStatementSchemaRequest, statementSchemaInput, statementSchemaReply, validateStatementSchema, type StatementSchemaInput, type StatementSchemaReply } from "./statement-schema";
+import { buildClassifyTransactionsRequest, classifyTransactionsInput, classifyTransactionsReply, validateClassifyTransactions, type ClassificationProposals, type ClassifyTransactionsInput, type ClassifyTransactionsReply } from "./transaction-classification";
 import { SKILL_SECTIONS as S } from "./skill-instructions.generated";
 import type { AiOperation, LlmRequest } from "./types";
 
@@ -433,4 +434,16 @@ export const identifyStatementSchema: OperationSpec<StatementSchemaInput, Statem
   validate: validateStatementSchema,
 };
 
-export const OPERATIONS = { interpret_tabular: interpretTabular, interpret_text: interpretText, identify_account: identifyAccount, interpret_rule: interpretRule, classify, questions: generateQuestions, insights, identify_statement_schema: identifyStatementSchema } as const;
+// ---------------------------------------------------------------------------
+// 8. Transaction understanding and classification (Phase 1B.2)
+// ---------------------------------------------------------------------------
+
+export const classifyTransactions: OperationSpec<ClassifyTransactionsInput, ClassifyTransactionsReply, ClassificationProposals> = {
+  operation: "classify_transactions",
+  input: classifyTransactionsInput,
+  reply: classifyTransactionsReply,
+  build: buildClassifyTransactionsRequest,
+  validate: validateClassifyTransactions,
+};
+
+export const OPERATIONS = { interpret_tabular: interpretTabular, interpret_text: interpretText, identify_account: identifyAccount, interpret_rule: interpretRule, classify, questions: generateQuestions, insights, identify_statement_schema: identifyStatementSchema, classify_transactions: classifyTransactions } as const;

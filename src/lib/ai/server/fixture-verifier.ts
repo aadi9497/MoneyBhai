@@ -16,6 +16,7 @@ import { isDeepStrictEqual } from "node:util";
 import { buildStatementContext } from "@/lib/finance/schema-proposal";
 import type { PolicyDecision } from "../privacy";
 import { APPROVED_FIXTURE_CONTENT } from "./approved-fixture-content.generated";
+import { verifyClassificationInput } from "./classification-verifier";
 
 type Submitted = { account?: { kind?: string; currency?: string }; [k: string]: unknown };
 
@@ -34,6 +35,7 @@ function firstDifference(a: unknown, b: unknown, path = "input"): string | null 
 
 export function verifyFixtureInput(sha256: string, operation: string, input: unknown): PolicyDecision {
   const deny = (reason: string): PolicyDecision => ({ allowed: false, reason: `${reason} In this phase only MoneyBhai's approved synthetic test statements may be analysed by AI; other files stay on the device.` });
+  if (operation === "classify_transactions") return verifyClassificationInput(sha256, input);
   if (operation !== "identify_statement_schema") return deny("This operation does not accept fixture uploads.");
   const fixture = APPROVED_FIXTURE_CONTENT[sha256];
   if (!fixture) return deny("This file is not an approved synthetic fixture.");

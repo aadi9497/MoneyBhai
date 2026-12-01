@@ -81,10 +81,12 @@ export class GeminiProvider implements LlmProvider {
       generationConfig,
     });
     let last: LlmResult = { ok: false, code: "provider_error", message: "No attempt made.", retryable: true };
-    for (let attempt = 0; attempt <= this.options.maxRetries; attempt++) {
+    const timeoutMs = Math.min(request.timeoutMs ?? this.options.timeoutMs, 55_000);
+    const maxRetries = Math.min(request.maxRetries ?? this.options.maxRetries, this.options.maxRetries);
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) await sleep((this.options.backoffMs ?? 800) * 2 ** (attempt - 1));
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       const started = now();
       try {
         const res = await doFetch(url, { method: "POST", headers, body, signal: controller.signal });
@@ -93,7 +95,7 @@ export class GeminiProvider implements LlmProvider {
       } catch (error) {
         const aborted = (error as { name?: string })?.name === "AbortError";
         last = aborted
-          ? { ok: false, code: "timeout", message: `The AI provider did not reply within ${this.options.timeoutMs} ms.`, retryable: true, httpStatus: null, latencyMs: now() - started }
+          ? { ok: false, code: "timeout", message: `The AI provider did not reply within ${timeoutMs} ms.`, retryable: true, httpStatus: null, latencyMs: now() - started }
           : { ok: false, code: "network_error", message: "The AI provider could not be reached (network error).", retryable: true, httpStatus: null, latencyMs: now() - started };
       } finally {
         clearTimeout(timer);

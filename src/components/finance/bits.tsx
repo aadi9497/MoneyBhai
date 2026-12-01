@@ -55,14 +55,16 @@ const LAYER: Record<string, { label: string; tone: "brand" | "caution" | "neutra
   user_decision: { label: "Your decision", tone: "brand", title: "Decided by you" },
   user_historical_workbook: { label: "Your workbook", tone: "brand", title: "From your own historical workbook" },
   deterministic_rule: { label: "Rule", tone: "neutral", title: "Deterministic rule or policy (no AI)" },
-  llm_interpretation_provisional: { label: "AI suggestion", tone: "caution", title: "Provisional suggestion from a live AI model — becomes official only when you approve the month" },
+  llm_interpretation_provisional: { label: "AI proposal", tone: "caution", title: "Proposal from a live AI model — not official until you accept it and approve the month" },
   unresolved: { label: "Needs you", tone: "caution", title: "Waiting for your decision" },
 };
-export function LayerBadge({ layer }: { layer: string }) {
+/** `ai` says whether an AI proposal came from a live model call or a cached result of an identical earlier request. */
+export function LayerBadge({ layer, ai }: { layer: string; ai?: "live" | "cached" | null }) {
   const l = LAYER[layer] ?? { label: layer, tone: "neutral" as const, title: layer };
+  const label = layer === "llm_interpretation_provisional" && ai ? `${l.label} · ${ai === "live" ? "live AI" : "cached AI"}` : l.label;
   return (
-    <Badge tone={l.tone} title={l.title} data-layer={layer}>
-      {l.label}
+    <Badge tone={l.tone} title={l.title} data-layer={layer} data-ai={ai ?? undefined}>
+      {label}
     </Badge>
   );
 }

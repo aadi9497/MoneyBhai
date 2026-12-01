@@ -5,7 +5,7 @@
  * approval and ledger update stays in the deterministic engine.
  */
 
-export const AI_OPERATIONS = ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule", "classify", "questions", "insights", "identify_statement_schema"] as const;
+export const AI_OPERATIONS = ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule", "classify", "questions", "insights", "identify_statement_schema", "classify_transactions"] as const;
 export type AiOperation = (typeof AI_OPERATIONS)[number];
 
 export type AiErrorCode =
@@ -42,6 +42,10 @@ export interface LlmRequest {
   temperature?: number;
   /** Ask the provider to enforce `jsonSchema` natively (structured output), not only through the prompt. */
   enforceSchema?: boolean;
+  /** Per-request override of the provider's timeout (e.g. a long structured reply within the route's time budget). */
+  timeoutMs?: number;
+  /** Per-request override of transport retries (0 = a single attempt). */
+  maxRetries?: number;
 }
 
 export interface LlmUsage {

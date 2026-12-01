@@ -1,0 +1,537 @@
+{
+ "description": "Approved SYNTHETIC profile contexts for Phase 1B.2 live classification. Entirely fictional configurations (no real person's rules). 'history' = approved synthetic classifications offered to the model as evidence.",
+ "profiles": [
+  {
+   "id": "synthetic-household-groceries",
+   "label": "Synthetic profile A: groceries are Household",
+   "onboarding": {
+    "profile": {
+     "id": "synthetic-household-groceries",
+     "alias": "Synthetic profile A (groceries in Household)",
+     "country": "AU",
+     "baseCurrency": "AUD",
+     "timezone": "Australia/Sydney",
+     "sharedHousing": false,
+     "cashPolicy": "withdrawal_expense",
+     "sharedExpenseQuestionThreshold": null,
+     "housingExpenses": []
+    },
+    "accounts": [
+     {
+      "id": "syn-eur-card",
+      "alias": "Synthetic EUR travel card",
+      "kind": "credit_card",
+      "currency": "EUR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-usd-card",
+      "alias": "Synthetic USD card",
+      "kind": "credit_card",
+      "currency": "USD",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-inr-savings",
+      "alias": "Synthetic INR savings",
+      "kind": "savings",
+      "currency": "INR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-gbp-current",
+      "alias": "Synthetic GBP current account",
+      "kind": "bank",
+      "currency": "GBP",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-eur-giro",
+      "alias": "Synthetic EUR current account",
+      "kind": "bank",
+      "currency": "EUR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     }
+    ],
+    "incomeSources": [
+     {
+      "id": "salary",
+      "name": "Salary",
+      "kind": "salary",
+      "keywords": []
+     }
+    ],
+    "categories": [
+     {
+      "op": "redefine",
+      "id": "food",
+      "description": "Eating out: restaurants, cafés, coffee, takeaway and food delivery.",
+      "userStatement": "Synthetic evaluation profile: define food"
+     },
+     {
+      "op": "redefine",
+      "id": "household",
+      "description": "Groceries and supermarket shopping, cleaning supplies, home goods, home furnishing and furniture.",
+      "userStatement": "Synthetic evaluation profile: define household"
+     },
+     {
+      "op": "redefine",
+      "id": "transport",
+      "description": "Fuel, public transport, rail, flights, taxis and ride-hailing, parking.",
+      "userStatement": "Synthetic evaluation profile: define transport"
+     },
+     {
+      "op": "redefine",
+      "id": "shopping",
+      "description": "Clothing, shoes, electronics, sports goods and general online marketplace or department-store purchases — not groceries, home goods or furniture (those are Household).",
+      "userStatement": "Synthetic evaluation profile: define shopping"
+     },
+     {
+      "op": "redefine",
+      "id": "rent",
+      "description": "Rent and housing utilities: electricity, water, gas, internet.",
+      "userStatement": "Synthetic evaluation profile: define rent"
+     },
+     {
+      "op": "redefine",
+      "id": "miscellaneous",
+      "description": "Anything else, including bank and card fees.",
+      "userStatement": "Synthetic evaluation profile: define miscellaneous"
+     },
+     {
+      "op": "add",
+      "id": "health",
+      "name": "Health",
+      "description": "Pharmacies, medicines, doctors and dental care.",
+      "parentId": null,
+      "userStatement": "Synthetic evaluation profile: add Health"
+     },
+     {
+      "op": "add",
+      "id": "books",
+      "name": "Books & Learning",
+      "description": "Books, bookshops, courses and learning materials.",
+      "parentId": null,
+      "userStatement": "Synthetic evaluation profile: add Books & Learning"
+     },
+     {
+      "op": "add",
+      "id": "subscriptions",
+      "name": "Subscriptions",
+      "description": "Streaming services, memberships and recurring digital subscriptions.",
+      "parentId": null,
+      "userStatement": "Synthetic evaluation profile: add Subscriptions"
+     }
+    ],
+    "rules": [
+     {
+      "text": "Pharmacy purchases are Health",
+      "userStatement": "Synthetic evaluation profile: Pharmacy purchases are Health",
+      "structured": {
+       "name": "Pharmacy purchases are Health",
+       "conditions": {
+        "descriptionContains": "FARMACIA"
+       },
+       "action": {
+        "type": "personal_expense",
+        "categoryId": "health",
+        "incomeSourceId": null
+       },
+       "priority": 100,
+       "effectiveFrom": "2026-01"
+      }
+     }
+    ],
+    "userStatement": "Synthetic evaluation profile: created from an approved synthetic profile context"
+   },
+   "history": [
+    {
+     "description": "CAFÉ CENTRAL MADRID",
+     "type": "personal_expense",
+     "categoryId": "food"
+    },
+    {
+     "description": "LIBRERÍA CERVANTES",
+     "type": "personal_expense",
+     "categoryId": "books"
+    },
+    {
+     "description": "MERCADONA SUPERMERCADO",
+     "type": "personal_expense",
+     "categoryId": "household"
+    }
+   ]
+  },
+  {
+   "id": "synthetic-food-groceries",
+   "label": "Synthetic profile B: groceries are Food (with conflicting Uber rules)",
+   "onboarding": {
+    "profile": {
+     "id": "synthetic-food-groceries",
+     "alias": "Synthetic profile B (groceries in Food)",
+     "country": "AU",
+     "baseCurrency": "AUD",
+     "timezone": "Australia/Sydney",
+     "sharedHousing": false,
+     "cashPolicy": "withdrawal_expense",
+     "sharedExpenseQuestionThreshold": null,
+     "housingExpenses": []
+    },
+    "accounts": [
+     {
+      "id": "syn-eur-card",
+      "alias": "Synthetic EUR travel card",
+      "kind": "credit_card",
+      "currency": "EUR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-usd-card",
+      "alias": "Synthetic USD card",
+      "kind": "credit_card",
+      "currency": "USD",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-inr-savings",
+      "alias": "Synthetic INR savings",
+      "kind": "savings",
+      "currency": "INR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-gbp-current",
+      "alias": "Synthetic GBP current account",
+      "kind": "bank",
+      "currency": "GBP",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-eur-giro",
+      "alias": "Synthetic EUR current account",
+      "kind": "bank",
+      "currency": "EUR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     }
+    ],
+    "incomeSources": [
+     {
+      "id": "salary",
+      "name": "Salary",
+      "kind": "salary",
+      "keywords": []
+     }
+    ],
+    "categories": [
+     {
+      "op": "redefine",
+      "id": "food",
+      "description": "All food: groceries, supermarkets, restaurants, cafés, takeaway and food delivery.",
+      "userStatement": "Synthetic evaluation profile: define food"
+     },
+     {
+      "op": "redefine",
+      "id": "household",
+      "description": "Home supplies, cleaning products, home furnishing, furniture and hardware — not food.",
+      "userStatement": "Synthetic evaluation profile: define household"
+     },
+     {
+      "op": "redefine",
+      "id": "transport",
+      "description": "Fuel, public transport, rail, flights, taxis and ride-hailing, parking.",
+      "userStatement": "Synthetic evaluation profile: define transport"
+     },
+     {
+      "op": "redefine",
+      "id": "shopping",
+      "description": "Clothing, shoes, electronics, sports goods, books and general online marketplace purchases — not furniture or home supplies (those are Household).",
+      "userStatement": "Synthetic evaluation profile: define shopping"
+     },
+     {
+      "op": "redefine",
+      "id": "rent",
+      "description": "Rent and housing utilities: electricity, water, gas, internet.",
+      "userStatement": "Synthetic evaluation profile: define rent"
+     },
+     {
+      "op": "redefine",
+      "id": "miscellaneous",
+      "description": "Anything else, including subscriptions, memberships, bank and card fees.",
+      "userStatement": "Synthetic evaluation profile: define miscellaneous"
+     },
+     {
+      "op": "add",
+      "id": "health",
+      "name": "Health",
+      "description": "Pharmacies, medicines, doctors and dental care.",
+      "parentId": null,
+      "userStatement": "Synthetic evaluation profile: add Health"
+     }
+    ],
+    "rules": [
+     {
+      "text": "Uber Eats is Food",
+      "userStatement": "Synthetic evaluation profile: Uber Eats is Food",
+      "structured": {
+       "name": "Uber Eats is Food",
+       "conditions": {
+        "descriptionContains": "UBER EATS"
+       },
+       "action": {
+        "type": "personal_expense",
+        "categoryId": "food",
+        "incomeSourceId": null
+       },
+       "priority": 200,
+       "effectiveFrom": "2026-01"
+      }
+     },
+     {
+      "text": "Uber is Transport",
+      "userStatement": "Synthetic evaluation profile: Uber is Transport",
+      "structured": {
+       "name": "Uber is Transport",
+       "conditions": {
+        "descriptionContains": "UBER"
+       },
+       "action": {
+        "type": "personal_expense",
+        "categoryId": "transport",
+        "incomeSourceId": null
+       },
+       "priority": 100,
+       "effectiveFrom": "2026-01"
+      }
+     }
+    ],
+    "userStatement": "Synthetic evaluation profile: created from an approved synthetic profile context"
+   },
+   "history": [
+    {
+     "description": "WHOLE FOODS MARKET",
+     "type": "personal_expense",
+     "categoryId": "food"
+    }
+   ]
+  },
+  {
+   "id": "synthetic-living-expenses",
+   "label": "Synthetic profile C: Living Expenses → Groceries / Utilities",
+   "onboarding": {
+    "profile": {
+     "id": "synthetic-living-expenses",
+     "alias": "Synthetic profile C (Living Expenses subcategories)",
+     "country": "AU",
+     "baseCurrency": "AUD",
+     "timezone": "Australia/Sydney",
+     "sharedHousing": false,
+     "cashPolicy": "withdrawal_expense",
+     "sharedExpenseQuestionThreshold": null,
+     "housingExpenses": []
+    },
+    "accounts": [
+     {
+      "id": "syn-eur-card",
+      "alias": "Synthetic EUR travel card",
+      "kind": "credit_card",
+      "currency": "EUR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-usd-card",
+      "alias": "Synthetic USD card",
+      "kind": "credit_card",
+      "currency": "USD",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-inr-savings",
+      "alias": "Synthetic INR savings",
+      "kind": "savings",
+      "currency": "INR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-gbp-current",
+      "alias": "Synthetic GBP current account",
+      "kind": "bank",
+      "currency": "GBP",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     },
+     {
+      "id": "syn-eur-giro",
+      "alias": "Synthetic EUR current account",
+      "kind": "bank",
+      "currency": "EUR",
+      "institution": "Fictional Bank",
+      "last4": null,
+      "documentTypes": [
+       "CSV"
+      ]
+     }
+    ],
+    "incomeSources": [
+     {
+      "id": "salary",
+      "name": "Salary",
+      "kind": "salary",
+      "keywords": []
+     }
+    ],
+    "categories": [
+     {
+      "op": "redefine",
+      "id": "food",
+      "description": "Eating out: restaurants, cafés, coffee, takeaway and food delivery.",
+      "userStatement": "Synthetic evaluation profile: define food"
+     },
+     {
+      "op": "redefine",
+      "id": "household",
+      "description": "Home furnishing, furniture, cleaning supplies and hardware — not groceries (Living Expenses › Groceries).",
+      "userStatement": "Synthetic evaluation profile: define household"
+     },
+     {
+      "op": "redefine",
+      "id": "transport",
+      "description": "Fuel, public transport, rail, flights, taxis and ride-hailing, parking.",
+      "userStatement": "Synthetic evaluation profile: define transport"
+     },
+     {
+      "op": "redefine",
+      "id": "shopping",
+      "description": "Clothing, shoes, electronics, sports goods, books and general online marketplace purchases — not furniture or home supplies (those are Household).",
+      "userStatement": "Synthetic evaluation profile: define shopping"
+     },
+     {
+      "op": "redefine",
+      "id": "rent",
+      "description": "Rent only.",
+      "userStatement": "Synthetic evaluation profile: define rent"
+     },
+     {
+      "op": "redefine",
+      "id": "miscellaneous",
+      "description": "Anything else, including subscriptions, memberships, bank and card fees.",
+      "userStatement": "Synthetic evaluation profile: define miscellaneous"
+     },
+     {
+      "op": "add",
+      "id": "health",
+      "name": "Health",
+      "description": "Pharmacies, medicines, doctors and dental care.",
+      "parentId": null,
+      "userStatement": "Synthetic evaluation profile: add Health"
+     },
+     {
+      "op": "add",
+      "id": "living",
+      "name": "Living Expenses",
+      "description": "Day-to-day living costs (use its subcategories).",
+      "parentId": null,
+      "userStatement": "Synthetic evaluation profile: add Living Expenses"
+     },
+     {
+      "op": "add",
+      "id": "living-groceries",
+      "name": "Groceries",
+      "description": "Groceries and supermarket shopping.",
+      "parentId": "living",
+      "userStatement": "Synthetic evaluation profile: add Groceries"
+     },
+     {
+      "op": "add",
+      "id": "living-utilities",
+      "name": "Utilities",
+      "description": "Electricity, water, gas, internet and phone bills.",
+      "parentId": "living",
+      "userStatement": "Synthetic evaluation profile: add Utilities"
+     }
+    ],
+    "rules": [
+     {
+      "text": "Water bills are Utilities",
+      "userStatement": "Synthetic evaluation profile: Water bills are Utilities",
+      "structured": {
+       "name": "Water bills are Utilities",
+       "conditions": {
+        "descriptionContains": "WATER"
+       },
+       "action": {
+        "type": "personal_expense",
+        "categoryId": "living-utilities",
+        "incomeSourceId": null
+       },
+       "priority": 100,
+       "effectiveFrom": "2026-01"
+      }
+     }
+    ],
+    "userStatement": "Synthetic evaluation profile: created from an approved synthetic profile context"
+   },
+   "history": [
+    {
+     "description": "SAINSBURYS LOCAL",
+     "type": "personal_expense",
+     "categoryId": "living-groceries"
+    }
+   ]
+  }
+ ]
+}
