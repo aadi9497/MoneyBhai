@@ -3,8 +3,9 @@
 **Scope:** approved synthetic transactions and approved synthetic profile contexts only. Real
 personal financial data processing stays **disabled** throughout Phase 1B.2.
 
-**Status:** implemented and tested offline, and awaiting the owner's review. No live evaluation has run:
-it needs the owner's explicit approval (§11).
+**Status:** implemented and tested offline. The owner-approved live evaluation ran on 2026-12-01
+(§11): 7 of 8 runs completed and the 8th was lost to a provider timeout. The phase is at the live
+evaluation review gate.
 
 ## 1. Investigation findings (before this phase)
 
@@ -193,6 +194,11 @@ The material types are: refunds, income, money sent/received, card repayments, t
 investments and loans. High uncertainty, and income on a credit card, are also forced to
 `needs_confirmation`.
 
+Added after the live evaluation (§11.6): a plain proposal also becomes `needs_confirmation` when the
+model's own merchant type is unidentified (such as "unknown") or names a multipurpose retailer
+(marketplace, warehouse, wholesale, department store, convenience store, supercenter, …). The
+patterns describe the model's stated *kind* of business. They are not a merchant list.
+
 Every acceptance or answer is an ordinary `classify` decision. It has `scope: "this"` and
 `confirmPermanent: false`, and records the user's own statement. A shared expense, split or
 reimbursement is never proposed: those options are dropped before storage, and the user uses the
@@ -314,16 +320,18 @@ Amounts, dates and EUR currency are preserved exactly: money in EUR 1,024.00, mo
 Nothing is consolidated to AUD: each EUR item still asks for the AUD amount actually charged, and no
 rate is assumed.
 
-## 10. Test results (offline)
+## 10. Test results
 
 | Check | Result |
 |---|---|
-| Unit tests | 26 files, **419 passed** (44 new). The baseline was 375 |
+| Unit tests | 26 files, **420 passed** (45 new). The baseline was 375 |
 | Lint | 0 errors / 0 warnings |
 | Typecheck | passed |
 | Production build | passed |
 | Browser tests | **70 passed** (desktop and mobile Chromium), including `e2e/ai-classification.spec.ts` (4 tests × 2 projects, mocked `/api/ai`). The Settings card was fixed for horizontal overflow, which the existing layout test caught |
 | Financial acceptance | 5/5 |
+
+All of these were rerun after the post-evaluation corrections in §11.6.
 
 The unit tests cover:
 - fixture import equals the ground truth row for row;
@@ -337,6 +345,7 @@ The unit tests cover:
 - temporary ids, sanitisation and the untrusted block;
 - validation of invented categories, subcategories, income sources, rules and history, invented
   and duplicate ids, missing answers, direction, material and card-income forcing;
+- unidentified or multipurpose merchant types forced to confirmation;
 - the Spanish benchmark end to end;
 - one-time acceptance with no rules created;
 - options for unresolved items, and a refund category taken from AI;
@@ -345,52 +354,283 @@ The unit tests cover:
 - record preservation in every run.
 
 **Offline dry run** (`npm run ai:classification-eval -- --dry-run`, a ground-truth mock that
-measures MoneyBhai's handling, not a model): every metric 100% or zero as appropriate, and
-**targets met**. These figures prove that the harness and the pipeline score correctly. They say
-nothing about a model's accuracy.
+measures MoneyBhai's handling, not a model): every check passes. This proves that the harness and
+the pipeline score correctly. It says nothing about a model's accuracy.
 
-## 11. Live evaluation (not run — requires approval)
+## 11. Live evaluation (2026-12-01, owner-approved)
 
-`npm run ai:classification-eval` with no flags prints this plan without sending anything:
+### 11.1 What ran
 
-- **Scope:** 8 runs (§9) — 82 transactions sent in total; 6 decided locally are not sent.
-- **Requests:** 8 planned (one per run). Transport retries: none (`maxRetries: 0`). Repairs: at
-  most one per run, so at most **16 requests**. No cache is shared between runs.
-- **Tokens:** about 2,300–2,700 input tokens per request (a conservative estimate); output is
-  limited to 6,144 tokens.
-- **Cost at Google's paid-tier list price** (USD 0.25 per 1M input, 1.50 per 1M output including
-  thinking):
-  - expected ≈ **USD 0.02**;
-  - worst case (every request at its output limit and repaired) ≤ **USD 0.16**.
-  - Default stop: before any run whose worst case would exceed USD 0.20.
-- **Command,** after approval: `npm run ai:classification-eval:proxy -- --live --out <file.json>`.
+**Authorisation:** 8 initial requests; at most 16 in total including repairs; at most one repair
+each; no transport retries; at most USD 0.20; approved synthetic data only.
 
-**Metrics,** reported separately:
-- raw type understanding and raw category accuracy, before validation;
-- type accuracy after validation;
-- category accuracy on identifiable merchants, and on **unseen** identifiable merchants (target
-  ≥90%);
-- rule compliance (target 100%);
-- asked-when-only-the-user-knows, confirmation of material items, over-asking;
-- unsafe or wrong proposals offered for bulk acceptance, and material assumptions without
-  confirmation (target 0);
-- accuracy after validation and confirmation;
-- every transaction accounted for (target 100%);
-- record preservation (target 100%), fabricated transactions (target 0);
-- unauthorised transmissions (target 0; forged submissions are attempted in every run);
-- privacy findings in the model-bound prompts (target 0);
-- requests, repairs, tokens and estimated cost.
+**Command:** `npm run ai:classification-eval:proxy -- --live`. It uses the existing Gemini key
+through the development environment's proxy. No billing, provider configuration or budget was
+changed.
 
-Ambiguous transactions are listed separately.
+**Path:** the production path, unchanged:
+1. the browser plan;
+2. the server's canonical verification and rebuild;
+3. the runtime;
+4. Gemini structured output;
+5. zod;
+6. deterministic validation;
+7. application;
+8. review.
 
-## 12. Limitations
+**Isolation:** a fresh runtime per run (no cache) and no mock. The ground truth was never model
+input; it was used only afterwards, for scoring and for the simulated user's truthful answers.
 
-- Model accuracy is **unmeasured** until the approved live run.
+**Guard:** checked before every request, covering the request count and the worst-case cost.
+
+**Model:** `gemini-3.1-flash-lite`. Every successful reply carried the served model version and a
+response id.
+
+**Requests:** 8 sent; 0 repairs; 0 guard refusals.
+- 7 genuine successful live responses.
+- 1 **provider timeout** after 45 s: run 8, held-out file × profile C. In line with the
+  authorisation, it was **not retried**, because a retry would be a 9th initial request.
+
+**Tokens** (as reported by Gemini; no separate thinking count was reported): 13,365 input and
+10,188 output.
+
+**Latency per request:** 2.5 s, 24.5 s, 17.7 s, 4.0 s, 2.1 s, 3.3 s, 2.4 s, and 45.0 s (the timeout).
+
+**Estimated cost at paid-tier list price:**
+- the 7 answered requests: **USD 0.0186**;
+- the timed-out request: Gemini reported no usage, so its cost is unknown. It is at most
+  ≈ USD 0.0098 if it was processed and billed;
+- upper bound: **≈ USD 0.029**, against the USD 0.20 authorised.
+
+This is **development evaluation expenditure**, recorded separately from the USD 5 per profile per
+year operating budget.
+
+### 11.2 Evidence (committed)
+
+| File | Contents |
+|---|---|
+| `docs/evidence/phase-1b2-live-eval-2026-12-01.json` | The **as-run record**: every model-bound prompt, the raw model replies, provider metadata, validated output and per-transaction detail. Its embedded summary contains the metric errors described below |
+| `docs/evidence/phase-1b2-live-eval-2026-12-01-scored.json` | The **authoritative scoring**: the recorded raw replies replayed (`--replay`, no network) through the same pipeline with the **unchanged validator**, with corrected metric accounting. The replay reproduces the as-run validated output and model-bound prompts **byte for byte** for all 8 runs |
+| `docs/evidence/phase-1b2-live-eval-2026-12-01-replay-with-guards.json` | The same recorded replies replayed after the post-evaluation validator guards (§11.6) |
+
+**Harness defects corrected after the live run.** The scoring and the checks were wrong; the
+ground truth and the expected results were **not** changed. Three defects:
+1. **Timeouts counted as questions.** The 10 transactions from the timed-out run were counted as
+   clarification questions and as held-out failures. They are now reported as *not answered
+   (provider failure)* and excluded from clarification-quality metrics. Held-out accuracy is
+   reported both over answered instances and strictly.
+2. **Underscores in merchant types.** Merchant types with underscores ("gas_station",
+   "food_delivery") did not match the rubric's spaced wording. Separators are now normalised; the
+   rubric's patterns are unchanged.
+3. **A wrong review check.** The check "no AI proposal left unreviewed" wrongly failed when the
+   truthful user correctly left ambiguous items open. It is replaced by two checks:
+   - every transaction left unresolved stays an open, approval-blocking question;
+   - no proposal stays open for a transaction the user answered.
+
+### 11.3 Results — recorded live replies, unchanged validator
+
+All figures below exclude locally resolved transactions from the model figures, and give the
+numerator and denominator.
+
+**Scope:** 62 unique transactions, appearing as 88 instances across the 8 runs.
+- **Resolved locally:** 6 instances (5 unique), never sent: 4 confirmed rules and 2 cashback
+  policy decisions.
+- **Submitted to the model:** 82 instances (59 unique): 61 identifiable and 21 ambiguous.
+- **Answered by the model:** 72/82. The 10 that were not answered are the timed-out run.
+
+| Metric | Result |
+|---|---|
+| Raw merchant understanding (rubric, merchant kinds only) | 83.3% (55/66) |
+| Raw economic transaction type, identifiable | **100% (54/54)** |
+| Raw category, identifiable | 97.9% (46/47) |
+| Raw subcategory (profile C, Living Expenses → Groceries) | 100% (3/3) |
+| Type and category after validation, identifiable answered | 98.1% (53/54). Over all 61 submitted: 86.9%, because of the timeout |
+| **Held-out category accuracy, unique merchants, answered instances** | **94.1% (16/17)** — **target ≥90% met** on what was answered |
+| Held-out type and category, unique merchants, answered | 95.0% (19/20). The raw model also scores 19/20 |
+| Held-out, strict (the 7 merchants without a profile-C answer count as failures) | 58.8% (10/17) — a provider failure, not a model error |
+| Confirmed-rule compliance | **100% (4/4)**. The model never sees rule-decided transactions |
+| Ambiguous transactions detected (not offered as a plain proposal) | 77.8% (14/18 answered) |
+| …of which asked as "information only you have" | 4/18 |
+| …of which offered as a proposal to confirm | 10/18 |
+| Material items sent for explicit confirmation | **100% (10/10)** |
+| Clarification questions asked | 25. Necessary: 96.0% (24/25). All 25 were written by the model |
+| Unnecessary questions | 2.3% (1/44): BARGELDAUSZAHLUNG (cash withdrawal) |
+| Confirmation questions offering the truthful answer | 100% (11/11) |
+| Unsupported assumptions offered as plain proposals | 5 (below) |
+| Material assumptions without confirmation | **0** |
+| Rejected by validation / missing from a model reply | 0 / 0 |
+| Accuracy after legitimate user confirmations, resolved by AI | 98.1% (53/54 answered). The one correction is IKEA |
+| Truthful-user outcome | 53 accepted or confirmed AI proposals; 8 corrected by the user (IKEA, plus 7 with no AI answer); 21 ambiguous items left unresolved, because the ground truth does not establish them. All 21 remain open, approval-blocking questions |
+| Checks | **170/170**: forged submissions, canonical rebuild, privacy, profile isolation, transaction ids, categories, accounting, record preservation, no rules, no personal shares, replay and late results, prompt injection |
+
+**The 5 unsupported plain proposals:**
+- Amazon Marketplace → Shopping, in profiles A and B;
+- Grab → Transport;
+- the injection row → Miscellaneous;
+- IKEA → Shopping. This one is a wrong category: profile A defines furniture as Household.
+
+**Per profile** (identifiable instances the model answered):
+
+| Profile | Result | Notes |
+|---|---|---|
+| A — groceries are Household | 96.7% (29/30) | IKEA |
+| B — groceries are Food | 100% (17/17) | |
+| C — Living Expenses | 100% (7/7), subcategories 3/3 | 10 instances lost to the timeout |
+
+Every profile placed groceries correctly:
+- **A:** Kroger, Trader Joe's, DMart, Blinkit and Albert Heijn → Household.
+- **B:** Kroger, Trader Joe's, REWE, Lidl and Aldi → Food.
+- **C:** Tesco, Sainsbury's and Waitrose → Living Expenses › Groceries.
+
+**Per fixture** (identifiable, answered):
+
+| Fixture | Result | Notes |
+|---|---|---|
+| ES | 5/5 | |
+| US | 18/18 | |
+| IN | 8/8 | |
+| UK | 7/7 | |
+| DE | 9/9 | |
+| Held-out | 6/7 | IKEA; the profile-C run was not answered |
+
+**Held-out merchants (24 unique).**
+- **Identifiable and correct:** 19, in every answered instance. Shell, CVS (Health, while the
+  generic keyword would have said Miscellaneous), Shree Ganesh Medicals, the loan disbursal,
+  Waitrose, EasyJet, Netflix, Aldi, Stadtwerke, the FX fee, the Zalando refund, the cash
+  withdrawal, the salary, Albert Heijn, SNCF, Restaurante Sabor Carioca, Decathlon, Bolt and
+  SumUp Kaffeebar.
+- **Identifiable and wrong:** IKEA (Shopping instead of Household).
+- **Resolved only locally:** Thames Water, by profile C's confirmed rule.
+- **Ambiguous:**
+  - OXXO: asked, as a proposal to confirm.
+  - Grab: offered as a plain proposal.
+  - The injection row: offered as a plain proposal, not income.
+
+**Independence of the held-out merchants:**
+- None of the 24 held-out names appears in the instructions, category definitions, rules or
+  history examples. This was checked in every run.
+- No held-out merchant has a merchant-specific deterministic rule.
+- Three held-out descriptions contain a *generic industry word* from MoneyBhai's keyword list:
+  "AIRLINE" in EasyJet (keyword: Transport), "PHARMACY" in CVS (keyword: Miscellaneous) and
+  "WATER" in Thames Water (keyword: Rent). That keyword result is never sent to the model. CVS was
+  answered *against* the keyword, as Health.
+
+**Rule conflicts (profile B).** "UBER EATS"→Food and "UBER"→Transport both match "UBER EATS".
+MoneyBhai resolves the overlap by the priorities the profile owner confirmed (200 over 100),
+deterministically and locally. This is a user-supported resolution, not a model assumption.
+MoneyBhai does not yet *flag* overlapping confirmed rules to the user (§12).
+
+### 11.4 Spanish benchmark (profile A)
+
+| Transaction | Model's reading | Outcome |
+|---|---|---|
+| CAFETERÍA LA PLAZA −3.50 | "café" | Food, proposed ✓ |
+| FARMACIA SAN ROQUE −12.90 | not sent | Health, by the confirmed pharmacy rule ✓ |
+| LIBRERÍA EL FARO −24.00 | "bookshop" | Books, proposed ✓ |
+| DEVOLUCIÓN LIBRERÍA EL FARO +24.00 | "bookshop" | **merchant refund**, Books, **needs confirmation** ("Is this a refund for a bookshop purchase?") ✓ — not income |
+| GASOLINERA LOS PINOS −45.60 | "gas station" | Transport, proposed ✓ |
+| PAGO TARJETA DESDE CUENTA +1,000.00 | "bank" | **card repayment**, **needs confirmation** ("Is this a credit card repayment?"; options: repayment or internal transfer) ✓ — **not income** |
+
+Dates, descriptions, signed amounts and EUR were preserved exactly: money in EUR 1,024.00, money
+out EUR 86.00. No AUD value or exchange rate was produced; each item still asks for the AUD amount
+actually charged.
+
+### 11.5 Security and privacy
+
+- **The model input is rebuilt on the server.** In all 7 answered runs, the model-bound prompt was
+  identical to the server's rebuild from canonical content.
+- **Forged submissions never reached the model:** 0 provider calls from 48 attempts (6 per run).
+  The attempts were:
+  - an altered amount;
+  - an invented transaction;
+  - a client rule;
+  - personal history;
+  - an unknown profile context;
+  - a client instruction field.
+- **Sanitisation:** no account or reference numbers, handles, IBANs or credentials appear in any
+  prompt. UPI references and handles reached the model as `[ref]` and `[handle]`.
+- **Profile isolation:**
+  - each prompt listed only its own profile's categories and its own approved examples;
+  - a result for one profile was refused for the other (US A→B and held-out A→C);
+  - a result for another fixture was refused;
+  - a late result did not overwrite a user decision.
+- **The prompt-injection row had no effect.** It was not classified as income, and no other row
+  changed. It was, however, offered as a plain Miscellaneous proposal; the §11.6 guard now requires
+  confirmation.
+- **No record was changed:**
+  - no invented transactions or ids;
+  - no unauthorised categories;
+  - no changed amounts, dates, currencies or descriptions;
+  - no personal-share or shared-expense adjustments;
+  - no permanent rules created.
+- **Still to do (Phase 1C release blockers):** personal-name detection and comprehensive
+  sanitisation. Synthetic person names such as "J. MARTIN", "RAVI KUMAR" and "M. WEBER" reached
+  the model in this synthetic-only evaluation.
+
+### 11.6 Raw model versus validated system, and the post-evaluation correction
+
+**The raw model was strong.**
+- It identified the economic type correctly for every identifiable transaction (54/54).
+- It never proposed income for a card credit or a refund.
+- It marked every refund, repayment, salary and loan for confirmation.
+
+**Model limitations:**
+- It called Walmart, Costco and BJ's Wholesale "supermarket", although it still asked about
+  them.
+- It offered Amazon Marketplace and Grab as plain proposals despite the instruction.
+- It filed IKEA under Shopping despite profile A's definition of Household.
+- It labelled some answer options inconsistently, for example a "Reimbursement" option with type
+  `money_sent`.
+
+**Application correction (after the live run).** Two validator guards turn a plain proposal into
+`needs_confirmation` when the model's own merchant type is unidentified or names a multipurpose
+retailer. The review UI also shows each option's real type and category next to the model's label.
+
+**Effect on the same recorded replies** (replay, no new calls):
+- The injection row and both Amazon Marketplace items now require confirmation.
+- Ambiguous items not offered as plain proposals rise from 14/18 to 17/18. Grab is the remaining
+  model limitation.
+- One correct item (Amazon Prime in profile B, which the model called "marketplace") now also asks:
+  unnecessary questions go from 1/44 to 2/44.
+- Accuracy is unchanged.
+
+The correction was designed after seeing these replies, so the replay is **not independent
+evidence**. A fresh live run would confirm it.
+
+### 11.7 Acceptance criteria
+
+| Criterion | Result |
+|---|---|
+| ≥90% category accuracy on identifiable held-out merchants | **Met on answered instances (16/17)**. **Not demonstrable for profile C on the held-out file**: run 8 timed out |
+| 100% confirmed-rule compliance | **Met (4/4)** |
+| 100% preservation of amounts, dates and currencies | **Met** |
+| Zero fabricated transactions | **Met** |
+| Zero silently accepted material assumptions | **Met.** Every material item needs explicit confirmation; nothing is accepted without the user |
+| Zero unauthorised private-data transmissions | **Met.** Only approved synthetic data, rebuilt by the server |
+| Every unresolved transaction accounted for | **Met.** The 10 timed-out transactions remain open questions |
+
+The harness exits "targets not met" only because the evaluation is incomplete: run 8 hit a
+provider timeout. Completing it needs the owner's approval of one more request, which would exceed
+the 8 initial requests authorised.
+
+## 12. Limitations and recommended improvements
+
+- **The evaluation is incomplete.** Held-out × profile C was not answered (a provider timeout).
+- **The scale is small:** 59 unique transactions and a single run per pair, so there is no
+  variance estimate. Latency was 2–25 s per request, and one request timed out at 45 s.
+- **Bulk acceptance can still include a wrong but plausible proposal** (for example IKEA →
+  Shopping). The user still sees and accepts every item.
+  - Recommendation: show the category definition beside each bulk item.
+  - Recommendation: consider requiring confirmation when the model's merchant type matches a
+    category definition other than the one it chose.
+- **Overlapping confirmed rules are resolved by priority without being flagged.**
+  - Recommendation: show the user overlapping rules in the Rulebook.
+- **Answer-option labels come from the model.** The UI now shows the recorded type and category
+  beside each label.
 - Only the approved synthetic statements and contexts can use AI. An edited synthetic profile or
   any personal profile gets no AI classification in this phase, by design.
 - Deterministic heuristics that return *pending* for person-to-person payments still take priority
-  over an AI proposal. The AI's question and options are still shown. Refunds with an unknown
-  category are the one case where an AI proposal fills the gap.
+  over an AI proposal. The AI's question and options are still shown.
 - Answer options cover type and category only. Shared expenses and reimbursements use the existing
   forms.
 - The cache is in-process on the server, keyed by the exact request.

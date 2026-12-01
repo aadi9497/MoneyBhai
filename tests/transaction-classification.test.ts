@@ -302,6 +302,19 @@ describe("deterministic validation of the model's reply", () => {
     expect(byType("credit_card_repayment").every((p) => p.status === "needs_confirmation")).toBe(true);
   });
 
+  it("an unidentified merchant, or one the model itself calls a multipurpose retailer, is never offered for bulk acceptance (live finding)", () => {
+    const r = request();
+    const cafe = r.transactions.findIndex((t) => t.description === "CAFETERÍA LA PLAZA");
+    for (const merchantType of ["unknown", "", "online_marketplace", "warehouse club", "convenience store", "Supercenter"]) {
+      const v = validate(r, { classifications: truthReply(r).classifications.map((c, i) => (i === cafe ? { ...c, merchantType, status: "proposed", uncertainty: "low" } : c)) });
+      expect(v.ok && v.data.proposals.find((p) => p.txnId === r.transactions[cafe].txnId)?.status, merchantType).toBe("needs_confirmation");
+    }
+    for (const merchantType of ["café", "supermarket", "online retailer", "food_delivery"]) {
+      const v = validate(r, { classifications: truthReply(r).classifications.map((c, i) => (i === cafe ? { ...c, merchantType, status: "proposed", uncertainty: "low" } : c)) });
+      expect(v.ok && v.data.proposals.find((p) => p.txnId === r.transactions[cafe].txnId)?.status, merchantType).toBe("proposed");
+    }
+  });
+
   it("a credit on a card proposed as income is never accepted unasked", () => {
     const r = request();
     const repay = r.transactions.findIndex((t) => t.description === "PAGO TARJETA DESDE CUENTA");

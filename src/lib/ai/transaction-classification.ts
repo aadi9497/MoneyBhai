@@ -180,6 +180,10 @@ export interface ClassificationProposals {
 /** Over the schema-normalised input, so the browser and the server hash identical bytes. */
 export const classificationContextHash = (i: ClassifyTransactionsInput) => fnv1a64(JSON.stringify(classifyTransactionsInput.parse(i)));
 
+/** Merchant types (as the model states them) that cannot support a plain proposal. */
+const UNIDENTIFIED = /^(|unknown|unclear|unidentified|n\/a|none|other)$/i;
+const MULTIPURPOSE = /marketplace|warehouse|wholesale|department store|convenience|general (store|merchandise|retail)|super ?cent(er|re)|superstore|big box|variety store/i;
+
 const DEFAULT_QUESTION = (type: AiType | null) =>
   type === null ? "What was this transaction for?" : type === "credit_card_repayment" ? "Is this a repayment of your card (not income)?" : type === "merchant_refund" ? "Is this a refund of an earlier purchase?" : type === "income" ? "Is this income, and from which source?" : "Please confirm what this transaction is.";
 
@@ -230,6 +234,9 @@ export function validateClassifyTransactions(r: ClassifyTransactionsReply, i: Cl
 
     // Material assumptions are always confirmed by the user; credits on a card are never accepted as income unasked.
     if (type && status === "proposed" && (MATERIAL_TYPES.has(type) || c.uncertainty === "high")) status = "needs_confirmation";
+    // The model's own reading must support a plain proposal: an unidentified merchant, or one the model itself calls a
+    // multipurpose retailer (the purchase cannot be known), is never offered for bulk acceptance.
+    if (type && status === "proposed" && (UNIDENTIFIED.test(c.merchantType.trim()) || MULTIPURPOSE.test(c.merchantType.replace(/[_-]+/g, " ")))) status = "needs_confirmation";
     if (type === "income" && i.account.kind === "credit_card") status = "needs_confirmation";
     if (status === "needs_information") type = null;
 

@@ -116,7 +116,7 @@ test("synthetic profile: explicit AI classification → proposals, confirmations
   // A material assumption is confirmed explicitly; a question is answered with an option.
   await page.locator('[data-testid="txn-question"][data-kind="ai_confirm"]').filter({ hasText: "PAYMENT THANK YOU" }).getByTestId("ai-accept").click();
   await saved(page);
-  await page.getByTestId("txn-question").filter({ hasText: "WALMART" }).getByRole("button", { name: "Groceries for the home" }).click();
+  await page.getByTestId("txn-question").filter({ hasText: "WALMART" }).getByRole("button", { name: /^Groceries for the home — Personal expense/ }).click();
   await saved(page);
   await expect(page.locator('[data-testid="txn-question"][data-kind="ai_confirm"]')).toHaveCount(1);
 

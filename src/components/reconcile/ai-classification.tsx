@@ -128,7 +128,7 @@ export function AiProposalActions({ view, onDone }: { view: TxnView; onDone?: ()
           </Button>
         )}
         {(s.options ?? []).filter((o) => o.type !== s.type || o.categoryId !== s.categoryId).map((o, i) => (
-          <Button key={i} size="sm" variant="secondary" data-testid="ai-option" onClick={() => run(answerWithOption(ws!, view.txn.id, o))}>{o.label}</Button>
+          <Button key={i} size="sm" variant="secondary" data-testid="ai-option" title="Recorded exactly as shown after the dash" onClick={() => run(answerWithOption(ws!, view.txn.id, o))}>{o.label} — {TYPE_LABELS[o.type]}{o.categoryId ? ` / ${categoryName(ws!, o.categoryId)}` : ""}</Button>
         ))}
       </div>
       {error && <p className="text-negative-600" role="alert">{error}</p>}
