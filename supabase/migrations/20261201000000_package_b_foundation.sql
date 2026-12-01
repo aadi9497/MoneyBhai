@@ -149,6 +149,18 @@ begin
 end;
 $$;
 
+-- Interrupted settlement (the server stopped after the provider call): an open reservation older than the
+-- threshold is settled at its RESERVED amount — never released, because the provider may have charged it.
+create or replace function public.settle_stale_ai_reservations(p_older_than interval default interval '1 hour') returns integer language plpgsql security definer set search_path = public as $$
+declare v_count integer;
+begin
+  update public.ai_budget_reservations set status = 'settled', actual_micro_usd = reserved_micro_usd, closed_at = now()
+  where status = 'reserved' and created_at < now() - p_older_than;
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Privacy-safe request log (no content)
 -- ---------------------------------------------------------------------------
@@ -241,6 +253,8 @@ revoke all on function public.reserve_ai_budget(uuid, uuid, uuid, text, bigint, 
 revoke all on function public.settle_ai_budget(uuid, bigint) from public;
 revoke all on function public.release_ai_budget(uuid) from public;
 revoke all on function public.ai_budget_used(uuid, integer) from public;
+revoke all on function public.settle_stale_ai_reservations(interval) from public;
+grant execute on function public.settle_stale_ai_reservations(interval) to service_role;
 grant execute on function public.reserve_ai_budget(uuid, uuid, uuid, text, bigint, integer) to service_role;
 grant execute on function public.settle_ai_budget(uuid, bigint) to service_role;
 grant execute on function public.release_ai_budget(uuid) to service_role;

@@ -229,12 +229,16 @@ describe("failures are explicit and never presented as AI", () => {
 describe("privacy, limits and isolation", () => {
   const userInput = { text: "Gym fees are fitness", month: "2026-07", categories: [{ id: "miscellaneous", name: "Miscellaneous", definition: "" }], accounts: [], incomeSources: [] };
 
-  it("refuses user data in demo mode, without the owner's opt-in, or without consent", async () => {
+  it("refuses personal data in demo mode, without the owner's opt-in, for operations without a private schema, or without a gateway grant", async () => {
     const model = new ScriptedModel(() => ({}));
-    const run = (over: Record<string, string>, consent: boolean) => runtime(model, over).run({ operation: "interpret_rule", profileId: "p1", origin: { kind: "user", consent }, input: userInput });
-    expect((await run({}, true)).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/Demo mode/) });
-    expect((await run({ MONEYBHAI_AI_MODE: "private" }, true)).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/PRIVATE_DATA_ALLOWED/) });
-    expect((await run({ MONEYBHAI_AI_MODE: "private", MONEYBHAI_AI_PRIVATE_DATA_ALLOWED: "true" }, false)).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/consented/) });
+    const run = (over: Record<string, string>, operation = "interpret_rule", input: unknown = userInput) => runtime(model, over).run({ operation: operation as "interpret_rule", profileId: "p1", origin: { kind: "private", grant: { forged: true } }, input });
+    // interpret_rule has no private input schema: never personal data.
+    expect((await run({ MONEYBHAI_AI_MODE: "private", MONEYBHAI_AI_PRIVATE_DATA_ALLOWED: "true" })).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/does not accept personal data/) });
+    const stmt = { totalRows: 3, width: 2, rows: [{ index: 0, cells: ["Date", "Amount"] }, { index: 1, cells: ["2026-11-01", "1.00"] }], account: { kind: "bank", currency: "AUD" }, deterministic: { headerRow: 0, roles: ["date", "amount"], dateFormatCandidates: [], decimalSeparator: ".", sufficient: true } };
+    expect((await run({}, "identify_statement_schema", stmt)).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/Demo mode/) });
+    expect((await run({ MONEYBHAI_AI_MODE: "private" }, "identify_statement_schema", stmt)).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/PRIVATE_DATA_ALLOWED/) });
+    // A forged grant (any object not issued by the server's gateway) is refused even with everything enabled.
+    expect((await run({ MONEYBHAI_AI_MODE: "private", MONEYBHAI_AI_PRIVATE_DATA_ALLOWED: "true" }, "identify_statement_schema", stmt)).error).toMatchObject({ code: "policy_denied", message: expect.stringMatching(/private gateway/) });
     expect(model.requests).toHaveLength(0);
     const unknownDataset = await runtime(model).run({ operation: "interpret_rule", profileId: "p1", origin: { kind: "approved_synthetic", datasetId: "someone-elses-data" }, input: userInput });
     expect(unknownDataset.error?.code).toBe("policy_denied");

@@ -81,6 +81,14 @@ describe("durable annual budget (USD 5 = 5,000,000 micro-USD per profile per yea
     expect(await asService(db, async () => (await rows<{ r: unknown }>("select public.settle_ai_budget($1, 5) as r", [req(1)]))[0].r)).toMatchObject({ ok: false, reason: "already_closed" });
   });
 
+  it("an interrupted settlement is swept at the RESERVED amount (never released), and only by the server", async () => {
+    expect(await reserve(A, req(6), 400_000)).toMatchObject({ ok: true });
+    await db.query("update public.ai_budget_reservations set created_at = now() - interval '2 hours' where request_id = $1", [req(6)]);
+    expect(await asUser(db, A, () => fails(db.query("select public.settle_stale_ai_reservations()")))).toBe(true);
+    expect(await asService(db, async () => (await rows<{ n: number }>("select public.settle_stale_ai_reservations() as n"))[0].n)).toBe(1);
+    expect((await rows<{ status: string; actual_micro_usd: string }>("select status, actual_micro_usd from public.ai_budget_reservations where request_id = $1", [req(6)]))[0]).toEqual({ status: "settled", actual_micro_usd: 400_000 });
+  });
+
   it("members can read their spending; others cannot", async () => {
     expect((await asUser(db, B, () => rows("select request_id from public.ai_budget_reservations"))).length).toBeGreaterThan(0);
     expect(await asUser(db, C, () => rows("select request_id from public.ai_budget_reservations"))).toEqual([]);

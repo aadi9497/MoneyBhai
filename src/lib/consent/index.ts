@@ -13,7 +13,7 @@ export const DATA_CATEGORIES = {
   category_definitions: "Your category names and definitions",
   written_rules: "Your rules in your own words (sanitised)",
   approved_history: "Approved examples of how you classified similar transactions (sanitised)",
-  statement_structure: "Column headers and up to 24 sanitised sample rows of a statement",
+  statement_structure: "Column headers and up to 24 sanitised sample rows of a statement or workbook",
 } as const;
 export type DataCategory = keyof typeof DATA_CATEGORIES;
 
@@ -21,6 +21,10 @@ export type DataCategory = keyof typeof DATA_CATEGORIES;
 export const OPERATION_DATA: Record<string, readonly DataCategory[]> = {
   classify_transactions: ["sanitised_descriptions", "amounts_dates_currencies", "category_definitions", "written_rules", "approved_history"],
   identify_statement_schema: ["statement_structure"],
+  interpret_workbook: ["statement_structure", "category_definitions"],
+  discover_preferences: ["approved_history", "category_definitions", "written_rules"],
+  copilot_answer: ["sanitised_descriptions", "amounts_dates_currencies", "category_definitions"],
+  copilot_plan_action: ["sanitised_descriptions", "category_definitions", "written_rules"],
 };
 
 export interface ConsentRecord {

@@ -15,7 +15,7 @@ import { ACCOUNT_KINDS, TRANSACTION_TYPES, interpretedDocument, ruleInput } from
 import type { StatementSchemaProposal } from "@/lib/finance/schema-proposal";
 import { redact, redactWithMap, untrusted } from "./privacy";
 import { buildStatementSchemaRequest, statementSchemaInput, statementSchemaReply, validateStatementSchema, type StatementSchemaInput, type StatementSchemaReply } from "./statement-schema";
-import { buildClassifyTransactionsRequest, classifyTransactionsInput, classifyTransactionsReply, validateClassifyTransactions, type ClassificationProposals, type ClassifyTransactionsInput, type ClassifyTransactionsReply } from "./transaction-classification";
+import { buildClassifyTransactionsRequest, classifyTransactionsInput, privateClassifyTransactionsInput, classifyTransactionsReply, validateClassifyTransactions, type ClassificationProposals, type ClassifyTransactionsInput, type ClassifyTransactionsReply } from "./transaction-classification";
 import { SKILL_SECTIONS as S } from "./skill-instructions.generated";
 import type { AiOperation, LlmRequest } from "./types";
 
@@ -36,6 +36,8 @@ export type Validated<T> = { ok: true; data: T; notes: string[] } | { ok: false;
 export interface OperationSpec<I, R, T> {
   operation: AiOperation;
   input: z.ZodType<I>;
+  /** Package B: the input schema for (sanitised) personal data, via the private gateway only. Absent = never. */
+  privateInput?: z.ZodType<I>;
   reply: z.ZodType<R>;
   build(input: I): LlmRequest;
   /** Engine-level validation of a schema-valid reply. */
@@ -429,6 +431,7 @@ export const insights: OperationSpec<z.infer<typeof insightsInput>, InsightsRepl
 export const identifyStatementSchema: OperationSpec<StatementSchemaInput, StatementSchemaReply, StatementSchemaProposal> = {
   operation: "identify_statement_schema",
   input: statementSchemaInput,
+  privateInput: statementSchemaInput,
   reply: statementSchemaReply,
   build: buildStatementSchemaRequest,
   validate: validateStatementSchema,
@@ -441,6 +444,7 @@ export const identifyStatementSchema: OperationSpec<StatementSchemaInput, Statem
 export const classifyTransactions: OperationSpec<ClassifyTransactionsInput, ClassifyTransactionsReply, ClassificationProposals> = {
   operation: "classify_transactions",
   input: classifyTransactionsInput,
+  privateInput: privateClassifyTransactionsInput,
   reply: classifyTransactionsReply,
   build: buildClassifyTransactionsRequest,
   validate: validateClassifyTransactions,

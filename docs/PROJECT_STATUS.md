@@ -15,14 +15,15 @@ Plan and owner setup: [PACKAGE_B_PLAN.md](PACKAGE_B_PLAN.md). Privacy evaluation
 
 Not activated: no Supabase project, no personal-data AI, no billing, no real data.
 
-## Milestone: Phase 1B.2 complete — production verified ✅ (owner, 2026-12-01)
+## Milestone: Package A (Phases 1A–1B.2) production-accepted and CLOSED ✅ (owner, 2026-12-01)
 
 | | |
 |---|---|
 | Merge | PR #10 → `main` (`9f12847`); Vercel Production deployed |
 | Live Gemini connection | 8/8, 1,093 ms |
 | Classification | Synthetic Profile A with the Spanish statement: 6/6 imported and classified. Three AI proposals bulk-accepted; refund and card repayment confirmed individually. EUR amounts and dates preserved; no AUD conversion invented; November remains unapproved |
-| Pending | Browser check that personal profiles show no AI classification action |
+| Personal-profile security smoke test | **Passed**: a non-demo personal profile showed Local mode and stated that private-data AI processing is disabled |
+| Observation | The cached provider-connectivity badge stayed visible under the local-only personal profile. Provider connectivity is now separated from profile-specific authorisation (Package B UI: "AI provider" vs "This profile") |
 | UX observations recorded | (1) All Transactions labels a rule-based item "Your decision": provenance is retained (`user_rule` plus rule id); `layerOf()` groups confirmed rules with user decisions. (2) Classification completion is not distinguished from pending currency conversion. Both are planned for the UX package (PACKAGE_B_PLAN §3.1) |
 
 ## Phase 1B.2 — transaction intelligence ✅ (development record)

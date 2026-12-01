@@ -28,7 +28,11 @@ export type AiErrorCode =
   | "bad_request"
   | "workflow_gate" // the workflow step does not allow this operation (message names the missing prerequisite)
   | "context_unsupported" // insights: this financial view cannot be reproduced from the approved synthetic dataset
-  | "context_mismatch"; // insights: the server's reconstructed context differs from the browser's approved figures
+  | "context_mismatch" // insights: the server's reconstructed context differs from the browser's approved figures
+  | "private_ai_disabled" // personal-data AI is not activated (provider attestation, accounts or prices missing)
+  | "unauthenticated" // personal-data AI: no valid sign-in
+  | "consent_required" // personal-data AI: no current consent for this operation
+  | "budget_exhausted"; // personal-data AI: the profile's annual AI budget is used up
 
 export interface LlmRequest {
   /** Fixed, reusable instructions (from the reconciliation skill). Never contains user data. */

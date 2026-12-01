@@ -37,6 +37,10 @@ export function providerName(provider: string | null | undefined): string {
 /** Fixed wording per error code: raw provider or validation messages are never shown. */
 const REASONS: Record<AiErrorCode, string> = {
   ai_disabled: "no AI provider is configured (local mode)",
+  private_ai_disabled: "personal-data AI is not activated on this server",
+  unauthenticated: "you need to sign in again",
+  consent_required: "this profile has not consented to this AI request",
+  budget_exhausted: "this profile's AI budget for the year is used up",
   access_code_required: "live AI needs the owner's access code (Settings → AI assistance)",
   missing_credentials: "the server has no API key for the AI provider",
   invalid_credentials: "the AI provider rejected the server's API key as invalid",

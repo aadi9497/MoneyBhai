@@ -375,7 +375,7 @@ describe("9. Private financial data stays out of external AI processing", () => 
 
   it("a personal profile's data is refused in the default (demo) configuration", async () => {
     const rt = serverRuntime(new ScriptedGemini(goodReply));
-    const out = await rt.run({ operation: "insights", profileId: "someone", origin: { kind: "user", consent: true }, input: { currency: "USD", period: "All", metrics: [] } });
+    const out = await rt.run({ operation: "insights", profileId: "someone", origin: { kind: "private", grant: {} }, input: { currency: "USD", period: "All", metrics: [] } });
     expect(out.error?.code).toBe("policy_denied");
   });
 });

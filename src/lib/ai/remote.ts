@@ -22,7 +22,9 @@ export class RemoteAiRunner implements AiRunner {
         : request.origin.kind === "approved_fixture"
           ? // The structural context of the ACTUAL uploaded file, plus its fingerprint; the server verifies both.
             { operation: request.operation, fixture: { sha256: request.origin.sha256 }, profileId: request.profileId, input: request.input }
-          : { operation: request.operation, profileId: request.profileId, consent: request.origin.consent, input: request.input };
+          : null;
+      // Personal data never goes through this runner: it uses the signed-in private client (src/lib/cloud/private-ai.ts).
+      if (!body) throw new Error("Personal data is sent only through the private AI client.");
     try {
       const res = await doFetch(this.options.endpoint ?? "/api/ai", { method: "POST", headers: { "content-type": "application/json", ...(this.options.accessCode ? { "x-moneybhai-ai-code": this.options.accessCode } : {}) }, body: JSON.stringify(body) });
       const payload = (await res.json()) as AiOutcome<T> | { error: { code: string; message: string } };
