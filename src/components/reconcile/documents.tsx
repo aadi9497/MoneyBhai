@@ -49,6 +49,10 @@ async function toDoc(name: string, bytes: Uint8Array): Promise<Doc> {
   return { id, name, fingerprint, kind: "tabular", sheets: [{ name, rows: parseCsvText(text).rows, summaryRowIndices: new Set() }], xlsx: false };
 }
 
+const linesOf = (pages: TextPage[]) => pages.flatMap((p) => p.lines.map((l) => l.text)).join("\n");
+/** True only when the uploaded text statement IS MoneyBhai's built-in synthetic sample (by content, not by name). */
+const isBuiltInSample = (doc: Extract<Doc, { kind: "text" }>) => !doc.pdf && linesOf(doc.pages) === linesOf(plainTextPages(DEMO_DATASET.text.text));
+
 const guessAccount = (ws: Workspace, text: string) => {
   const hits = ws.engine.accounts.filter((a) => !a.archived && a.last4 && text.includes(a.last4));
   return hits.length === 1 ? hits[0].id : "";
@@ -159,7 +163,8 @@ function DocCard({ doc, month, aiOn, onRemove }: { doc: Doc; month: string; aiOn
         {!accountId ? (
           <p className="text-sm text-ink-muted">Choose the account first. If it is a new account, add it in the Sources step (or in Settings) and come back.</p>
         ) : doc.kind === "tabular" ? (
-          <TabularDoc doc={doc} accountId={accountId} month={month} aiOn={aiOn} />
+          // Keyed by account: a mapping verified for one account (currency, kind) is never carried to another.
+          <TabularDoc key={accountId} doc={doc} accountId={accountId} month={month} aiOn={aiOn} />
         ) : (
           <TextDoc doc={doc} accountId={accountId} month={month} aiOn={aiOn} />
         )}
@@ -320,15 +325,22 @@ function TextDoc({ doc, accountId, month, aiOn }: { doc: Extract<Doc, { kind: "t
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={!dateFormat || !unsigned} onClick={() => setReading({ doc: readStatementLines(doc.pages, { dateFormat: dateFormat as StatementDateFormat, currency: account.currency, unsigned: unsigned as "money_out" }), source: "Read by MoneyBhai's line reader (deterministic, no AI) — check every row." })}>Read transaction lines</Button>
-        {aiOn && (
+        {aiOn && isBuiltInSample(doc) && (
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiInterpretText(new RemoteAiRunner({ accessCode: aiCode }), ws!, { fileName: doc.name, pages: doc.pages, accountId }, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
             const r = describeAiResult(out);
             if (r.usable && r.data) { setError(null); setReading({ doc: r.data, source: `${r.label}; every row was checked against its line.` }); }
             else setError(`${r.label}. Use “Read transaction lines” instead (no AI).`);
-          }}><Bot className="size-4" aria-hidden /> Ask AI to read it</Button>
+          }}><Bot className="size-4" aria-hidden /> Ask AI to read the built-in sample</Button>
         )}
       </div>
+      {aiOn && (
+        <p className="text-xs text-ink-muted" data-testid="text-ai-note">
+          {isBuiltInSample(doc)
+            ? "Demonstration: live AI reads MoneyBhai's built-in synthetic sample statement (the server's own copy, identical to this file); every row it returns is checked against this file's lines."
+            : "AI reading of PDF and text statements is planned for a later milestone. This file is read on this device by MoneyBhai's line reader (no AI); nothing is sent."}
+        </p>
+      )}
       {reading && (
         <div className="space-y-2">
           <Badge tone={reading.doc.by === "deterministic-line-reader" ? "neutral" : "caution"} className="max-w-full whitespace-normal rounded-lg">{reading.source}</Badge>

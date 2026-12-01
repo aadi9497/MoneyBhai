@@ -181,6 +181,8 @@ export interface DraftRow {
   rowRef: number;
   txnDate: string;
   postingDate: string | null;
+  /** Value date, when the statement has one (evidence only; never the transaction date). */
+  valueDate?: string | null;
   dateUncertain: boolean;
   description: string;
   merchant: string;
@@ -287,6 +289,13 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
       if (!parsed.ok) return fail(`Date: ${parsed.error}`);
       txnDate = parsed.isoDate;
     }
+    let valueDate: string | null = null;
+    const rawValue = cell(mapping.valueDateColumn);
+    if (rawValue) {
+      const parsed = parseStatementDate(rawValue, mapping.dateFormat);
+      if (!parsed.ok) return fail(`Value date: ${parsed.error}`);
+      valueDate = parsed.isoDate;
+    }
     const dateSource: DraftRow["dateSource"] = txnDate ? "transaction" : "posting";
     // Posting date only: usable as the transaction date only when the user confirmed it for this statement.
     const dateUncertain = !txnDate && !!postingDate && !mapping.postingDateIsTransactionDate;
@@ -342,6 +351,7 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
       rowRef,
       txnDate,
       postingDate,
+      ...(valueDate ? { valueDate } : {}),
       dateUncertain,
       dateSource,
       description,

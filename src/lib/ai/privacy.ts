@@ -20,6 +20,8 @@ export type FixtureVerifier = (sha256: string, operation: string, input: unknown
 export interface PolicyDecision {
   allowed: boolean;
   reason: string;
+  /** Server-side approved fixtures: the input rebuilt from canonical content; the model request is built from it. */
+  canonicalInput?: unknown;
 }
 
 export function checkDataPolicy(

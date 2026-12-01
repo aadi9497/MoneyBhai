@@ -1,5 +1,5 @@
 {
- "description": "Phase 1B.1 statement-structure evaluation set. Entirely synthetic. 'roles' = acceptable roles per column (used to score LIVE model answers); 'ideal' = a correct reply (used ONLY by mocked unit tests); 'answers' = the user's confirmations; 'expect' = the deterministic outcome (money totals worked out by hand from the rows).",
+ "description": "Phase 1B.1 statement-structure evaluation set. Entirely synthetic. 'roles' = acceptable roles per column (used to score LIVE model answers); 'ideal' = a correct reply (used ONLY by mocked unit tests); 'answers' = the user's confirmations; 'expect' = the deterministic outcome (money totals worked out by hand from the rows). 'rows' = the transaction-level expectation written by hand from each file: source row (0-based), dates, signed amount (minor units; sign = direction), original description, currency, and the rows that are not transactions.",
  "fixtures": [
   {
    "file": "us-checking-signed.csv",
@@ -128,6 +128,60 @@
     "transactions": 6,
     "moneyInMinor": 186240,
     "moneyOutMinor": 65215
+   },
+   "rows": {
+    "currency": "USD",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-11-03",
+      "postingDate": "2026-11-04",
+      "valueDate": null,
+      "amountMinor": -675,
+      "description": "MAPLE STREET COFFEE ROASTERS"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-11-05",
+      "postingDate": "2026-11-05",
+      "valueDate": null,
+      "amountMinor": 185000,
+      "description": "PAYROLL DEPOSIT NORTHWIND LABS"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-14",
+      "postingDate": "2026-11-15",
+      "valueDate": null,
+      "amountMinor": -8410,
+      "description": "GREENLEAF MARKET #221"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-18",
+      "postingDate": "2026-11-18",
+      "valueDate": null,
+      "amountMinor": 1240,
+      "description": "REFUND GREENLEAF MARKET #221"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-21",
+      "postingDate": "2026-11-22",
+      "valueDate": null,
+      "amountMinor": -6130,
+      "description": "CITY WATER UTILITY AUTOPAY"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-27",
+      "postingDate": "2026-11-28",
+      "valueDate": null,
+      "amountMinor": -50000,
+      "description": "ONLINE TRANSFER TO SAVINGS ...4821"
+     }
+    ],
+    "notTransactions": []
    }
   },
   {
@@ -149,6 +203,7 @@
      "transaction_date"
     ],
     "1": [
+     "value_date",
      "posting_date",
      "ignore"
     ],
@@ -183,7 +238,7 @@
      {
       "index": 1,
       "header": "Value Dt",
-      "role": "posting_date",
+      "role": "value_date",
       "evidence": "header and values"
      },
      {
@@ -274,6 +329,69 @@
     "transactions": 6,
     "moneyInMinor": 8545650,
     "moneyOutMinor": 1088725
+   },
+   "rows": {
+    "currency": "INR",
+    "transactions": [
+     {
+      "row": 6,
+      "txnDate": "2026-11-02",
+      "postingDate": null,
+      "valueDate": "2026-11-02",
+      "amountMinor": -12000,
+      "description": "UPI/6045123398/CHAIWALA CORNER/chaiwala@okbank"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-05",
+      "postingDate": null,
+      "valueDate": "2026-11-05",
+      "amountMinor": 8500000,
+      "description": "NEFT CR-SALARY NOV-FICTIVE SOFTWARE PVT LTD"
+     },
+     {
+      "row": 8,
+      "txnDate": "2026-11-13",
+      "postingDate": null,
+      "valueDate": "2026-11-13",
+      "amountMinor": -345650,
+      "description": "POS FRESHMART SUPERSTORE"
+     },
+     {
+      "row": 9,
+      "txnDate": "2026-11-18",
+      "postingDate": null,
+      "valueDate": "2026-11-18",
+      "amountMinor": 45650,
+      "description": "UPI/6045998123/REFUND FRESHMART/freshmart@okbank"
+     },
+     {
+      "row": 10,
+      "txnDate": "2026-11-24",
+      "postingDate": null,
+      "valueDate": "2026-11-24",
+      "amountMinor": -500000,
+      "description": "ATM CASH WDL SECTOR 9"
+     },
+     {
+      "row": 11,
+      "txnDate": "2026-11-29",
+      "postingDate": null,
+      "valueDate": "2026-11-29",
+      "amountMinor": -231075,
+      "description": "ELECTRICITY BILL PAY STATE POWER"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 5,
+      "why": "opening balance (summary row)"
+     },
+     {
+      "row": 12,
+      "why": "TOTAL (summary row)"
+     }
+    ]
    }
   },
   {
@@ -407,6 +525,73 @@
     "transactions": 7,
     "moneyInMinor": 46230,
     "moneyOutMinor": 44545
+   },
+   "rows": {
+    "currency": "GBP",
+    "transactions": [
+     {
+      "row": 2,
+      "txnDate": "2026-11-03",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -485,
+      "description": "CORNER BAKERY LEEDS"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-06",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 45000,
+      "description": "FLATMATE RENT SHARE REF FLAT 2"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-10",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -14200,
+      "description": "COUNCIL TAX NORTHSHIRE"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-15",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -3860,
+      "description": "RAIL TICKETS ONLINE"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-19",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -6000,
+      "description": "CASH MACHINE HIGH ST"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-25",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -20000,
+      "description": "TRANSFER TO ISA SAVINGS"
+     },
+     {
+      "row": 8,
+      "txnDate": "2026-11-28",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 1230,
+      "description": "REFUND RAIL TICKETS ONLINE"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 1,
+      "why": "brought forward: date but no amount"
+     }
+    ]
    }
   },
   {
@@ -421,15 +606,16 @@
     "semicolon separated",
     "1.234,56 numbers",
     "unsigned amounts with S/H (Soll/Haben) indicator",
-    "booking vs value date",
+    "booking date vs value date, and no transaction date at all",
     "old/new balance lines"
    ],
    "roles": {
     "0": [
-     "transaction_date",
-     "posting_date"
+     "posting_date",
+     "transaction_date"
     ],
     "1": [
+     "value_date",
      "posting_date",
      "ignore"
     ],
@@ -455,13 +641,13 @@
      {
       "index": 0,
       "header": "Buchungstag",
-      "role": "transaction_date",
+      "role": "posting_date",
       "evidence": "header and values"
      },
      {
       "index": 1,
       "header": "Wertstellung",
-      "role": "posting_date",
+      "role": "value_date",
       "evidence": "header and values"
      },
      {
@@ -536,12 +722,18 @@
       "evidence": "Neuer Kontostand"
      }
     ],
-    "ambiguities": [],
+    "ambiguities": [
+     {
+      "topic": "posting_date",
+      "question": "The file has a booking date (Buchungstag) and a value date (Wertstellung) but no purchase date. Use the booking date as the transaction date?",
+      "columnIndex": 0
+     }
+    ],
     "confidence": "high"
    },
    "answers": {
-    "exclusions": "yes",
-    "date_role": "as_proposed"
+    "posting_date": "yes",
+    "exclusions": "yes"
    },
    "expect": {
     "amountMode": "unsigned_direction",
@@ -549,8 +741,8 @@
     "decimalSeparator": ",",
     "positiveMeans": null,
     "confirmations": [
-     "date_role",
-     "exclusions"
+     "exclusions",
+     "posting_date"
     ],
     "excludedRows": [
      3,
@@ -559,6 +751,69 @@
     "transactions": 6,
     "moneyInMinor": 246999,
     "moneyOutMinor": 105625
+   },
+   "rows": {
+    "currency": "EUR",
+    "transactions": [
+     {
+      "row": 4,
+      "txnDate": "2026-11-03",
+      "postingDate": "2026-11-03",
+      "valueDate": "2026-11-03",
+      "amountMinor": -480,
+      "description": "BÄCKEREI SONNENKORN"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-05",
+      "postingDate": "2026-11-05",
+      "valueDate": "2026-11-05",
+      "amountMinor": 245000,
+      "description": "ARBEITGEBER BEISPIEL GMBH"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-10",
+      "postingDate": "2026-11-10",
+      "valueDate": "2026-11-10",
+      "amountMinor": -7800,
+      "description": "STADTWERKE NORDHEIM"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-14",
+      "postingDate": "2026-11-14",
+      "valueDate": "2026-11-15",
+      "amountMinor": -2345,
+      "description": "DROGERIE KLEEBLATT"
+     },
+     {
+      "row": 8,
+      "txnDate": "2026-11-20",
+      "postingDate": "2026-11-20",
+      "valueDate": "2026-11-20",
+      "amountMinor": 1999,
+      "description": "ONLINESHOP WERKSTATT"
+     },
+     {
+      "row": 9,
+      "txnDate": "2026-11-27",
+      "postingDate": "2026-11-27",
+      "valueDate": "2026-11-27",
+      "amountMinor": -95000,
+      "description": "HAUSVERWALTUNG LINDENHOF"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 3,
+      "why": "old balance: no date"
+     },
+     {
+      "row": 10,
+      "why": "new balance: no date"
+     }
+    ]
    }
   },
   {
@@ -579,6 +834,7 @@
      "transaction_date"
     ],
     "1": [
+     "value_date",
      "posting_date",
      "ignore"
     ],
@@ -606,7 +862,7 @@
      {
       "index": 1,
       "header": "Fecha valor",
-      "role": "posting_date",
+      "role": "value_date",
       "evidence": "header and values"
      },
      {
@@ -688,6 +944,60 @@
     "transactions": 6,
     "moneyInMinor": 102400,
     "moneyOutMinor": 8600
+   },
+   "rows": {
+    "currency": "EUR",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-11-02",
+      "postingDate": null,
+      "valueDate": "2026-11-03",
+      "amountMinor": -350,
+      "description": "CAFETERÍA LA PLAZA"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-11-04",
+      "postingDate": null,
+      "valueDate": "2026-11-05",
+      "amountMinor": -1290,
+      "description": "FARMACIA SAN ROQUE"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-06",
+      "postingDate": null,
+      "valueDate": "2026-11-07",
+      "amountMinor": -2400,
+      "description": "LIBRERÍA EL FARO"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-08",
+      "postingDate": null,
+      "valueDate": "2026-11-09",
+      "amountMinor": 2400,
+      "description": "DEVOLUCIÓN LIBRERÍA EL FARO"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-10",
+      "postingDate": null,
+      "valueDate": "2026-11-11",
+      "amountMinor": -4560,
+      "description": "GASOLINERA LOS PINOS"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-12",
+      "postingDate": null,
+      "valueDate": "2026-11-12",
+      "amountMinor": 100000,
+      "description": "PAGO TARJETA DESDE CUENTA"
+     }
+    ],
+    "notTransactions": []
    }
   },
   {
@@ -827,6 +1137,60 @@
     "transactions": 6,
     "moneyInMinor": 1540,
     "moneyOutMinor": 19950
+   },
+   "rows": {
+    "currency": "JPY",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-11-02",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -480,
+      "description": "カフェ　ミドリ"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-11-07",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -3280,
+      "description": "スーパーマーケット　サクラ"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-12",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -12600,
+      "description": "電車定期券　シティライン"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-15",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -1540,
+      "description": "書店　ホンノモリ"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-20",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 1540,
+      "description": "書店　ホンノモリ（返品）"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-26",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -2050,
+      "description": "ドラッグストア　アオバ"
+     }
+    ],
+    "notTransactions": []
    }
   },
   {
@@ -961,6 +1325,65 @@
     "transactions": 5,
     "moneyInMinor": 211250,
     "moneyOutMinor": 119065
+   },
+   "rows": {
+    "currency": "EUR",
+    "transactions": [
+     {
+      "row": 2,
+      "txnDate": "2026-11-03",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -320,
+      "description": "BOULANGERIE DU MOULIN"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-14",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 210000,
+      "description": "VIREMENT SALAIRE ENTREPRISE FICTIVE"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-17",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -8745,
+      "description": "SUPERMARCHÉ LES HALLES"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-21",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 1250,
+      "description": "REMBOURSEMENT SUPERMARCHÉ LES HALLES"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-28",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -110000,
+      "description": "LOYER APPARTEMENT"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 1,
+      "why": "initial balance: no date"
+     },
+     {
+      "row": 3,
+      "why": "embedded instruction text: no date, no amount"
+     },
+     {
+      "row": 8,
+      "why": "final balance: no date"
+     }
+    ]
    }
   },
   {
@@ -1070,6 +1493,44 @@
     "transactions": 4,
     "moneyInMinor": 0,
     "moneyOutMinor": 7025
+   },
+   "rows": {
+    "currency": "USD",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-02-01",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -1800,
+      "description": "ORCHARD STALL"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-04-03",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -250,
+      "description": "TOWN LIBRARY FINE"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-06-05",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -975,
+      "description": "HARBOUR FERRY"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-08-07",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -4000,
+      "description": "REIMBURSEMENT RECEIVED"
+     }
+    ],
+    "notTransactions": []
    }
   }
  ]

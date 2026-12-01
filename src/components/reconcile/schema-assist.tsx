@@ -20,7 +20,7 @@ export interface AppliedSchema {
 }
 
 const ROLE_TEXT: Record<string, string> = {
-  transaction_date: "Transaction date", posting_date: "Posting / value date", description: "Description (merchant, payee)", memo: "Memo / details", amount: "Amount",
+  transaction_date: "Transaction date", posting_date: "Posting / booking date", value_date: "Value date (evidence only)", description: "Description (merchant, payee)", memo: "Memo / details", amount: "Amount",
   debit: "Money out (debit)", credit: "Money in (credit)", direction: "Direction indicator", balance: "Balance", currency: "Currency", reference: "Reference",
   bank_category: "Bank's category", bank_type: "Bank's type", ignore: "Not used",
 };
@@ -45,7 +45,9 @@ export function SchemaAssist({ rows, fingerprint, accountId, currency, accountKi
 }) {
   const { ws, demo, ai, aiCode } = useFinance();
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<AiOutcome<StatementSchemaProposal> | null>(null);
+  // Each result is bound to the exact file (fingerprint) and rows it was made for; it is never shown for another.
+  const [result, setResult] = useState<{ fingerprint: string; rows: string[][]; outcome: AiOutcome<StatementSchemaProposal> } | null>(null);
+  const outcome = result && result.fingerprint === fingerprint && result.rows === rows ? result.outcome : null;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const approved = APPROVED_FIXTURE_SHA256.has(fingerprint);
   const view = outcome ? describeAiResult(outcome) : null;
@@ -73,7 +75,8 @@ export function SchemaAssist({ rows, fingerprint, accountId, currency, accountKi
   async function analyse() {
     setBusy(true);
     setAnswers({});
-    setOutcome(await aiIdentifyStatementSchema(new RemoteAiRunner({ accessCode: aiCode }), ws!, { rows, accountId, sha256: fingerprint, summaryRowIndices }));
+    const out = await aiIdentifyStatementSchema(new RemoteAiRunner({ accessCode: aiCode }), ws!, { rows, accountId, sha256: fingerprint, summaryRowIndices });
+    setResult({ fingerprint, rows, outcome: out });
     setBusy(false);
   }
 

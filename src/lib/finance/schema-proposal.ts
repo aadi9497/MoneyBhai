@@ -22,14 +22,14 @@
 import { parseStatementDate, STATEMENT_DATE_FORMATS, type StatementDateFormat } from "@/lib/dates";
 import { isCurrencyCode, minorUnitExponent, parseDecimalAmount } from "@/lib/money";
 import { cleanAmountText, detectDateFormats, directionOf, inferSign, type ColumnRole } from "./columns";
-import { applyMapping, directionWith, type ApplyMappingResult } from "./csv";
+import { applyMapping, directionWith, suggestMapping, type ApplyMappingResult } from "./csv";
 import type { ColumnMapping } from "./types";
 
 // ---------------------------------------------------------------------------
 // Proposal shape (the AI operation validates replies into this)
 // ---------------------------------------------------------------------------
 
-export const CANONICAL_ROLES = ["transaction_date", "posting_date", "description", "memo", "amount", "debit", "credit", "direction", "balance", "currency", "reference", "bank_category", "bank_type", "ignore"] as const;
+export const CANONICAL_ROLES = ["transaction_date", "posting_date", "value_date", "description", "memo", "amount", "debit", "credit", "direction", "balance", "currency", "reference", "bank_category", "bank_type", "ignore"] as const;
 export type CanonicalRole = (typeof CANONICAL_ROLES)[number];
 export const ROW_KINDS = ["preamble", "header", "transaction", "opening_balance", "closing_balance", "total", "note", "other_non_transaction"] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
@@ -52,6 +52,7 @@ export interface StatementSchemaProposal {
 const ROLE_FIELD: Record<Exclude<CanonicalRole, "ignore">, keyof ColumnMapping> = {
   transaction_date: "dateColumn",
   posting_date: "postingDateColumn",
+  value_date: "valueDateColumn",
   description: "descriptionColumn",
   memo: "memoColumn",
   amount: "amountColumn",
@@ -66,7 +67,7 @@ const ROLE_FIELD: Record<Exclude<CanonicalRole, "ignore">, keyof ColumnMapping> 
 };
 /** The UI's existing role vocabulary for each canonical role. */
 export const CANONICAL_TO_COLUMN_ROLE: Record<CanonicalRole, ColumnRole> = {
-  transaction_date: "date", posting_date: "posting_date", description: "description", memo: "memo", amount: "amount", debit: "debit", credit: "credit",
+  transaction_date: "date", posting_date: "posting_date", value_date: "ignore", description: "description", memo: "memo", amount: "amount", debit: "debit", credit: "credit",
   direction: "direction", balance: "balance", currency: "currency", reference: "reference", bank_category: "bank_category", bank_type: "bank_type", ignore: "ignore",
 };
 
@@ -79,27 +80,31 @@ const AMOUNT_LIKE = /^[(+-]?\s*(?:[$€£₹¥]|[A-Z]{3}\s)?\s*[(+-]?\d[\d.,' �
 const isDateCell = (v: string) => STATEMENT_DATE_FORMATS.some((f) => parseStatementDate(v, f).ok);
 
 /**
- * One cell as it may leave the device. Dates and amounts are kept exactly (their
- * format is the structure being identified); in any other text, long digit runs
- * keep only their last four digits, and IBANs, e-mail addresses and payment
- * handles are masked. Idempotent.
+ * One cell as it may leave the device. Dates and amounts are kept exactly (their format is the structure
+ * being identified). Everything that identifies an account, card, reference or person's handle is removed
+ * completely — no digits are kept: IBANs → [iban], e-mail → [email], payment handles → [handle], masked
+ * account suffixes (…4821, XXXX4821, ending 4821) → [account], mixed letter/digit references → [ref],
+ * any other run of 5+ digits → [number]. Ungrouped integers of 5+ digits are treated as numbers, not
+ * amounts (references look like that; grouped amounts such as 12,600 keep their structure). Idempotent.
  */
 export function sanitizeCell(raw: string): string {
   const v = (raw ?? "").trim().slice(0, MAX_CELL);
   if (!v) return "";
   if (isDateCell(v)) return v;
   if (AMOUNT_LIKE.test(v)) {
-    const digits = v.replace(/\D/g, "");
-    if (/[.,]\d{1,3}\)?\s*-?\s*(?:DR|CR|Dr|Cr)?\.?\s*(?:[$€£₹¥]|\s[A-Z]{3})?$/.test(v) || digits.length <= 7) return v;
+    const hasDecimals = /[.,]\d{1,3}\)?\s*-?\s*(?:DR|CR|Dr|Cr)?\.?\s*(?:[$€£₹¥]|\s[A-Z]{3})?$/.test(v);
+    const grouped = /\d[,.'\u00a0\u202f ]\d{2,3}(?!\d)/.test(v);
+    const digits = v.replace(/\D/g, "").length;
+    if (hasDecimals || grouped || digits <= 4) return v;
   }
   return v
-    .replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){10,30}\b/g, (m) => `[iban …${m.replace(/\s/g, "").slice(-4)}]`)
+    .replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){10,30}\b/g, "[iban]")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
     .replace(/\b[\w.-]{2,}@[A-Za-z][\w-]{1,}\b/g, "[handle]")
-    .replace(/(?<![\d.,])\d[\d -]{3,}\d(?![\d.,]*\d)/g, (m) => {
-      const digits = m.replace(/\D/g, "");
-      return digits.length < 5 ? m : `[number …${digits.slice(-4)}]`;
-    });
+    .replace(/\b(?:ending(?:\s+in)?|a\/c(?:\s*no\.?)?|acct\.?(?:\s*no\.?)?|account\s*(?:no\.?|number))\s*[:#]?\s*[Xx*]*\d{3,}\b/gi, "[account]")
+    .replace(/(?:\.{2,}|…|[Xx*#]{2,})\s?\d{2,6}\b/g, "[account]")
+    .replace(/\b(?=[A-Za-z0-9]*\d{5})(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{6,}\b/g, "[ref]")
+    .replace(/(?<![\d.,])\d[\d -]{3,}\d(?![\d.,]*\d)/g, (m) => (m.replace(/\D/g, "").length < 5 ? m : "[number]"));
 }
 
 export const sanitizeRow = (cells: readonly string[]) => cells.map(sanitizeCell);
@@ -150,6 +155,20 @@ export function statementContext(
   };
 }
 
+/**
+ * The complete model input for a file, built only from the file's rows and the chosen account's kind and
+ * currency. The browser and the server run this same function: the server rebuilds the input from its own
+ * copy of an approved synthetic fixture and accepts a request only if the browser's input is identical.
+ */
+export function buildStatementContext(rows: string[][], account: { kind: string; currency: string }, summaryRowIndices?: ReadonlySet<number>): StatementContext {
+  const s = suggestMapping(rows, { accountKind: account.kind, summaryRowIndices });
+  const local = applyMapping(rows, s.mapping, account.currency, { summaryRowIndices });
+  return statementContext(rows, {
+    account: { kind: account.kind, currency: account.currency },
+    deterministic: { headerRow: s.mapping.headerRow, roles: s.roles, dateFormatCandidates: s.dateFormatCandidates, decimalSeparator: s.mapping.decimalSeparator, sufficient: deterministicSufficient(s, local) },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 2. Verification against the whole file
 // ---------------------------------------------------------------------------
@@ -197,7 +216,7 @@ export interface ProposalVerification {
 }
 
 const norm = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
-const DATE_ROLES: CanonicalRole[] = ["transaction_date", "posting_date"];
+const DATE_ROLES: CanonicalRole[] = ["transaction_date", "posting_date", "value_date"];
 const AMOUNT_ROLES: CanonicalRole[] = ["amount", "debit", "credit", "balance"];
 
 /** The proposal's column roles as a mapping. Date format and sign come from the proposal only as placeholders. */
@@ -207,6 +226,7 @@ export function proposalToMapping(p: StatementSchemaProposal): ColumnMapping {
     dateColumn: null,
     dateFormat: (STATEMENT_DATE_FORMATS as readonly string[]).includes(p.date.format) ? (p.date.format as StatementDateFormat) : "YYYY-MM-DD",
     postingDateColumn: null,
+    valueDateColumn: null,
     postingDateIsTransactionDate: false,
     descriptionColumn: null,
     amountMode: p.amount.mode === "debit_credit" ? "debit_credit" : p.amount.mode === "amount_with_indicator" ? "unsigned_direction" : "signed",
@@ -348,17 +368,21 @@ export function verifyProposal(
         options: dateFormatCandidates.map((f) => ({ value: f, label: f })), proposed: dateFormatCandidates.includes(proposed as StatementDateFormat) ? proposed : null,
       });
     }
-    // Two different dates per row: which one is the transaction date decides the month — never on the model's word alone.
-    if (has("transaction_date") && has("posting_date")) {
+    // Several dates per row (transaction, posting, value): which one is the transaction date decides the
+    // month — never on the model's word alone when they differ.
+    if (has("transaction_date")) {
       const txn = used.find((c) => c.role === "transaction_date")!;
-      const post = used.find((c) => c.role === "posting_date")!;
-      const differ = dataIdx.filter((i) => at(i, "transaction_date") && at(i, "posting_date") && at(i, "transaction_date") !== at(i, "posting_date"));
-      if (differ.length) {
-        const e = differ[0];
+      const others = used.filter((c) => c.role === "posting_date" || c.role === "value_date");
+      const differing = others.map((o) => ({ o, rows: dataIdx.filter((i) => at(i, "transaction_date") && at(i, o.role) && at(i, "transaction_date") !== at(i, o.role)) })).filter((d) => d.rows.length);
+      if (differing.length) {
+        const { o, rows: diff } = differing[0];
         confirmations.push({
           id: "date_role", topic: "date_role", question: "Which column holds the date the transaction happened?",
-          why: `“${txn.header}” and “${post.header}” differ on ${differ.length} row(s) (e.g. row ${e + 1}: ${at(e, "transaction_date")} vs ${at(e, "posting_date")}). The transaction date decides which month a transaction belongs to.`,
-          options: [{ value: "as_proposed", label: `“${txn.header}” (the other is the posting/value date)` }, { value: "swapped", label: `“${post.header}” (the other is the posting/value date)` }],
+          why: `“${txn.header}” and “${o.header}” differ on ${diff.length} row(s) (e.g. row ${diff[0] + 1}: ${at(diff[0], "transaction_date")} vs ${at(diff[0], o.role)}). The transaction date decides which month a transaction belongs to; posting and value dates are kept as evidence.`,
+          options: [
+            { value: "as_proposed", label: `“${txn.header}” (AI's choice)` },
+            ...differing.map((d) => ({ value: `col:${d.o.index}`, label: `“${d.o.header}” (AI called it the ${d.o.role.replace("_", " ")})` })),
+          ],
           proposed: "as_proposed",
         });
       }
@@ -459,7 +483,9 @@ export function verifyProposal(
 
   // The model's own open questions are shown to the user and must be acknowledged.
   p.ambiguities.forEach((a, n) => {
-    if ((a.topic === "date_format" && confirmations.some((c) => c.topic === "date_format")) || (a.topic === "sign_convention" && confirmations.some((c) => c.topic === "sign"))) return;
+    // A question MoneyBhai already asks deterministically is not asked twice.
+    const covers: Partial<Record<(typeof AMBIGUITY_TOPICS)[number], ConfirmationTopic[]>> = { date_format: ["date_format"], sign_convention: ["sign"], posting_date: ["posting_date", "date_role"], number_format: ["number_format"], row_type: ["row_type", "exclusions"] };
+    if ((covers[a.topic] ?? []).some((t) => confirmations.some((c) => c.topic === t))) return;
     confirmations.push({ id: `ai_question_${n}`, topic: "ai_question", question: a.question, why: `Raised by the AI about ${a.topic.replace(/_/g, " ")}${a.columnIndex !== null ? ` (column ${a.columnIndex + 1})` : ""}. Check the mapping; change it manually if it is wrong.`, options: [{ value: "checked", label: "I have checked this" }], proposed: null });
   });
 
@@ -488,7 +514,12 @@ export function finaliseMapping(v: ProposalVerification, answers: Readonly<Recor
   if (answers.sign) mapping.positiveMeans = answers.sign as "money_in" | "money_out";
   if (answers.number_format) mapping.decimalSeparator = answers.number_format as "." | ",";
   if (answers.posting_date === "yes") mapping.postingDateIsTransactionDate = true;
-  if (answers.date_role === "swapped") [mapping.dateColumn, mapping.postingDateColumn] = [mapping.postingDateColumn, mapping.dateColumn];
+  if (answers.date_role?.startsWith("col:")) {
+    // The chosen column becomes the transaction date; the AI's transaction-date column takes its former role.
+    const chosen = Number(answers.date_role.slice(4));
+    const field = mapping.postingDateColumn === chosen ? "postingDateColumn" : mapping.valueDateColumn === chosen ? "valueDateColumn" : null;
+    if (field) [mapping.dateColumn, mapping[field]] = [chosen, mapping.dateColumn];
+  }
   const excluded = [
     ...(answers.exclusions === "yes" ? v.exclusions.map((e) => e.rowIndex) : []),
     ...v.confirmations.filter((c) => c.topic === "row_type" && answers[c.id] === "exclude").map((c) => Number(c.id.slice(4))),

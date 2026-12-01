@@ -6,8 +6,9 @@
  * functions (suggestions stay provisional; questions must be answered; rules
  * need the user's confirmation). Nothing here can approve a month.
  */
-import { applyMapping, suggestMapping } from "@/lib/finance/csv";
-import { deterministicSufficient, statementContext, type StatementContext, type StatementSchemaProposal } from "@/lib/finance/schema-proposal";
+import { suggestMapping } from "@/lib/finance/csv";
+import { buildStatementContext, type StatementContext, type StatementSchemaProposal } from "@/lib/finance/schema-proposal";
+import { APPROVED_FIXTURE_SHA256 } from "./approved-fixtures.generated";
 import { buildTxnViews, isLocked } from "@/lib/finance/reconcile";
 import type { TextPage } from "@/lib/files/pdf";
 import { money, toDecimalString } from "@/lib/money";
@@ -118,12 +119,7 @@ export async function aiMapTabular(rt: AiRuntime, ws: Workspace, doc: { fileName
 export function statementContextFor(ws: Workspace, doc: { rows: string[][]; accountId: string; summaryRowIndices?: ReadonlySet<number> }): StatementContext {
   const account = ws.engine.accounts.find((a) => a.id === doc.accountId);
   if (!account) throw new Error(`Unknown account ${doc.accountId}`);
-  const s = suggestMapping(doc.rows, { country: ws.engine.profile.country, accountKind: account.kind, summaryRowIndices: doc.summaryRowIndices });
-  const local = applyMapping(doc.rows, s.mapping, account.currency, { summaryRowIndices: doc.summaryRowIndices });
-  return statementContext(doc.rows, {
-    account: { kind: account.kind, currency: account.currency },
-    deterministic: { headerRow: s.mapping.headerRow, roles: s.roles, dateFormatCandidates: s.dateFormatCandidates, decimalSeparator: s.mapping.decimalSeparator, sufficient: deterministicSufficient(s, local) },
-  });
+  return buildStatementContext(doc.rows, { kind: account.kind, currency: account.currency }, doc.summaryRowIndices);
 }
 
 /**
@@ -132,6 +128,10 @@ export function statementContextFor(ws: Workspace, doc: { rows: string[][]; acco
  * every row against its allowlist before any model call. Nothing is substituted; the result is a proposal.
  */
 export async function aiIdentifyStatementSchema(rt: AiRuntime, ws: Workspace, doc: { rows: string[][]; accountId: string; sha256: string; summaryRowIndices?: ReadonlySet<number> }): Promise<AiOutcome<StatementSchemaProposal>> {
+  // Refused here, before anything is sent: only an approved synthetic test statement (by the fingerprint of the actual upload).
+  if (!APPROVED_FIXTURE_SHA256.has(doc.sha256)) {
+    return { operation: "identify_statement_schema", status: "error", liveAi: false, provider: "none", model: null, data: null, fallback: { label: "MoneyBhai's local column detection (no AI)", data: null }, provisional: true, error: { code: "policy_denied", message: "This file is not one of MoneyBhai's approved synthetic test statements; nothing was sent." }, notes: [] };
+  }
   return rt.run<StatementSchemaProposal>({
     operation: "identify_statement_schema",
     profileId: profileId(ws),

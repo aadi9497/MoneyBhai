@@ -64,6 +64,7 @@ interface Fixture {
   ideal: StatementSchemaReply;
   answers: Record<string, string>;
   expect: { amountMode: string; dateFormat: string; decimalSeparator: string; positiveMeans: string | null; confirmations: string[]; excludedRows: number[]; transactions: number; moneyInMinor: number; moneyOutMinor: number };
+  rows: { currency: string; transactions: { row: number; txnDate: string; amountMinor: number; description: string }[]; notTransactions: { row: number }[] };
 }
 const expected = JSON.parse(readFileSync(join(DIR, "expected.json"), "utf8")) as { fixtures: Fixture[] };
 const approved = buildApprovedFixtures();
@@ -110,15 +111,23 @@ for (const f of expected.fixtures) {
   const answers = { ...f.answers, ...Object.fromEntries(v.confirmations.filter((c) => !(c.id in f.answers)).map((c) => [c.id, c.topic === "row_type" ? "keep" : c.topic === "exclusions" ? "yes" : (c.options[0]?.value ?? "")])) };
   const fin = finaliseMapping(v, answers);
   const rec = fin.ok ? reconcileNormalisation(rows, fin.value.mapping, f.account.currency, new Set(fin.value.excludedRowIndices)) : null;
-  const outcomeOk = !!rec && rec.transactions === f.expect.transactions && rec.moneyInMinor === f.expect.moneyInMinor && rec.moneyOutMinor === f.expect.moneyOutMinor && rec.everyRowAccountedFor && rec.amountsMatchSource && rec.unreadableRows === 0;
+  // Transaction level: every expected row with its date, signed amount, description and currency; nothing extra.
+  const got = rec ? rec.result.rows.map((d) => ({ row: (fin.ok ? fin.value.mapping.headerRow : 0) + d.rowRef, txnDate: d.txnDate, amountMinor: d.amountMinor, description: d.description, currency: d.currency })) : [];
+  const rowMisses = f.rows.transactions.flatMap((e) => {
+    const a = got.find((g) => g.row === e.row);
+    if (!a) return [`row ${e.row} missing`];
+    return (["txnDate", "amountMinor", "description"] as const).filter((k) => a[k] !== e[k]).map((k) => `row ${e.row} ${k} ${a[k]}≠${e[k]}`).concat(a.currency !== f.rows.currency ? [`row ${e.row} currency`] : []);
+  }).concat(got.filter((g) => !f.rows.transactions.some((e) => e.row === g.row)).map((g) => `row ${g.row} unexpected`));
+  const outcomeOk = rowMisses.length === 0 && !!rec && rec.transactions === f.expect.transactions && rec.moneyInMinor === f.expect.moneyInMinor && rec.moneyOutMinor === f.expect.moneyOutMinor && rec.everyRowAccountedFor && rec.amountsMatchSource && rec.unreadableRows === 0;
   const ok = Object.values(scores).every(Boolean) && v.blockers.length === 0 && outcomeOk;
   if (ok) pass++;
-  Object.assign(line, { scores, roleMisses, ambiguityNotes, aiAmbiguities: p.ambiguities, aiRows: p.rows, blockers: v.blockers, rejectedClaims: v.rejectedClaims, confirmationsAsked: v.confirmations.map((c) => c.topic), reconciliation: rec && { transactions: rec.transactions, moneyInMinor: rec.moneyInMinor, moneyOutMinor: rec.moneyOutMinor, everyRowAccountedFor: rec.everyRowAccountedFor, amountsMatchSource: rec.amountsMatchSource, balanceCheck: rec.balanceCheck }, proposal: p, pass: ok });
+  Object.assign(line, { rowMisses, scores, roleMisses, ambiguityNotes, aiAmbiguities: p.ambiguities, aiRows: p.rows, blockers: v.blockers, rejectedClaims: v.rejectedClaims, confirmationsAsked: v.confirmations.map((c) => c.topic), reconciliation: rec && { transactions: rec.transactions, moneyInMinor: rec.moneyInMinor, moneyOutMinor: rec.moneyOutMinor, everyRowAccountedFor: rec.everyRowAccountedFor, amountsMatchSource: rec.amountsMatchSource, balanceCheck: rec.balanceCheck }, proposal: p, pass: ok });
   const ev = recorder.calls.at(-1);
   const u = (ev?.usage ?? {}) as { inputTokens?: number; outputTokens?: number; thinkingTokens?: number | null };
   console.log(`${ok ? "✓" : "✗"} ${f.file}: ${view.label} · served ${ev?.servedModel ?? "—"} · ${ev?.latencyMs ?? "—"} ms · tokens ${u.inputTokens ?? "—"}/${u.outputTokens ?? "—"}${u.thinkingTokens ? `/${u.thinkingTokens}` : ""} · calls ${recorder.calls.length}`);
   console.log(`   scores ${Object.entries(scores).map(([k, b]) => `${k}:${b ? "ok" : "MISS"}`).join(" ")}${roleMisses.length ? ` · ${roleMisses.join("; ")}` : ""}`);
   console.log(`   asked the user: [${v.confirmations.map((c) => c.topic).join(", ")}] · overruled: ${v.rejectedClaims.length} · blockers: ${v.blockers.length}${ambiguityNotes.length ? ` · note: ${ambiguityNotes.join("; ")}` : ""}`);
+  console.log(`   transaction level: ${rowMisses.length ? rowMisses.slice(0, 6).join("; ") : `all ${f.rows.transactions.length} rows match (date, amount, direction, description, currency)`}`);
   console.log(`   after confirmation: ${rec ? `${rec.transactions} txns, in ${rec.moneyInMinor}, out ${rec.moneyOutMinor}, all rows accounted ${rec.everyRowAccountedFor}, amounts match source ${rec.amountsMatchSource}` : `not usable (${fin.ok ? "" : fin.missing.join("; ")})`} · expected ${f.expect.transactions} txns, in ${f.expect.moneyInMinor}, out ${f.expect.moneyOutMinor}`);
   report.push(line);
 }

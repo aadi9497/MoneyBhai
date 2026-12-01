@@ -25,7 +25,15 @@ Branch `claude/phase-1b-statement-intelligence` (from `main@0440081`). See [STAT
   - failed AI with nothing changed, and local deterministic analysis;
   - unavailable for personal profiles or unapproved files.
 - **Boundary.** Synthetic demo profile only, and approved synthetic fixtures only (server-verified). Personal profiles and every other file stay local.
-- **Tests (mocked model; not evidence of live intelligence):** 31 new unit tests (`tests/statement-schema.test.ts`) and 10 new e2e tests (`e2e/ai-schema.spec.ts`, desktop + mobile). Totals: unit 344/344, e2e 60/60, financial acceptance 5/5.
+- **Tests (mocked model; not evidence of live intelligence):** 62 unit tests in `tests/statement-schema.test.ts`, covering transaction-level checks, the replay of the recorded live replies and the adversarial boundary. The e2e tests are `e2e/ai-schema.spec.ts` and `e2e/ai-results.spec.ts`, on desktop and mobile. See the final review below for totals.
+- **Final review corrections:**
+  - complete redaction of identifiers;
+  - a server-side canonical rebuild with exact verification of every model-bound field;
+  - the browser refuses unapproved uploads itself, and results are bound to their file and account;
+  - a `value_date` role;
+  - hand-written transaction-level expectations;
+  - the text/PDF AI demo restricted to the built-in sample.
+  See [STATEMENT_INTELLIGENCE.md §10–11](STATEMENT_INTELLIGENCE.md).
 - **Live evaluation (owner-approved, 2026-12-01):** 8 real `gemini-3.1-flash-lite` requests on the synthetic fixtures.
   - 7/8 fully correct on the strict per-field score; every fixture reconciled to its exact totals after confirmation.
   - Miss: German value date taken as the transaction date. That is now always asked when the two dates differ.

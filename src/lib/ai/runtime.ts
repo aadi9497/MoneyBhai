@@ -76,21 +76,23 @@ export class AiRuntime implements AiRunner {
 
     const policy = checkDataPolicy(this.options.config, request.origin, this.options.approvedDatasets, { verifier: this.options.fixtureVerifier, operation: request.operation, input: input.data });
     if (!policy.allowed) return fail("policy_denied", policy.reason);
+    // Approved fixtures: everything the model sees comes from the server's canonical copy (verified identical).
+    const modelInput = policy.canonicalInput !== undefined ? spec.input.parse(policy.canonicalInput) : input.data;
     if (!p.live) return fail("ai_disabled", "AI is not configured (manual mode). No model was called.");
 
-    const key = `${request.profileId}|${request.operation}|${p.name}|${p.model}|${fnv1a64(JSON.stringify(input.data))}`;
+    const key = `${request.profileId}|${request.operation}|${p.name}|${p.model}|${fnv1a64(JSON.stringify(modelInput))}`;
     if (this.cache.has(key)) {
       return { ...base, status: "cached", liveAi: false, data: this.cache.get(key) as T, error: null, notes: ["Reused an earlier live AI reply for identical input (no new model call)."] };
     }
     if (!this.allow(request.profileId)) return fail("rate_limited", `More than ${this.options.config.requestsPerMinute} AI requests in a minute for this profile. Try again shortly.`);
 
-    let llm = spec.build(input.data);
+    let llm = spec.build(modelInput);
     let lastErrors: string[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await p.generateJson(llm);
       if (!result.ok) return fail(result.code, result.message);
       const reply = spec.reply.safeParse(result.json);
-      const checked = reply.success ? spec.validate(reply.data, input.data) : ({ ok: false, errors: reply.error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "reply"}: ${i.message}`) } as const);
+      const checked = reply.success ? spec.validate(reply.data, modelInput) : ({ ok: false, errors: reply.error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "reply"}: ${i.message}`) } as const);
       if (checked.ok) {
         this.remember(key, checked.data);
         return { ...base, status: "live", liveAi: true, model: result.model, data: checked.data, error: null, notes: checked.notes };
