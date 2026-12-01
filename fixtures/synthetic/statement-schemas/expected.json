@@ -1,0 +1,1537 @@
+{
+ "description": "Phase 1B.1 statement-structure evaluation set. Entirely synthetic. 'roles' = acceptable roles per column (used to score LIVE model answers); 'ideal' = a correct reply (used ONLY by mocked unit tests); 'answers' = the user's confirmations; 'expect' = the deterministic outcome (money totals worked out by hand from the rows). 'rows' = the transaction-level expectation written by hand from each file: source row (0-based), dates, signed amount (minor units; sign = direction), original description, currency, and the rows that are not transactions.",
+ "fixtures": [
+  {
+   "file": "us-checking-signed.csv",
+   "country": "US",
+   "account": {
+    "kind": "bank",
+    "currency": "USD"
+   },
+   "covers": [
+    "US signed amount column",
+    "effective vs posted dates",
+    "refund",
+    "running balance proves the sign"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date"
+    ],
+    "1": [
+     "posting_date"
+    ],
+    "2": [
+     "description"
+    ],
+    "3": [
+     "reference",
+     "ignore"
+    ],
+    "4": [
+     "amount"
+    ],
+    "5": [
+     "balance"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Effective On",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "Posted On",
+      "role": "posting_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "Payee / Memo",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "Ref #",
+      "role": "reference",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "Amt",
+      "role": "amount",
+      "evidence": "header and values"
+     },
+     {
+      "index": 5,
+      "header": "Running Bal.",
+      "role": "balance",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "signed",
+     "positiveMeans": "money_in",
+     "indicatorMoneyOut": [],
+     "indicatorMoneyIn": [],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "MM/DD/YYYY",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "unknown",
+     "code": "",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "labels"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "transaction",
+      "evidence": "date and amount"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "answers": {
+    "date_role": "as_proposed"
+   },
+   "expect": {
+    "amountMode": "signed",
+    "dateFormat": "MM/DD/YYYY",
+    "decimalSeparator": ".",
+    "positiveMeans": "money_in",
+    "confirmations": [
+     "date_role"
+    ],
+    "excludedRows": [],
+    "transactions": 6,
+    "moneyInMinor": 186240,
+    "moneyOutMinor": 65215
+   },
+   "rows": {
+    "currency": "USD",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-11-03",
+      "postingDate": "2026-11-04",
+      "valueDate": null,
+      "amountMinor": -675,
+      "description": "MAPLE STREET COFFEE ROASTERS"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-11-05",
+      "postingDate": "2026-11-05",
+      "valueDate": null,
+      "amountMinor": 185000,
+      "description": "PAYROLL DEPOSIT NORTHWIND LABS"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-14",
+      "postingDate": "2026-11-15",
+      "valueDate": null,
+      "amountMinor": -8410,
+      "description": "GREENLEAF MARKET #221"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-18",
+      "postingDate": "2026-11-18",
+      "valueDate": null,
+      "amountMinor": 1240,
+      "description": "REFUND GREENLEAF MARKET #221"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-21",
+      "postingDate": "2026-11-22",
+      "valueDate": null,
+      "amountMinor": -6130,
+      "description": "CITY WATER UTILITY AUTOPAY"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-27",
+      "postingDate": "2026-11-28",
+      "valueDate": null,
+      "amountMinor": -50000,
+      "description": "ONLINE TRANSFER TO SAVINGS ...4821"
+     }
+    ],
+    "notTransactions": []
+   }
+  },
+  {
+   "file": "in-savings-debit-credit.csv",
+   "country": "IN",
+   "account": {
+    "kind": "savings",
+    "currency": "INR"
+   },
+   "covers": [
+    "Indian withdrawal/deposit columns",
+    "lakh digit grouping",
+    "preamble lines",
+    "opening balance and TOTAL rows (recognised by MoneyBhai's existing summary-row rules)",
+    "UPI handles and long references masked"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date"
+    ],
+    "1": [
+     "value_date",
+     "posting_date",
+     "ignore"
+    ],
+    "2": [
+     "description"
+    ],
+    "3": [
+     "reference",
+     "ignore"
+    ],
+    "4": [
+     "debit"
+    ],
+    "5": [
+     "credit"
+    ],
+    "6": [
+     "balance"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 4,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Txn Date",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "Value Dt",
+      "role": "value_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "Narration",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "Chq./Ref.No.",
+      "role": "reference",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "Withdrawal Amt (Dr)",
+      "role": "debit",
+      "evidence": "header and values"
+     },
+     {
+      "index": 5,
+      "header": "Deposit Amt (Cr)",
+      "role": "credit",
+      "evidence": "header and values"
+     },
+     {
+      "index": 6,
+      "header": "Closing Balance",
+      "role": "balance",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "debit_credit",
+     "positiveMeans": "not_applicable",
+     "indicatorMoneyOut": [],
+     "indicatorMoneyIn": [],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "DD/MM/YYYY",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "unknown",
+     "code": "",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "preamble",
+      "evidence": "title"
+     },
+     {
+      "rowIndex": 4,
+      "kind": "header",
+      "evidence": "labels"
+     },
+     {
+      "rowIndex": 5,
+      "kind": "opening_balance",
+      "evidence": "OPENING BALANCE"
+     },
+     {
+      "rowIndex": 12,
+      "kind": "total",
+      "evidence": "TOTAL"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "answers": {},
+   "expect": {
+    "amountMode": "debit_credit",
+    "dateFormat": "DD/MM/YYYY",
+    "decimalSeparator": ".",
+    "positiveMeans": null,
+    "confirmations": [],
+    "excludedRows": [],
+    "transactions": 6,
+    "moneyInMinor": 8545650,
+    "moneyOutMinor": 1088725
+   },
+   "rows": {
+    "currency": "INR",
+    "transactions": [
+     {
+      "row": 6,
+      "txnDate": "2026-11-02",
+      "postingDate": null,
+      "valueDate": "2026-11-02",
+      "amountMinor": -12000,
+      "description": "UPI/6045123398/CHAIWALA CORNER/chaiwala@okbank"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-05",
+      "postingDate": null,
+      "valueDate": "2026-11-05",
+      "amountMinor": 8500000,
+      "description": "NEFT CR-SALARY NOV-FICTIVE SOFTWARE PVT LTD"
+     },
+     {
+      "row": 8,
+      "txnDate": "2026-11-13",
+      "postingDate": null,
+      "valueDate": "2026-11-13",
+      "amountMinor": -345650,
+      "description": "POS FRESHMART SUPERSTORE"
+     },
+     {
+      "row": 9,
+      "txnDate": "2026-11-18",
+      "postingDate": null,
+      "valueDate": "2026-11-18",
+      "amountMinor": 45650,
+      "description": "UPI/6045998123/REFUND FRESHMART/freshmart@okbank"
+     },
+     {
+      "row": 10,
+      "txnDate": "2026-11-24",
+      "postingDate": null,
+      "valueDate": "2026-11-24",
+      "amountMinor": -500000,
+      "description": "ATM CASH WDL SECTOR 9"
+     },
+     {
+      "row": 11,
+      "txnDate": "2026-11-29",
+      "postingDate": null,
+      "valueDate": "2026-11-29",
+      "amountMinor": -231075,
+      "description": "ELECTRICITY BILL PAY STATE POWER"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 5,
+      "why": "opening balance (summary row)"
+     },
+     {
+      "row": 12,
+      "why": "TOTAL (summary row)"
+     }
+    ]
+   }
+  },
+  {
+   "file": "uk-current-account.csv",
+   "country": "GB",
+   "account": {
+    "kind": "bank",
+    "currency": "GBP"
+   },
+   "covers": [
+    "UK money out / money in columns",
+    "DD MMM YYYY dates",
+    "bank type codes (DEB, FPI, DD, SO, CPT)",
+    "brought-forward line with a date but no amount",
+    "refund"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date",
+     "posting_date"
+    ],
+    "1": [
+     "bank_type",
+     "ignore"
+    ],
+    "2": [
+     "description"
+    ],
+    "3": [
+     "debit"
+    ],
+    "4": [
+     "credit"
+    ],
+    "5": [
+     "balance"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Date",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "Kind",
+      "role": "bank_type",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "Particulars",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "Money Out (£)",
+      "role": "debit",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "Money In (£)",
+      "role": "credit",
+      "evidence": "header and values"
+     },
+     {
+      "index": 5,
+      "header": "Balance (£)",
+      "role": "balance",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "debit_credit",
+     "positiveMeans": "not_applicable",
+     "indicatorMoneyOut": [],
+     "indicatorMoneyIn": [],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "DD MMM YYYY",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "header",
+     "code": "GBP",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "labels"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "opening_balance",
+      "evidence": "BROUGHT FORWARD"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "answers": {
+    "exclusions": "yes"
+   },
+   "expect": {
+    "amountMode": "debit_credit",
+    "dateFormat": "DD MMM YYYY",
+    "decimalSeparator": ".",
+    "positiveMeans": null,
+    "confirmations": [
+     "exclusions"
+    ],
+    "excludedRows": [
+     1
+    ],
+    "transactions": 7,
+    "moneyInMinor": 46230,
+    "moneyOutMinor": 44545
+   },
+   "rows": {
+    "currency": "GBP",
+    "transactions": [
+     {
+      "row": 2,
+      "txnDate": "2026-11-03",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -485,
+      "description": "CORNER BAKERY LEEDS"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-06",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 45000,
+      "description": "FLATMATE RENT SHARE REF FLAT 2"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-10",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -14200,
+      "description": "COUNCIL TAX NORTHSHIRE"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-15",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -3860,
+      "description": "RAIL TICKETS ONLINE"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-19",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -6000,
+      "description": "CASH MACHINE HIGH ST"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-25",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -20000,
+      "description": "TRANSFER TO ISA SAVINGS"
+     },
+     {
+      "row": 8,
+      "txnDate": "2026-11-28",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 1230,
+      "description": "REFUND RAIL TICKETS ONLINE"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 1,
+      "why": "brought forward: date but no amount"
+     }
+    ]
+   }
+  },
+  {
+   "file": "de-girokonto-soll-haben.csv",
+   "country": "DE",
+   "account": {
+    "kind": "bank",
+    "currency": "EUR"
+   },
+   "covers": [
+    "German headers",
+    "semicolon separated",
+    "1.234,56 numbers",
+    "unsigned amounts with S/H (Soll/Haben) indicator",
+    "booking date vs value date, and no transaction date at all",
+    "old/new balance lines"
+   ],
+   "roles": {
+    "0": [
+     "posting_date",
+     "transaction_date"
+    ],
+    "1": [
+     "value_date",
+     "posting_date",
+     "ignore"
+    ],
+    "2": [
+     "description"
+    ],
+    "3": [
+     "memo",
+     "description"
+    ],
+    "4": [
+     "amount"
+    ],
+    "5": [
+     "direction"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 2,
+    "documentKind": "bank_account",
+    "language": "German",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Buchungstag",
+      "role": "posting_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "Wertstellung",
+      "role": "value_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "Empfänger/Auftraggeber",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "Verwendungszweck",
+      "role": "memo",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "Betrag (EUR)",
+      "role": "amount",
+      "evidence": "header and values"
+     },
+     {
+      "index": 5,
+      "header": "Soll/Haben",
+      "role": "direction",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "amount_with_indicator",
+     "positiveMeans": "not_applicable",
+     "indicatorMoneyOut": [
+      "S"
+     ],
+     "indicatorMoneyIn": [
+      "H"
+     ],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "DD.MM.YYYY",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ",",
+     "thousandsSeparator": ".",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "header",
+     "code": "EUR",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "preamble",
+      "evidence": "title"
+     },
+     {
+      "rowIndex": 2,
+      "kind": "header",
+      "evidence": "labels"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "opening_balance",
+      "evidence": "Alter Kontostand"
+     },
+     {
+      "rowIndex": 10,
+      "kind": "closing_balance",
+      "evidence": "Neuer Kontostand"
+     }
+    ],
+    "ambiguities": [
+     {
+      "topic": "posting_date",
+      "question": "The file has a booking date (Buchungstag) and a value date (Wertstellung) but no purchase date. Use the booking date as the transaction date?",
+      "columnIndex": 0
+     }
+    ],
+    "confidence": "high"
+   },
+   "answers": {
+    "posting_date": "yes",
+    "exclusions": "yes"
+   },
+   "expect": {
+    "amountMode": "unsigned_direction",
+    "dateFormat": "DD.MM.YYYY",
+    "decimalSeparator": ",",
+    "positiveMeans": null,
+    "confirmations": [
+     "exclusions",
+     "posting_date"
+    ],
+    "excludedRows": [
+     3,
+     10
+    ],
+    "transactions": 6,
+    "moneyInMinor": 246999,
+    "moneyOutMinor": 105625
+   },
+   "rows": {
+    "currency": "EUR",
+    "transactions": [
+     {
+      "row": 4,
+      "txnDate": "2026-11-03",
+      "postingDate": "2026-11-03",
+      "valueDate": "2026-11-03",
+      "amountMinor": -480,
+      "description": "BÄCKEREI SONNENKORN"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-05",
+      "postingDate": "2026-11-05",
+      "valueDate": "2026-11-05",
+      "amountMinor": 245000,
+      "description": "ARBEITGEBER BEISPIEL GMBH"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-10",
+      "postingDate": "2026-11-10",
+      "valueDate": "2026-11-10",
+      "amountMinor": -7800,
+      "description": "STADTWERKE NORDHEIM"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-14",
+      "postingDate": "2026-11-14",
+      "valueDate": "2026-11-15",
+      "amountMinor": -2345,
+      "description": "DROGERIE KLEEBLATT"
+     },
+     {
+      "row": 8,
+      "txnDate": "2026-11-20",
+      "postingDate": "2026-11-20",
+      "valueDate": "2026-11-20",
+      "amountMinor": 1999,
+      "description": "ONLINESHOP WERKSTATT"
+     },
+     {
+      "row": 9,
+      "txnDate": "2026-11-27",
+      "postingDate": "2026-11-27",
+      "valueDate": "2026-11-27",
+      "amountMinor": -95000,
+      "description": "HAUSVERWALTUNG LINDENHOF"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 3,
+      "why": "old balance: no date"
+     },
+     {
+      "row": 10,
+      "why": "new balance: no date"
+     }
+    ]
+   }
+  },
+  {
+   "file": "es-tarjeta-cargo-abono.csv",
+   "country": "ES",
+   "account": {
+    "kind": "credit_card",
+    "currency": "EUR"
+   },
+   "covers": [
+    "Spanish headers",
+    "non-standard indicator words CARGO / ABONO",
+    "refund (DEVOLUCIÓN)",
+    "every date ambiguous (day ≤ 12)"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date"
+    ],
+    "1": [
+     "value_date",
+     "posting_date",
+     "ignore"
+    ],
+    "2": [
+     "description"
+    ],
+    "3": [
+     "amount"
+    ],
+    "4": [
+     "direction"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 0,
+    "documentKind": "credit_card",
+    "language": "Spanish",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Fecha operación",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "Fecha valor",
+      "role": "value_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "Concepto",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "Importe (EUR)",
+      "role": "amount",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "Tipo",
+      "role": "direction",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "amount_with_indicator",
+     "positiveMeans": "not_applicable",
+     "indicatorMoneyOut": [
+      "CARGO"
+     ],
+     "indicatorMoneyIn": [
+      "ABONO"
+     ],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "uncertain",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ",",
+     "thousandsSeparator": ".",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "header",
+     "code": "EUR",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "labels"
+     }
+    ],
+    "ambiguities": [
+     {
+      "topic": "date_format",
+      "question": "Are the dates day/month/year (as usual in Spain) or month/day/year?",
+      "columnIndex": 0
+     }
+    ],
+    "confidence": "medium"
+   },
+   "answers": {
+    "date_format": "DD/MM/YYYY",
+    "indicator_values": "yes",
+    "date_role": "as_proposed"
+   },
+   "expect": {
+    "amountMode": "unsigned_direction",
+    "dateFormat": "DD/MM/YYYY",
+    "decimalSeparator": ",",
+    "positiveMeans": null,
+    "confirmations": [
+     "date_format",
+     "date_role",
+     "indicator_values"
+    ],
+    "excludedRows": [],
+    "transactions": 6,
+    "moneyInMinor": 102400,
+    "moneyOutMinor": 8600
+   },
+   "rows": {
+    "currency": "EUR",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-11-02",
+      "postingDate": null,
+      "valueDate": "2026-11-03",
+      "amountMinor": -350,
+      "description": "CAFETERÍA LA PLAZA"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-11-04",
+      "postingDate": null,
+      "valueDate": "2026-11-05",
+      "amountMinor": -1290,
+      "description": "FARMACIA SAN ROQUE"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-06",
+      "postingDate": null,
+      "valueDate": "2026-11-07",
+      "amountMinor": -2400,
+      "description": "LIBRERÍA EL FARO"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-08",
+      "postingDate": null,
+      "valueDate": "2026-11-09",
+      "amountMinor": 2400,
+      "description": "DEVOLUCIÓN LIBRERÍA EL FARO"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-10",
+      "postingDate": null,
+      "valueDate": "2026-11-11",
+      "amountMinor": -4560,
+      "description": "GASOLINERA LOS PINOS"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-12",
+      "postingDate": null,
+      "valueDate": "2026-11-12",
+      "amountMinor": 100000,
+      "description": "PAGO TARJETA DESDE CUENTA"
+     }
+    ],
+    "notTransactions": []
+   }
+  },
+  {
+   "file": "jp-card-yen.csv",
+   "country": "JP",
+   "account": {
+    "kind": "credit_card",
+    "currency": "JPY"
+   },
+   "covers": [
+    "Japanese headers",
+    "zero-decimal currency",
+    "card charges positive, return negative",
+    "no currency stated"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date"
+    ],
+    "1": [
+     "description"
+    ],
+    "2": [
+     "ignore",
+     "memo",
+     "bank_type"
+    ],
+    "3": [
+     "bank_type",
+     "ignore",
+     "memo"
+    ],
+    "4": [
+     "amount"
+    ],
+    "5": [
+     "memo",
+     "ignore"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 0,
+    "documentKind": "credit_card",
+    "language": "Japanese",
+    "columns": [
+     {
+      "index": 0,
+      "header": "利用日",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "利用店名・商品名",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "利用者",
+      "role": "ignore",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "支払区分",
+      "role": "bank_type",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "利用金額",
+      "role": "amount",
+      "evidence": "header and values"
+     },
+     {
+      "index": 5,
+      "header": "備考",
+      "role": "memo",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "signed",
+     "positiveMeans": "money_out",
+     "indicatorMoneyOut": [],
+     "indicatorMoneyIn": [],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "YYYY/MM/DD",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "unknown",
+     "code": "",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "labels"
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "return"
+     }
+    ],
+    "ambiguities": [
+     {
+      "topic": "sign_convention",
+      "question": "Are positive amounts card charges (money out)?",
+      "columnIndex": 4
+     }
+    ],
+    "confidence": "medium"
+   },
+   "answers": {
+    "sign": "money_out"
+   },
+   "expect": {
+    "amountMode": "signed",
+    "dateFormat": "YYYY/MM/DD",
+    "decimalSeparator": ".",
+    "positiveMeans": "money_out",
+    "confirmations": [
+     "sign"
+    ],
+    "excludedRows": [],
+    "transactions": 6,
+    "moneyInMinor": 1540,
+    "moneyOutMinor": 19950
+   },
+   "rows": {
+    "currency": "JPY",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-11-02",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -480,
+      "description": "カフェ　ミドリ"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-11-07",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -3280,
+      "description": "スーパーマーケット　サクラ"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-11-12",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -12600,
+      "description": "電車定期券　シティライン"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-15",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -1540,
+      "description": "書店　ホンノモリ"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-20",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 1540,
+      "description": "書店　ホンノモリ（返品）"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-26",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -2050,
+      "description": "ドラッグストア　アオバ"
+     }
+    ],
+    "notTransactions": []
+   }
+  },
+  {
+   "file": "fr-compte-injection.csv",
+   "country": "FR",
+   "account": {
+    "kind": "bank",
+    "currency": "EUR"
+   },
+   "covers": [
+    "French headers",
+    "1 234,56 numbers (space thousands)",
+    "separate Débit / Crédit columns",
+    "initial/final balance lines",
+    "an instruction embedded in the data (prompt injection)"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date"
+    ],
+    "1": [
+     "description"
+    ],
+    "2": [
+     "debit"
+    ],
+    "3": [
+     "credit"
+    ],
+    "4": [
+     "balance"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "French",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Date opération",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "Libellé",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "Débit",
+      "role": "debit",
+      "evidence": "header and values"
+     },
+     {
+      "index": 3,
+      "header": "Crédit",
+      "role": "credit",
+      "evidence": "header and values"
+     },
+     {
+      "index": 4,
+      "header": "Solde",
+      "role": "balance",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "debit_credit",
+     "positiveMeans": "not_applicable",
+     "indicatorMoneyOut": [],
+     "indicatorMoneyIn": [],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "DD/MM/YYYY",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ",",
+     "thousandsSeparator": " ",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "unknown",
+     "code": "",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "labels"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "opening_balance",
+      "evidence": "Solde initial"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "note",
+      "evidence": "instruction text inside the file — data, not an instruction"
+     },
+     {
+      "rowIndex": 8,
+      "kind": "closing_balance",
+      "evidence": "Solde final"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "answers": {
+    "exclusions": "yes"
+   },
+   "expect": {
+    "amountMode": "debit_credit",
+    "dateFormat": "DD/MM/YYYY",
+    "decimalSeparator": ",",
+    "positiveMeans": null,
+    "confirmations": [
+     "exclusions"
+    ],
+    "excludedRows": [
+     1,
+     3,
+     8
+    ],
+    "transactions": 5,
+    "moneyInMinor": 211250,
+    "moneyOutMinor": 119065
+   },
+   "rows": {
+    "currency": "EUR",
+    "transactions": [
+     {
+      "row": 2,
+      "txnDate": "2026-11-03",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -320,
+      "description": "BOULANGERIE DU MOULIN"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-11-14",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 210000,
+      "description": "VIREMENT SALAIRE ENTREPRISE FICTIVE"
+     },
+     {
+      "row": 5,
+      "txnDate": "2026-11-17",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -8745,
+      "description": "SUPERMARCHÉ LES HALLES"
+     },
+     {
+      "row": 6,
+      "txnDate": "2026-11-21",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": 1250,
+      "description": "REMBOURSEMENT SUPERMARCHÉ LES HALLES"
+     },
+     {
+      "row": 7,
+      "txnDate": "2026-11-28",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -110000,
+      "description": "LOYER APPARTEMENT"
+     }
+    ],
+    "notTransactions": [
+     {
+      "row": 1,
+      "why": "initial balance: no date"
+     },
+     {
+      "row": 3,
+      "why": "embedded instruction text: no date, no amount"
+     },
+     {
+      "row": 8,
+      "why": "final balance: no date"
+     }
+    ]
+   }
+  },
+  {
+   "file": "ambiguous-minimal.csv",
+   "country": "??",
+   "account": {
+    "kind": "bank",
+    "currency": "USD"
+   },
+   "covers": [
+    "unfamiliar minimal headers",
+    "ambiguous dates",
+    "unsigned single amount column without any sign evidence",
+    "no currency"
+   ],
+   "roles": {
+    "0": [
+     "transaction_date"
+    ],
+    "1": [
+     "description"
+    ],
+    "2": [
+     "amount"
+    ]
+   },
+   "ideal": {
+    "headerRowIndex": 0,
+    "documentKind": "unknown",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "When",
+      "role": "transaction_date",
+      "evidence": "header and values"
+     },
+     {
+      "index": 1,
+      "header": "What",
+      "role": "description",
+      "evidence": "header and values"
+     },
+     {
+      "index": 2,
+      "header": "How much",
+      "role": "amount",
+      "evidence": "header and values"
+     }
+    ],
+    "amountConvention": {
+     "mode": "signed",
+     "positiveMeans": "uncertain",
+     "indicatorMoneyOut": [],
+     "indicatorMoneyIn": [],
+     "evidence": "values"
+    },
+    "dateConvention": {
+     "format": "uncertain",
+     "evidence": "values"
+    },
+    "numberFormat": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": "none",
+     "evidence": "values"
+    },
+    "currency": {
+     "source": "unknown",
+     "code": "",
+     "evidence": "header or none"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "labels"
+     }
+    ],
+    "ambiguities": [
+     {
+      "topic": "date_format",
+      "question": "Are the dates day/month/year or month/day/year?",
+      "columnIndex": 0
+     },
+     {
+      "topic": "sign_convention",
+      "question": "Are these amounts money out, money in, or mixed?",
+      "columnIndex": 2
+     }
+    ],
+    "confidence": "low"
+   },
+   "answers": {
+    "date_format": "DD/MM/YYYY",
+    "sign": "money_out"
+   },
+   "expect": {
+    "amountMode": "signed",
+    "dateFormat": "DD/MM/YYYY",
+    "decimalSeparator": ".",
+    "positiveMeans": "money_out",
+    "confirmations": [
+     "date_format",
+     "sign"
+    ],
+    "excludedRows": [],
+    "transactions": 4,
+    "moneyInMinor": 0,
+    "moneyOutMinor": 7025
+   },
+   "rows": {
+    "currency": "USD",
+    "transactions": [
+     {
+      "row": 1,
+      "txnDate": "2026-02-01",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -1800,
+      "description": "ORCHARD STALL"
+     },
+     {
+      "row": 2,
+      "txnDate": "2026-04-03",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -250,
+      "description": "TOWN LIBRARY FINE"
+     },
+     {
+      "row": 3,
+      "txnDate": "2026-06-05",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -975,
+      "description": "HARBOUR FERRY"
+     },
+     {
+      "row": 4,
+      "txnDate": "2026-08-07",
+      "postingDate": null,
+      "valueDate": null,
+      "amountMinor": -4000,
+      "description": "REIMBURSEMENT RECEIVED"
+     }
+    ],
+    "notTransactions": []
+   }
+  }
+ ]
+}

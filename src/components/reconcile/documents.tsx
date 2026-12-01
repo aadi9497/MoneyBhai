@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorNote, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { aiInterpretText, aiMapTabular, describeAiResult, RemoteAiRunner } from "@/lib/ai";
+import { aiInterpretText, describeAiResult, RemoteAiRunner } from "@/lib/ai";
 import { DEMO_DATASET } from "@/lib/app/state";
 import { readStatementLines } from "@/lib/app/line-reader";
 import { STATEMENT_DATE_FORMATS, type StatementDateFormat } from "@/lib/dates";
@@ -21,6 +21,8 @@ import { looksTabular, sheetRows, type SheetRows } from "@/lib/finance/workbook"
 import type { TransactionType } from "@/lib/finance/types";
 import { fmt, fmtDate, TYPE_LABELS } from "@/lib/format";
 import { analyseTabular, extractInterpreted, extractTabular, validateInterpretedRows, type InterpretedDocument, type Workspace } from "@/lib/reconciliation";
+import { reconcileNormalisation } from "@/lib/finance/schema-proposal";
+import { SchemaAssist, type AppliedSchema } from "./schema-assist";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const ROLES = Object.keys(ROLE_LABELS) as ColumnRole[];
@@ -46,6 +48,10 @@ async function toDoc(name: string, bytes: Uint8Array): Promise<Doc> {
   if (lower.endsWith(".txt")) return { id, name, fingerprint, kind: "text", pages: plainTextPages(text), pdf: false };
   return { id, name, fingerprint, kind: "tabular", sheets: [{ name, rows: parseCsvText(text).rows, summaryRowIndices: new Set() }], xlsx: false };
 }
+
+const linesOf = (pages: TextPage[]) => pages.flatMap((p) => p.lines.map((l) => l.text)).join("\n");
+/** True only when the uploaded text statement IS MoneyBhai's built-in synthetic sample (by content, not by name). */
+const isBuiltInSample = (doc: Extract<Doc, { kind: "text" }>) => !doc.pdf && linesOf(doc.pages) === linesOf(plainTextPages(DEMO_DATASET.text.text));
 
 const guessAccount = (ws: Workspace, text: string) => {
   const hits = ws.engine.accounts.filter((a) => !a.archived && a.last4 && text.includes(a.last4));
@@ -157,7 +163,8 @@ function DocCard({ doc, month, aiOn, onRemove }: { doc: Doc; month: string; aiOn
         {!accountId ? (
           <p className="text-sm text-ink-muted">Choose the account first. If it is a new account, add it in the Sources step (or in Settings) and come back.</p>
         ) : doc.kind === "tabular" ? (
-          <TabularDoc doc={doc} accountId={accountId} month={month} aiOn={aiOn} />
+          // Keyed by account: a mapping verified for one account (currency, kind) is never carried to another.
+          <TabularDoc key={accountId} doc={doc} accountId={accountId} month={month} aiOn={aiOn} />
         ) : (
           <TextDoc doc={doc} accountId={accountId} month={month} aiOn={aiOn} />
         )}
@@ -166,8 +173,8 @@ function DocCard({ doc, month, aiOn, onRemove }: { doc: Doc; month: string; aiOn
   );
 }
 
-function TabularDoc({ doc, accountId, month, aiOn }: { doc: Extract<Doc, { kind: "tabular" }>; accountId: string; month: string; aiOn: boolean }) {
-  const { ws, update, aiCode } = useFinance();
+function TabularDoc({ doc, accountId, month }: { doc: Extract<Doc, { kind: "tabular" }>; accountId: string; month: string; aiOn: boolean }) {
+  const { ws, update } = useFinance();
   const account = ws!.engine.accounts.find((a) => a.id === accountId)!;
   const [sheetName, setSheetName] = useState(doc.sheets[0]?.name ?? "");
   const sheet = doc.sheets.find((s) => s.name === sheetName) ?? doc.sheets[0];
@@ -178,89 +185,109 @@ function TabularDoc({ doc, accountId, month, aiOn }: { doc: Extract<Doc, { kind:
   const [dateFormat, setDateFormat] = useState<string>("");
   const [sign, setSign] = useState<"" | "money_in" | "money_out">("");
   const [posting, setPosting] = useState(false);
-  const [aiNote, setAiNote] = useState<string | null>(null);
+  const [applied, setApplied] = useState<AppliedSchema | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const excluded = useMemo(() => new Set([...(sheet?.summaryRowIndices ?? []), ...(applied?.final.excludedRowIndices ?? [])]), [sheet, applied]);
   if (!sheet || !s || !analysis) return <ErrorNote message="No table was found in this document." />;
-  const mapping = { ...mappingFromRoles(current, s.mapping, s.columns), ...(dateFormat ? { dateFormat: dateFormat as StatementDateFormat } : {}), ...(sign ? { positiveMeans: sign } : {}) };
-  const preview = applyMapping(sheet.rows, mapping, account.currency, { summaryRowIndices: sheet.summaryRowIndices });
+  const mapping = applied ? applied.final.mapping : { ...mappingFromRoles(current, s.mapping, s.columns), ...(dateFormat ? { dateFormat: dateFormat as StatementDateFormat } : {}), ...(sign ? { positiveMeans: sign } : {}) };
+  const preview = applyMapping(sheet.rows, mapping, account.currency, { summaryRowIndices: excluded });
+  const rec = applied ? reconcileNormalisation(sheet.rows, mapping, account.currency, excluded) : null;
   const said = (what: string) => `Confirmed in MoneyBhai for ${doc.name}: ${what}`;
   const importIt = () => {
     setError(null);
     const err = update((w) => {
-      const out = extractTabular(w, {
-        fileName: doc.name, fingerprint: doc.fingerprint, kind: doc.xlsx ? "xlsx" : "csv", sheet: doc.xlsx ? sheet.name : null, rows: sheet.rows, summaryRowIndices: sheet.summaryRowIndices,
+      const common = {
+        fileName: doc.name, fingerprint: doc.fingerprint, kind: doc.xlsx ? ("xlsx" as const) : ("csv" as const), sheet: doc.xlsx ? sheet.name : null, rows: sheet.rows, summaryRowIndices: excluded,
         searchableText: sheet.rows.map((r) => r.join(",")).join("\n"), accountId, month, documentType: doc.xlsx ? "Excel statement" : "CSV statement",
-        mappingOverride: roles ? mappingFromRoles(roles, s.mapping, s.columns) : undefined,
-        ...(dateFormat ? { dateFormat: { value: dateFormat as StatementDateFormat, userStatement: said(`dates are ${dateFormat}`) } } : {}),
-        ...(sign ? { positiveMeans: { value: sign, userStatement: said(`a positive amount is ${sign === "money_in" ? "money in" : "money out"}`) } } : {}),
-        ...(posting ? { usePostingDates: { value: true as const, userStatement: said("use the posting dates as transaction dates") } } : {}),
-      });
+      };
+      const out = applied
+        ? extractTabular(w, {
+            ...common,
+            mappingOverride: applied.final.mapping,
+            mappingConfirmation: { value: { source: "ai_proposed", provider: applied.provider, model: applied.model }, userStatement: said(`use the AI-proposed column mapping (${applied.aiLabel}) after MoneyBhai verified it against every row${applied.statements.length ? `; answers: ${applied.statements.join("; ")}` : ""}`) },
+            dateFormat: { value: applied.final.dateFormat, userStatement: said(`dates are ${applied.final.dateFormat}`) },
+            ...(applied.final.mapping.amountMode === "signed" ? { positiveMeans: { value: applied.final.positiveMeans, userStatement: said(`a positive amount is ${applied.final.positiveMeans === "money_in" ? "money in" : "money out"}`) } } : {}),
+            ...(applied.final.usePostingDates ? { usePostingDates: { value: true as const, userStatement: said("use the posting dates as transaction dates") } } : {}),
+          })
+        : extractTabular(w, {
+            ...common,
+            mappingOverride: roles ? mappingFromRoles(roles, s.mapping, s.columns) : undefined,
+            ...(dateFormat ? { dateFormat: { value: dateFormat as StatementDateFormat, userStatement: said(`dates are ${dateFormat}`) } } : {}),
+            ...(sign ? { positiveMeans: { value: sign, userStatement: said(`a positive amount is ${sign === "money_in" ? "money in" : "money out"}`) } } : {}),
+            ...(posting ? { usePostingDates: { value: true as const, userStatement: said("use the posting dates as transaction dates") } } : {}),
+          });
       setDone(`${out.document?.imported ?? 0} transactions imported into ${account.alias}${out.document?.skippedDuplicate ? ` · ${out.document.skippedDuplicate} duplicates from an overlapping document skipped` : ""}${out.document?.outsideMonthRows.length ? ` · ${out.document.outsideMonthRows.length} rows from other months kept as evidence` : ""}.${out.messages.length ? ` ${out.messages.join(" ")}` : ""}`);
       return out.ws;
     });
     setError(err);
   };
   if (done) return <Done text={done} />;
+  const blocked = applied
+    ? !rec || rec.unreadableRows > 0 || rec.transactions === 0 || !rec.everyRowAccountedFor || !rec.amountsMatchSource
+    : (s.needs.dateFormat && !dateFormat) || (s.needs.sign && !sign) || (s.needs.postingDate && !posting);
   return (
     <div className="space-y-3">
       {doc.sheets.length > 1 && (
-        <Field label="Sheet"><Select value={sheetName} onChange={(e) => { setSheetName(e.target.value); setRoles(null); }}>{doc.sheets.map((x) => <option key={x.name}>{x.name}</option>)}</Select></Field>
+        <Field label="Sheet"><Select value={sheetName} onChange={(e) => { setSheetName(e.target.value); setRoles(null); setApplied(null); }}>{doc.sheets.map((x) => <option key={x.name}>{x.name}</option>)}</Select></Field>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">Columns <span className="font-normal text-ink-muted">— detected automatically; change any that are wrong.</span></p>
-        {aiOn && (
-          <Button size="sm" variant="secondary" onClick={async () => {
-            const out = await aiMapTabular(new RemoteAiRunner({ accessCode: aiCode }), ws!, { fileName: doc.name, rows: sheet.rows, accountId }, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
-            const r = describeAiResult(out);
-            if (r.usable && r.data) { setRoles(rolesFromMapping({ ...s.mapping, ...r.data.mappingOverride } as typeof s.mapping, s.headers.length)); setAiNote(`${r.label}: proposed column roles — check them. ${r.data.questionsForUser.join(" ")}`); }
-            else setAiNote(`${r.label}. The automatic detection above is unchanged (no AI).`);
-          }}><Bot className="size-4" aria-hidden /> Ask AI to map columns</Button>
-        )}
-      </div>
-      {aiNote && <p className="rounded-lg bg-caution-50 px-3 py-2 text-xs text-caution-800">{aiNote}</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[480px] text-left text-xs">
-          <thead><tr className="text-ink-muted"><th className="py-1 pr-2">Column</th><th className="py-1 pr-2">Role</th><th className="py-1">Examples</th></tr></thead>
-          <tbody>
-            {s.columns.map((c, i) => (
-              <tr key={i} className="border-t border-line">
-                <td className="py-1 pr-2 font-medium">{c.header || `Column ${i + 1}`}</td>
-                <td className="py-1 pr-2">
-                  <Select aria-label={`Role of column ${c.header || i + 1}`} className="h-8 text-xs" value={current[i]} onChange={(e) => { const next = [...current]; next[i] = e.target.value as ColumnRole; setRoles(next); }}>
-                    {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                  </Select>
-                </td>
-                <td className="py-1 text-ink-muted">{c.samples.slice(0, 3).join(" · ")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {s.needs.dateFormat && (
-        <Field label="Which date format does this statement use?" hint={`The dates fit ${s.dateFormatCandidates.join(" or ")}. MoneyBhai will not guess.`}>
-          <Select aria-label="Date format" value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}><option value="">Choose…</option>{s.dateFormatCandidates.map((f) => <option key={f}>{f}</option>)}</Select>
-        </Field>
-      )}
-      {s.needs.sign && (
-        <Field label="Is a positive amount money in or money out?" hint="The file does not prove it (no balance, direction column or transaction types).">
-          <Select aria-label="Positive amounts mean" value={sign} onChange={(e) => setSign(e.target.value as typeof sign)}><option value="">Choose…</option><option value="money_in">Money in</option><option value="money_out">Money out</option></Select>
-        </Field>
-      )}
-      {s.needs.postingDate && (
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={posting} onChange={(e) => setPosting(e.target.checked)} className="mt-1" /> This file only has posting dates. Use them as the transaction dates (each row stays marked as posting-date based).</label>
+      <SchemaAssist rows={sheet.rows} fingerprint={doc.fingerprint} accountId={accountId} currency={account.currency} accountKind={account.kind} summaryRowIndices={sheet.summaryRowIndices} applied={applied} onApply={setApplied} onDiscard={() => setApplied(null)} />
+      {applied && rec ? (
+        <div className="rounded-lg border border-line p-3 text-xs" data-testid="schema-reconciliation">
+          <p className="mb-1 text-sm font-medium">Reconciliation with the original file</p>
+          <ul className="space-y-0.5">
+            <li>{rec.sourceRows} row(s) after the header = {rec.transactions} transaction(s) + {rec.nonTransactionRows} non-transaction row(s) + {rec.blankRows} blank + {rec.unreadableRows} unreadable — {rec.everyRowAccountedFor ? "every row accounted for" : "rows unaccounted for"}</li>
+            <li>Money in {fmt(rec.moneyInMinor, rec.currency)} · money out {fmt(rec.moneyOutMinor, rec.currency)} · every amount equals its source cell: {rec.amountsMatchSource ? "yes" : `no (rows ${rec.amountMismatches.join(", ")})`}</li>
+            <li>Running balance: {rec.balanceCheck === "passed" ? "reconciles" : rec.balanceCheck === "failed" ? "does not reconcile" : "not available in this file"}</li>
+          </ul>
+        </div>
+      ) : (
+        <>
+          <p className="text-sm font-medium">Columns <span className="font-normal text-ink-muted">— MoneyBhai&apos;s local analysis (no AI); change any that are wrong.</span></p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-left text-xs">
+              <thead><tr className="text-ink-muted"><th className="py-1 pr-2">Column</th><th className="py-1 pr-2">Role</th><th className="py-1">Examples</th></tr></thead>
+              <tbody>
+                {s.columns.map((c, i) => (
+                  <tr key={i} className="border-t border-line">
+                    <td className="py-1 pr-2 font-medium">{c.header || `Column ${i + 1}`}</td>
+                    <td className="py-1 pr-2">
+                      <Select aria-label={`Role of column ${c.header || i + 1}`} className="h-8 text-xs" value={current[i]} onChange={(e) => { const next = [...current]; next[i] = e.target.value as ColumnRole; setRoles(next); }}>
+                        {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                      </Select>
+                    </td>
+                    <td className="py-1 text-ink-muted">{c.samples.slice(0, 3).join(" · ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {s.needs.dateFormat && (
+            <Field label="Which date format does this statement use?" hint={`The dates fit ${s.dateFormatCandidates.join(" or ")}. MoneyBhai will not guess.`}>
+              <Select aria-label="Date format" value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}><option value="">Choose…</option>{s.dateFormatCandidates.map((f) => <option key={f}>{f}</option>)}</Select>
+            </Field>
+          )}
+          {s.needs.sign && (
+            <Field label="Is a positive amount money in or money out?" hint="The file does not prove it (no balance, direction column or transaction types).">
+              <Select aria-label="Positive amounts mean" value={sign} onChange={(e) => setSign(e.target.value as typeof sign)}><option value="">Choose…</option><option value="money_in">Money in</option><option value="money_out">Money out</option></Select>
+            </Field>
+          )}
+          {s.needs.postingDate && (
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={posting} onChange={(e) => setPosting(e.target.checked)} className="mt-1" /> This file only has posting dates. Use them as the transaction dates (each row stays marked as posting-date based).</label>
+          )}
+        </>
       )}
       <div>
         <p className="mb-1 text-sm font-medium">Preview ({preview.rows.length} rows{preview.errors.length ? `, ${preview.errors.length} unreadable` : ""})</p>
-        <ul className="divide-y divide-line rounded-lg border border-line text-xs">
+        <ul className="divide-y divide-line rounded-lg border border-line text-xs" data-testid="tabular-preview">
           {preview.rows.slice(0, 6).map((r) => (
-            <li key={r.rowRef} className="flex justify-between gap-2 px-2 py-1"><span className="truncate">{s.needs.dateFormat && !dateFormat ? "Date to confirm" : fmtDate(r.txnDate)} · {r.description}</span>{s.needs.sign && !sign ? <span className="tabular-nums text-ink-muted">{fmt(Math.abs(r.amountMinor), r.currency)} · in or out?</span> : <Amount minor={r.amountMinor} currency={r.currency} />}</li>
+            <li key={r.rowRef} className="flex justify-between gap-2 px-2 py-1"><span className="truncate">{!applied && s.needs.dateFormat && !dateFormat ? "Date to confirm" : fmtDate(r.txnDate)} · {r.description}</span>{!applied && s.needs.sign && !sign ? <span className="tabular-nums text-ink-muted">{fmt(Math.abs(r.amountMinor), r.currency)} · in or out?</span> : <Amount minor={r.amountMinor} currency={r.currency} />}</li>
           ))}
           {preview.errors.slice(0, 3).map((e) => <li key={e.rowRef} className="px-2 py-1 text-negative-600">Row {e.rowRef}: {e.message}</li>)}
         </ul>
       </div>
       <ErrorNote message={error} />
-      <Button onClick={importIt} disabled={(s.needs.dateFormat && !dateFormat) || (s.needs.sign && !sign) || (s.needs.postingDate && !posting)}>Import these transactions</Button>
+      <Button onClick={importIt} disabled={blocked}>Import these transactions</Button>
     </div>
   );
 }
@@ -298,15 +325,22 @@ function TextDoc({ doc, accountId, month, aiOn }: { doc: Extract<Doc, { kind: "t
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={!dateFormat || !unsigned} onClick={() => setReading({ doc: readStatementLines(doc.pages, { dateFormat: dateFormat as StatementDateFormat, currency: account.currency, unsigned: unsigned as "money_out" }), source: "Read by MoneyBhai's line reader (deterministic, no AI) — check every row." })}>Read transaction lines</Button>
-        {aiOn && (
+        {aiOn && isBuiltInSample(doc) && (
           <Button size="sm" variant="secondary" onClick={async () => {
             const out = await aiInterpretText(new RemoteAiRunner({ accessCode: aiCode }), ws!, { fileName: doc.name, pages: doc.pages, accountId }, { kind: "approved_synthetic", datasetId: DEMO_DATASET.id });
             const r = describeAiResult(out);
             if (r.usable && r.data) { setError(null); setReading({ doc: r.data, source: `${r.label}; every row was checked against its line.` }); }
             else setError(`${r.label}. Use “Read transaction lines” instead (no AI).`);
-          }}><Bot className="size-4" aria-hidden /> Ask AI to read it</Button>
+          }}><Bot className="size-4" aria-hidden /> Ask AI to read the built-in sample</Button>
         )}
       </div>
+      {aiOn && (
+        <p className="text-xs text-ink-muted" data-testid="text-ai-note">
+          {isBuiltInSample(doc)
+            ? "Demonstration: live AI reads MoneyBhai's built-in synthetic sample statement (the server's own copy, identical to this file); every row it returns is checked against this file's lines."
+            : "AI reading of PDF and text statements is planned for a later milestone. This file is read on this device by MoneyBhai's line reader (no AI); nothing is sent."}
+        </p>
+      )}
       {reading && (
         <div className="space-y-2">
           <Badge tone={reading.doc.by === "deterministic-line-reader" ? "neutral" : "caution"} className="max-w-full whitespace-normal rounded-lg">{reading.source}</Badge>

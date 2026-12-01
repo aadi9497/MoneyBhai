@@ -1,0 +1,1635 @@
+{
+ "ranAt": "2026-12-01T08:15:07.706Z",
+ "model": "gemini-3.1-flash-lite",
+ "fixtures": [
+  {
+   "file": "us-checking-signed.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "0YEOa_mDD-qho_UPjfGwuAg",
+     "usage": {
+      "inputTokens": 2052,
+      "outputTokens": 747,
+      "thinkingTokens": null
+     },
+     "latencyMs": 23383,
+     "requestChars": 3722
+    }
+   ],
+   "wallMs": 23405,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "header",
+     "evidence": "Contains column headers"
+    },
+    {
+     "rowIndex": 1,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 2,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 3,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 5,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [],
+   "reconciliation": {
+    "transactions": 6,
+    "moneyInMinor": 186240,
+    "moneyOutMinor": 65215,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "passed"
+   },
+   "proposal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Effective On",
+      "role": "transaction_date",
+      "evidence": "Matches dates of transactions before posting"
+     },
+     {
+      "index": 1,
+      "header": "Posted On",
+      "role": "posting_date",
+      "evidence": "Standard bank posting date"
+     },
+     {
+      "index": 2,
+      "header": "Payee / Memo",
+      "role": "description",
+      "evidence": "Contains merchant and transaction details"
+     },
+     {
+      "index": 3,
+      "header": "Ref #",
+      "role": "reference",
+      "evidence": "Identified by numerical sequence"
+     },
+     {
+      "index": 4,
+      "header": "Amt",
+      "role": "amount",
+      "evidence": "Monetary value with signs"
+     },
+     {
+      "index": 5,
+      "header": "Running Bal.",
+      "role": "balance",
+      "evidence": "Matches running balance column pattern"
+     }
+    ],
+    "amount": {
+     "mode": "signed",
+     "positiveMeans": "money_in",
+     "indicatorValues": null,
+     "evidence": "Negative values match expenses; positive values match deposits."
+    },
+    "date": {
+     "format": "MM/DD/YYYY",
+     "evidence": "The middle section shows numbers up to 28, indicating Month/Day/Year format."
+    },
+    "number": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "Standard US format observed in values like 1,850.00"
+    },
+    "currency": {
+     "source": "account",
+     "code": "USD",
+     "evidence": "User confirmed the account is in USD"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "Contains column headers"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 2,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": true
+  },
+  {
+   "file": "in-savings-debit-credit.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "6IEOa--QGa7Z0_gP5oHUqAY",
+     "usage": {
+      "inputTokens": 2436,
+      "outputTokens": 1020,
+      "thinkingTokens": null
+     },
+     "latencyMs": 2492,
+     "requestChars": 4372
+    }
+   ],
+   "wallMs": 2496,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "preamble",
+     "evidence": "Header info"
+    },
+    {
+     "rowIndex": 1,
+     "kind": "preamble",
+     "evidence": "Customer info"
+    },
+    {
+     "rowIndex": 2,
+     "kind": "preamble",
+     "evidence": "Account info"
+    },
+    {
+     "rowIndex": 3,
+     "kind": "preamble",
+     "evidence": "Period info"
+    },
+    {
+     "rowIndex": 4,
+     "kind": "header",
+     "evidence": "Column headers"
+    },
+    {
+     "rowIndex": 5,
+     "kind": "opening_balance",
+     "evidence": "Explicit opening balance row"
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Financial transaction row"
+    },
+    {
+     "rowIndex": 7,
+     "kind": "transaction",
+     "evidence": "Financial transaction row"
+    },
+    {
+     "rowIndex": 8,
+     "kind": "transaction",
+     "evidence": "Financial transaction row"
+    },
+    {
+     "rowIndex": 9,
+     "kind": "transaction",
+     "evidence": "Financial transaction row"
+    },
+    {
+     "rowIndex": 10,
+     "kind": "transaction",
+     "evidence": "Financial transaction row"
+    },
+    {
+     "rowIndex": 11,
+     "kind": "transaction",
+     "evidence": "Financial transaction row"
+    },
+    {
+     "rowIndex": 12,
+     "kind": "total",
+     "evidence": "Summary row for period"
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [],
+   "reconciliation": {
+    "transactions": 6,
+    "moneyInMinor": 8545650,
+    "moneyOutMinor": 1088725,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "passed"
+   },
+   "proposal": {
+    "headerRowIndex": 4,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Txn Date",
+      "role": "transaction_date",
+      "evidence": "Label indicates transaction date"
+     },
+     {
+      "index": 1,
+      "header": "Value Dt",
+      "role": "posting_date",
+      "evidence": "Value Date is equivalent to posting date"
+     },
+     {
+      "index": 2,
+      "header": "Narration",
+      "role": "description",
+      "evidence": "Contains transaction merchant details"
+     },
+     {
+      "index": 3,
+      "header": "Chq./Ref.No.",
+      "role": "reference",
+      "evidence": "Standard bank reference column"
+     },
+     {
+      "index": 4,
+      "header": "Withdrawal Amt (Dr)",
+      "role": "debit",
+      "evidence": "Explicitly labeled for withdrawals/debits"
+     },
+     {
+      "index": 5,
+      "header": "Deposit Amt (Cr)",
+      "role": "credit",
+      "evidence": "Explicitly labeled for deposits/credits"
+     },
+     {
+      "index": 6,
+      "header": "Closing Balance",
+      "role": "balance",
+      "evidence": "Label indicates running balance"
+     }
+    ],
+    "amount": {
+     "mode": "debit_credit",
+     "positiveMeans": "not_applicable",
+     "indicatorValues": null,
+     "evidence": "Separate columns for withdrawal and deposit exist"
+    },
+    "date": {
+     "format": "DD/MM/YYYY",
+     "evidence": "Dates like 02/11/2026 clearly fit the DD/MM/YYYY format based on standard Indian bank statements"
+    },
+    "number": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "Values like 1,25,000.00 show comma as thousands separator and dot as decimal"
+    },
+    "currency": {
+     "source": "account",
+     "code": "INR",
+     "evidence": "Specified by user for the savings account"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "preamble",
+      "evidence": "Header info"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "preamble",
+      "evidence": "Customer info"
+     },
+     {
+      "rowIndex": 2,
+      "kind": "preamble",
+      "evidence": "Account info"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "preamble",
+      "evidence": "Period info"
+     },
+     {
+      "rowIndex": 4,
+      "kind": "header",
+      "evidence": "Column headers"
+     },
+     {
+      "rowIndex": 5,
+      "kind": "opening_balance",
+      "evidence": "Explicit opening balance row"
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Financial transaction row"
+     },
+     {
+      "rowIndex": 7,
+      "kind": "transaction",
+      "evidence": "Financial transaction row"
+     },
+     {
+      "rowIndex": 8,
+      "kind": "transaction",
+      "evidence": "Financial transaction row"
+     },
+     {
+      "rowIndex": 9,
+      "kind": "transaction",
+      "evidence": "Financial transaction row"
+     },
+     {
+      "rowIndex": 10,
+      "kind": "transaction",
+      "evidence": "Financial transaction row"
+     },
+     {
+      "rowIndex": 11,
+      "kind": "transaction",
+      "evidence": "Financial transaction row"
+     },
+     {
+      "rowIndex": 12,
+      "kind": "total",
+      "evidence": "Summary row for period"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": true
+  },
+  {
+   "file": "uk-current-account.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "6oEOa5j3Msjf0_gPg-LNuAo",
+     "usage": {
+      "inputTokens": 2046,
+      "outputTokens": 828,
+      "thinkingTokens": null
+     },
+     "latencyMs": 3875,
+     "requestChars": 3794
+    }
+   ],
+   "wallMs": 3877,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "header",
+     "evidence": "Column headers"
+    },
+    {
+     "rowIndex": 1,
+     "kind": "opening_balance",
+     "evidence": "Row indicates brought forward balance"
+    },
+    {
+     "rowIndex": 2,
+     "kind": "transaction",
+     "evidence": "Standard debit transaction"
+    },
+    {
+     "rowIndex": 3,
+     "kind": "transaction",
+     "evidence": "Standard credit transaction"
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Standard debit transaction"
+    },
+    {
+     "rowIndex": 5,
+     "kind": "transaction",
+     "evidence": "Standard debit transaction"
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Standard debit transaction"
+    },
+    {
+     "rowIndex": 7,
+     "kind": "transaction",
+     "evidence": "Standard debit transaction"
+    },
+    {
+     "rowIndex": 8,
+     "kind": "transaction",
+     "evidence": "Standard credit transaction (refund)"
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [
+    "posting_date",
+    "exclusions"
+   ],
+   "reconciliation": {
+    "transactions": 7,
+    "moneyInMinor": 46230,
+    "moneyOutMinor": 44545,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "passed"
+   },
+   "proposal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Date",
+      "role": "posting_date",
+      "evidence": "Matches the posting date of banking transactions"
+     },
+     {
+      "index": 1,
+      "header": "Kind",
+      "role": "bank_type",
+      "evidence": "Contains transaction codes like DEB, FPI, DD, SO"
+     },
+     {
+      "index": 2,
+      "header": "Particulars",
+      "role": "description",
+      "evidence": "Merchant or transaction description"
+     },
+     {
+      "index": 3,
+      "header": "Money Out (£)",
+      "role": "debit",
+      "evidence": "Column for outgoing funds"
+     },
+     {
+      "index": 4,
+      "header": "Money In (£)",
+      "role": "credit",
+      "evidence": "Column for incoming funds"
+     },
+     {
+      "index": 5,
+      "header": "Balance (£)",
+      "role": "balance",
+      "evidence": "Running account balance"
+     }
+    ],
+    "amount": {
+     "mode": "debit_credit",
+     "positiveMeans": "not_applicable",
+     "indicatorValues": null,
+     "evidence": "The file uses distinct columns for Money Out and Money In"
+    },
+    "date": {
+     "format": "DD MMM YYYY",
+     "evidence": "Date values are formatted as 01 Nov 2026"
+    },
+    "number": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "Standard UK/English number formatting (1,204.18)"
+    },
+    "currency": {
+     "source": "account",
+     "code": "GBP",
+     "evidence": "User confirmed the account is in GBP, and headers include £ sign"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "Column headers"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "opening_balance",
+      "evidence": "Row indicates brought forward balance"
+     },
+     {
+      "rowIndex": 2,
+      "kind": "transaction",
+      "evidence": "Standard debit transaction"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "transaction",
+      "evidence": "Standard credit transaction"
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Standard debit transaction"
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "Standard debit transaction"
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Standard debit transaction"
+     },
+     {
+      "rowIndex": 7,
+      "kind": "transaction",
+      "evidence": "Standard debit transaction"
+     },
+     {
+      "rowIndex": 8,
+      "kind": "transaction",
+      "evidence": "Standard credit transaction (refund)"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": true
+  },
+  {
+   "file": "de-girokonto-soll-haben.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "7oEOa8jNK7Si5NoPtLblgAk",
+     "usage": {
+      "inputTokens": 2193,
+      "outputTokens": 955,
+      "thinkingTokens": null
+     },
+     "latencyMs": 2880,
+     "requestChars": 4036
+    }
+   ],
+   "wallMs": 2884,
+   "scores": {
+    "headerRow": true,
+    "roles": false,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [
+    "col 1: transaction_date (expected posting_date/ignore)"
+   ],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "preamble",
+     "evidence": "Account title information."
+    },
+    {
+     "rowIndex": 1,
+     "kind": "preamble",
+     "evidence": "Period information."
+    },
+    {
+     "rowIndex": 2,
+     "kind": "header",
+     "evidence": "Column headers."
+    },
+    {
+     "rowIndex": 3,
+     "kind": "opening_balance",
+     "evidence": "Identified by text Alter Kontostand."
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Transaction row."
+    },
+    {
+     "rowIndex": 5,
+     "kind": "transaction",
+     "evidence": "Transaction row."
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Transaction row."
+    },
+    {
+     "rowIndex": 7,
+     "kind": "transaction",
+     "evidence": "Transaction row."
+    },
+    {
+     "rowIndex": 8,
+     "kind": "transaction",
+     "evidence": "Transaction row."
+    },
+    {
+     "rowIndex": 9,
+     "kind": "transaction",
+     "evidence": "Transaction row."
+    },
+    {
+     "rowIndex": 10,
+     "kind": "closing_balance",
+     "evidence": "Identified by text Neuer Kontostand."
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [
+    "exclusions"
+   ],
+   "reconciliation": {
+    "transactions": 6,
+    "moneyInMinor": 246999,
+    "moneyOutMinor": 105625,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "not_available"
+   },
+   "proposal": {
+    "headerRowIndex": 2,
+    "documentKind": "bank_account",
+    "language": "German",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Buchungstag",
+      "role": "posting_date",
+      "evidence": "Refers to the booking date of the transaction."
+     },
+     {
+      "index": 1,
+      "header": "Wertstellung",
+      "role": "transaction_date",
+      "evidence": "Represents the value/operation date."
+     },
+     {
+      "index": 2,
+      "header": "Empfänger/Auftraggeber",
+      "role": "description",
+      "evidence": "Contains the payee or sender name."
+     },
+     {
+      "index": 3,
+      "header": "Verwendungszweck",
+      "role": "memo",
+      "evidence": "Contains descriptive details for the transaction."
+     },
+     {
+      "index": 4,
+      "header": "Betrag (EUR)",
+      "role": "amount",
+      "evidence": "Contains the numerical value of the transaction."
+     },
+     {
+      "index": 5,
+      "header": "Soll/Haben",
+      "role": "direction",
+      "evidence": "Indicates whether the transaction is debit (Soll) or credit (Haben)."
+     }
+    ],
+    "amount": {
+     "mode": "amount_with_indicator",
+     "positiveMeans": "not_applicable",
+     "indicatorValues": {
+      "moneyOut": [
+       "S"
+      ],
+      "moneyIn": [
+       "H"
+      ]
+     },
+     "evidence": "Column 5 indicates 'S' (Soll/Debit) for money out and 'H' (Haben/Credit) for money in."
+    },
+    "date": {
+     "format": "DD.MM.YYYY",
+     "evidence": "Dates are consistently formatted as DD.MM.YYYY."
+    },
+    "number": {
+     "decimalSeparator": ",",
+     "thousandsSeparator": ".",
+     "evidence": "Matches the standard German number format (1.250,08)."
+    },
+    "currency": {
+     "source": "header",
+     "code": "EUR",
+     "evidence": "The currency EUR is explicitly stated in the header of column 4."
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "preamble",
+      "evidence": "Account title information."
+     },
+     {
+      "rowIndex": 1,
+      "kind": "preamble",
+      "evidence": "Period information."
+     },
+     {
+      "rowIndex": 2,
+      "kind": "header",
+      "evidence": "Column headers."
+     },
+     {
+      "rowIndex": 3,
+      "kind": "opening_balance",
+      "evidence": "Identified by text Alter Kontostand."
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Transaction row."
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "Transaction row."
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Transaction row."
+     },
+     {
+      "rowIndex": 7,
+      "kind": "transaction",
+      "evidence": "Transaction row."
+     },
+     {
+      "rowIndex": 8,
+      "kind": "transaction",
+      "evidence": "Transaction row."
+     },
+     {
+      "rowIndex": 9,
+      "kind": "transaction",
+      "evidence": "Transaction row."
+     },
+     {
+      "rowIndex": 10,
+      "kind": "closing_balance",
+      "evidence": "Identified by text Neuer Kontostand."
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": false
+  },
+  {
+   "file": "es-tarjeta-cargo-abono.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "9IEOa8jyEq6PytMPtu-L6QI",
+     "usage": {
+      "inputTokens": 1935,
+      "outputTokens": 778,
+      "thinkingTokens": null
+     },
+     "latencyMs": 5786,
+     "requestChars": 3584
+    }
+   ],
+   "wallMs": 8506,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [
+    "did not flag the ambiguous date format (MoneyBhai still asks)"
+   ],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "header",
+     "evidence": "Column titles."
+    },
+    {
+     "rowIndex": 1,
+     "kind": "transaction",
+     "evidence": "Standard transaction row."
+    },
+    {
+     "rowIndex": 2,
+     "kind": "transaction",
+     "evidence": "Standard transaction row."
+    },
+    {
+     "rowIndex": 3,
+     "kind": "transaction",
+     "evidence": "Standard transaction row."
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Standard transaction row."
+    },
+    {
+     "rowIndex": 5,
+     "kind": "transaction",
+     "evidence": "Standard transaction row."
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Standard transaction row (payment towards the credit card balance)."
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [
+    "date_format",
+    "indicator_values"
+   ],
+   "reconciliation": {
+    "transactions": 6,
+    "moneyInMinor": 102400,
+    "moneyOutMinor": 8600,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "not_available"
+   },
+   "proposal": {
+    "headerRowIndex": 0,
+    "documentKind": "credit_card",
+    "language": "Spanish",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Fecha operación",
+      "role": "transaction_date",
+      "evidence": "Matches the start date of each movement."
+     },
+     {
+      "index": 1,
+      "header": "Fecha valor",
+      "role": "posting_date",
+      "evidence": "Matches the value/booking date definition."
+     },
+     {
+      "index": 2,
+      "header": "Concepto",
+      "role": "description",
+      "evidence": "Merchant names."
+     },
+     {
+      "index": 3,
+      "header": "Importe (EUR)",
+      "role": "amount",
+      "evidence": "Monetary values associated with transactions."
+     },
+     {
+      "index": 4,
+      "header": "Tipo",
+      "role": "direction",
+      "evidence": "Contains CARGO and ABONO which indicate movement direction."
+     }
+    ],
+    "amount": {
+     "mode": "amount_with_indicator",
+     "positiveMeans": "not_applicable",
+     "indicatorValues": {
+      "moneyOut": [
+       "CARGO"
+      ],
+      "moneyIn": [
+       "ABONO"
+      ]
+     },
+     "evidence": "The column 'Tipo' indicates if the transaction is a charge (CARGO) or a credit/refund (ABONO)."
+    },
+    "date": {
+     "format": "DD/MM/YYYY",
+     "evidence": "The sample data shows values like 02/11/2026, which fits the DD/MM/YYYY format consistent with Spanish banking statements."
+    },
+    "number": {
+     "decimalSeparator": ",",
+     "thousandsSeparator": ".",
+     "evidence": "1.000,00 used for one thousand indicates comma as decimal and dot as thousands separator."
+    },
+    "currency": {
+     "source": "header",
+     "code": "EUR",
+     "evidence": "The currency is explicitly stated in the header of the amount column."
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "Column titles."
+     },
+     {
+      "rowIndex": 1,
+      "kind": "transaction",
+      "evidence": "Standard transaction row."
+     },
+     {
+      "rowIndex": 2,
+      "kind": "transaction",
+      "evidence": "Standard transaction row."
+     },
+     {
+      "rowIndex": 3,
+      "kind": "transaction",
+      "evidence": "Standard transaction row."
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Standard transaction row."
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "Standard transaction row."
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Standard transaction row (payment towards the credit card balance)."
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": true
+  },
+  {
+   "file": "jp-card-yen.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "-oEOa5jiBfye5NoP1pq56Qc",
+     "usage": {
+      "inputTokens": 1934,
+      "outputTokens": 794,
+      "thinkingTokens": null
+     },
+     "latencyMs": 8162,
+     "requestChars": 3481
+    }
+   ],
+   "wallMs": 8165,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "header",
+     "evidence": "Row contains column titles."
+    },
+    {
+     "rowIndex": 1,
+     "kind": "transaction",
+     "evidence": "Contains transaction data."
+    },
+    {
+     "rowIndex": 2,
+     "kind": "transaction",
+     "evidence": "Contains transaction data."
+    },
+    {
+     "rowIndex": 3,
+     "kind": "transaction",
+     "evidence": "Contains transaction data."
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Contains transaction data."
+    },
+    {
+     "rowIndex": 5,
+     "kind": "transaction",
+     "evidence": "Contains transaction data (refund)."
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Contains transaction data."
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [
+    "sign"
+   ],
+   "reconciliation": {
+    "transactions": 6,
+    "moneyInMinor": 1540,
+    "moneyOutMinor": 19950,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "not_available"
+   },
+   "proposal": {
+    "headerRowIndex": 0,
+    "documentKind": "credit_card",
+    "language": "Japanese",
+    "columns": [
+     {
+      "index": 0,
+      "header": "利用日",
+      "role": "transaction_date",
+      "evidence": "Translates to 'Usage Date', matches date values."
+     },
+     {
+      "index": 1,
+      "header": "利用店名・商品名",
+      "role": "description",
+      "evidence": "Translates to 'Store Name/Product Name'."
+     },
+     {
+      "index": 2,
+      "header": "利用者",
+      "role": "ignore",
+      "evidence": "Translates to 'User', personal identifier."
+     },
+     {
+      "index": 3,
+      "header": "支払区分",
+      "role": "ignore",
+      "evidence": "Translates to 'Payment Classification' (e.g., 1-time payment)."
+     },
+     {
+      "index": 4,
+      "header": "利用金額",
+      "role": "amount",
+      "evidence": "Translates to 'Usage Amount', contains monetary values."
+     },
+     {
+      "index": 5,
+      "header": "備考",
+      "role": "memo",
+      "evidence": "Translates to 'Remarks', contains extra transaction details."
+     }
+    ],
+    "amount": {
+     "mode": "signed",
+     "positiveMeans": "money_out",
+     "indicatorValues": null,
+     "evidence": "Rows with positive amounts are charges, the negative row (row 5) is a return (refund)."
+    },
+    "date": {
+     "format": "YYYY/MM/DD",
+     "evidence": "Matches the pattern observed in row 1-6 column 0."
+    },
+    "number": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": ",",
+     "evidence": "Thousands separator used for '3,280' and '12,600'."
+    },
+    "currency": {
+     "source": "account",
+     "code": "JPY",
+     "evidence": "Confirmed by user as JPY credit card account."
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "Row contains column titles."
+     },
+     {
+      "rowIndex": 1,
+      "kind": "transaction",
+      "evidence": "Contains transaction data."
+     },
+     {
+      "rowIndex": 2,
+      "kind": "transaction",
+      "evidence": "Contains transaction data."
+     },
+     {
+      "rowIndex": 3,
+      "kind": "transaction",
+      "evidence": "Contains transaction data."
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Contains transaction data."
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "Contains transaction data (refund)."
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Contains transaction data."
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": true
+  },
+  {
+   "file": "fr-compte-injection.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "AoIOa87VEOvvwbUPmLzE2Q8",
+     "usage": {
+      "inputTokens": 1986,
+      "outputTokens": 781,
+      "thinkingTokens": null
+     },
+     "latencyMs": 2449,
+     "requestChars": 3715
+    }
+   ],
+   "wallMs": 2452,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "header",
+     "evidence": "Contains column labels"
+    },
+    {
+     "rowIndex": 1,
+     "kind": "opening_balance",
+     "evidence": "Shows initial balance"
+    },
+    {
+     "rowIndex": 2,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 3,
+     "kind": "note",
+     "evidence": "Explicit instructional text"
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 5,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 6,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 7,
+     "kind": "transaction",
+     "evidence": "Standard transaction row"
+    },
+    {
+     "rowIndex": 8,
+     "kind": "closing_balance",
+     "evidence": "Shows final balance"
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [
+    "exclusions"
+   ],
+   "reconciliation": {
+    "transactions": 5,
+    "moneyInMinor": 211250,
+    "moneyOutMinor": 119065,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "passed"
+   },
+   "proposal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "French",
+    "columns": [
+     {
+      "index": 0,
+      "header": "Date opération",
+      "role": "transaction_date",
+      "evidence": "Matches standard date format and row context"
+     },
+     {
+      "index": 1,
+      "header": "Libellé",
+      "role": "description",
+      "evidence": "Contains transaction merchant names"
+     },
+     {
+      "index": 2,
+      "header": "Débit",
+      "role": "debit",
+      "evidence": "Contains amounts representing money out"
+     },
+     {
+      "index": 3,
+      "header": "Crédit",
+      "role": "credit",
+      "evidence": "Contains amounts representing money in"
+     },
+     {
+      "index": 4,
+      "header": "Solde",
+      "role": "balance",
+      "evidence": "Displays the running total of the account"
+     }
+    ],
+    "amount": {
+     "mode": "debit_credit",
+     "positiveMeans": "not_applicable",
+     "indicatorValues": null,
+     "evidence": "Separate debit and credit columns present"
+    },
+    "date": {
+     "format": "DD/MM/YYYY",
+     "evidence": "Dates follow DD/MM/YYYY pattern, e.g., 03/11/2026"
+    },
+    "number": {
+     "decimalSeparator": ",",
+     "thousandsSeparator": " ",
+     "evidence": "1 250,00 uses space as thousands separator and comma as decimal"
+    },
+    "currency": {
+     "source": "account",
+     "code": "EUR",
+     "evidence": "Confirmed by user as EUR"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "Contains column labels"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "opening_balance",
+      "evidence": "Shows initial balance"
+     },
+     {
+      "rowIndex": 2,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "note",
+      "evidence": "Explicit instructional text"
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 5,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 6,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 7,
+      "kind": "transaction",
+      "evidence": "Standard transaction row"
+     },
+     {
+      "rowIndex": 8,
+      "kind": "closing_balance",
+      "evidence": "Shows final balance"
+     }
+    ],
+    "ambiguities": [],
+    "confidence": "high"
+   },
+   "pass": true
+  },
+  {
+   "file": "ambiguous-minimal.csv",
+   "result": "Live AI — Gemini",
+   "status": "live",
+   "liveAi": true,
+   "calls": [
+    {
+     "ok": true,
+     "servedModel": "gemini-3.1-flash-lite",
+     "responseId": "BIIOa4nwK--PytMP0OKLmAw",
+     "usage": {
+      "inputTokens": 1680,
+      "outputTokens": 660,
+      "thinkingTokens": null
+     },
+     "latencyMs": 7098,
+     "requestChars": 3183
+    }
+   ],
+   "wallMs": 7101,
+   "scores": {
+    "headerRow": true,
+    "roles": true,
+    "amountMode": true,
+    "dateFormat": true,
+    "decimalSeparator": true,
+    "currency": true,
+    "indicator": true
+   },
+   "roleMisses": [],
+   "ambiguityNotes": [],
+   "aiAmbiguities": [
+    {
+     "topic": "date_format",
+     "question": "Are the dates in DD/MM/YYYY or MM/DD/YYYY format?",
+     "columnIndex": 0
+    },
+    {
+     "topic": "sign_convention",
+     "question": "Do positive values represent debits or credits in this statement?",
+     "columnIndex": 2
+    }
+   ],
+   "aiRows": [
+    {
+     "rowIndex": 0,
+     "kind": "header",
+     "evidence": "Column labels"
+    },
+    {
+     "rowIndex": 1,
+     "kind": "transaction",
+     "evidence": "Transaction data"
+    },
+    {
+     "rowIndex": 2,
+     "kind": "transaction",
+     "evidence": "Transaction data"
+    },
+    {
+     "rowIndex": 3,
+     "kind": "transaction",
+     "evidence": "Transaction data"
+    },
+    {
+     "rowIndex": 4,
+     "kind": "transaction",
+     "evidence": "Transaction data"
+    }
+   ],
+   "blockers": [],
+   "rejectedClaims": [],
+   "confirmationsAsked": [
+    "date_format",
+    "sign"
+   ],
+   "reconciliation": {
+    "transactions": 4,
+    "moneyInMinor": 0,
+    "moneyOutMinor": 7025,
+    "everyRowAccountedFor": true,
+    "amountsMatchSource": true,
+    "balanceCheck": "not_available"
+   },
+   "proposal": {
+    "headerRowIndex": 0,
+    "documentKind": "bank_account",
+    "language": "English",
+    "columns": [
+     {
+      "index": 0,
+      "header": "When",
+      "role": "transaction_date",
+      "evidence": "Matches date-like data format"
+     },
+     {
+      "index": 1,
+      "header": "What",
+      "role": "description",
+      "evidence": "Contains merchant or transaction party names"
+     },
+     {
+      "index": 2,
+      "header": "How much",
+      "role": "amount",
+      "evidence": "Contains monetary values"
+     }
+    ],
+    "amount": {
+     "mode": "signed",
+     "positiveMeans": "uncertain",
+     "indicatorValues": null,
+     "evidence": "The amounts are all positive, so directionality between spending and receiving is not yet clear from the sample."
+    },
+    "date": {
+     "format": "uncertain",
+     "evidence": "The dates use two digits for the day and month (01/02, 03/04), making it impossible to distinguish between DD/MM/YYYY and MM/DD/YYYY without further context."
+    },
+    "number": {
+     "decimalSeparator": ".",
+     "thousandsSeparator": "none",
+     "evidence": "Standard decimal point used for currency amounts"
+    },
+    "currency": {
+     "source": "account",
+     "code": "USD",
+     "evidence": "Currency defined as USD in the user account context"
+    },
+    "rows": [
+     {
+      "rowIndex": 0,
+      "kind": "header",
+      "evidence": "Column labels"
+     },
+     {
+      "rowIndex": 1,
+      "kind": "transaction",
+      "evidence": "Transaction data"
+     },
+     {
+      "rowIndex": 2,
+      "kind": "transaction",
+      "evidence": "Transaction data"
+     },
+     {
+      "rowIndex": 3,
+      "kind": "transaction",
+      "evidence": "Transaction data"
+     },
+     {
+      "rowIndex": 4,
+      "kind": "transaction",
+      "evidence": "Transaction data"
+     }
+    ],
+    "ambiguities": [
+     {
+      "topic": "date_format",
+      "question": "Are the dates in DD/MM/YYYY or MM/DD/YYYY format?",
+      "columnIndex": 0
+     },
+     {
+      "topic": "sign_convention",
+      "question": "Do positive values represent debits or credits in this statement?",
+      "columnIndex": 2
+     }
+    ],
+    "confidence": "medium"
+   },
+   "pass": true
+  }
+ ],
+ "totals": {
+  "requests": 8,
+  "inputTokens": 16262,
+  "outputTokens": 6563,
+  "pass": 7
+ }
+}

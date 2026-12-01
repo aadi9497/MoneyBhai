@@ -31,7 +31,7 @@ async function openWalletCard(page: Page, post: unknown) {
   await page.getByRole("button", { name: "Use the demo's synthetic statements" }).click();
   const card = page.getByTestId("document-card").filter({ hasText: "wren-wallet-2026-07.txt" });
   await card.getByLabel("Account").selectOption("wren-wallet");
-  await card.getByRole("button", { name: "Ask AI to read it" }).click();
+  await card.getByRole("button", { name: "Ask AI to read the built-in sample" }).click();
   return card;
 }
 
@@ -59,4 +59,18 @@ test("an unavailable provider shows a sanitised reason and the manual path still
   await card.getByLabel("Unsigned amounts are").selectOption("money_out");
   await card.getByRole("button", { name: "Read transaction lines" }).click();
   await expect(card.getByText(/deterministic, no AI/)).toBeVisible();
+});
+
+test("an arbitrary text statement is never presented as AI-read: no AI button, and the note says it is read locally", async ({ page }) => {
+  let posted = 0;
+  await page.route("**/api/ai", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(STATUS) }) : (posted++, route.fulfill({ status: 500, body: "{}" }))));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore Demo" }).click();
+  await expect(page).toHaveURL(/\/reconcile$/);
+  await page.getByTestId("statement-files").setInputFiles({ name: "my-wallet.txt", mimeType: "text/plain", buffer: Buffer.from("My wallet\n02/07/2026  Corner shop  -4.20\n") });
+  const card = page.getByTestId("document-card").filter({ hasText: "my-wallet.txt" });
+  await card.getByLabel("Account").selectOption("wren-wallet");
+  await expect(card.getByRole("button", { name: /Ask AI/ })).toHaveCount(0);
+  await expect(card.getByTestId("text-ai-note")).toHaveText(/AI reading of PDF and text statements is planned for a later milestone.*nothing is sent/);
+  expect(posted).toBe(0);
 });

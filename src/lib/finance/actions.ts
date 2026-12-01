@@ -137,6 +137,7 @@ export function importStatement(state: ProfileState, input: ImportInput): Import
       rowRef: row.rowRef,
       txnDate: row.txnDate,
       postingDate: row.postingDate,
+      ...(row.valueDate ? { valueDate: row.valueDate } : {}),
       dateUncertain: row.dateUncertain,
       description: row.description,
       merchant: row.merchant,

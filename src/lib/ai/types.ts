@@ -5,7 +5,7 @@
  * approval and ledger update stays in the deterministic engine.
  */
 
-export const AI_OPERATIONS = ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule", "classify", "questions", "insights"] as const;
+export const AI_OPERATIONS = ["interpret_tabular", "interpret_text", "identify_account", "interpret_rule", "classify", "questions", "insights", "identify_statement_schema"] as const;
 export type AiOperation = (typeof AI_OPERATIONS)[number];
 
 export type AiErrorCode =

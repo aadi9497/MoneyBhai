@@ -14,3 +14,5 @@ export { demoWorkspace, runDemoOperation } from "./demo";
 export * from "./remote";
 export * from "./result";
 export * from "./diagnostics";
+export * from "./statement-schema";
+export { APPROVED_FIXTURES, APPROVED_FIXTURE_SHA256 } from "./approved-fixtures.generated";

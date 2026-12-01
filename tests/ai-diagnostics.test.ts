@@ -167,10 +167,12 @@ describe("production key handling — proxy-injected keys are a development-diag
     fetchSpy.mockRestore();
   });
 
-  it("only the provider definition and the development script mention proxy mode — no route, screen or library builds one", async () => {
+  it("only the provider definition and development scripts mention proxy mode — no route, screen or library builds one", async () => {
     const { execFileSync } = await import("node:child_process");
     const files = execFileSync("git", ["grep", "-l", "keyFromProxy\\|key-from-proxy", "--", "src", "scripts"], { encoding: "utf8" }).trim().split("\n").sort();
-    expect(files).toEqual(["scripts/ai-connection-test.ts", "src/lib/ai/providers.ts"]);
+    // Development scripts (scripts/, never deployed) may use it; in src/ only the provider definition mentions it.
+    expect(files.filter((f) => f.startsWith("src/"))).toEqual(["src/lib/ai/providers.ts"]);
+    expect(files.filter((f) => !f.startsWith("src/")).every((f) => f.startsWith("scripts/"))).toBe(true);
   });
 });
 

@@ -14,7 +14,7 @@ deterministic code calculates; only an approved preview becomes official.**
 | Providers | `src/lib/ai/providers.ts` | `LlmProvider` interface; `GeminiProvider` (timeouts, bounded retries, error mapping); `ManualProvider` (no AI) |
 | Workflow | `src/lib/ai/assist.ts` | `workflowState()` (the skill's gates as a state machine), per-step AI permissions, workspace-level helpers that apply results only through the gated engine functions |
 | Browser | `src/lib/ai/remote.ts` | `RemoteAiRunner`: the local workspace stays on the device; only the minimal operation input is POSTed |
-| Endpoint | `src/app/api/ai/route.ts` | `POST /api/ai` (typed operations only) and `GET /api/ai` (status, never secrets) |
+| Endpoint | `src/app/api/ai/route.ts` | `POST /api/ai` (typed operations only) and `GET /api/ai` (status, never secrets). Body shapes: `{operation, datasetId}` (server-held demo dataset), `{operation: "identify_statement_schema", fixture: {sha256}, profileId, input}` (the uploaded approved synthetic fixture, verified row by row — see [STATEMENT_INTELLIGENCE.md](STATEMENT_INTELLIGENCE.md)), `{operation, profileId, consent, input}` (private mode; refused unless enabled) |
 | Diagnostics | `src/lib/ai/diagnostics.ts`, `src/lib/ai/server/*`, `src/app/api/ai/diagnostics/route.ts` | Protected connection test on synthetic data (Phase 1A) |
 | Demo | `src/lib/ai/demo-datasets.ts`, `demo.ts` | Approved synthetic datasets held on the server for the restricted live demonstration |
 
@@ -29,6 +29,7 @@ deterministic code calculates; only an approved preview becomes official.**
 | 4 | `classify` | only transactions the deterministic layers left `pending` | category active; income source exists; direction plausible; unknown ids dropped | provisional suggestions (lowest precedence; shown as "llm interpretation provisional" in the preview) | stays open as a question |
 | 5 | `questions` | open items + this month's lines + profile facts | transaction ids exist; not already asked | interpreter questions that must be answered before approval | the engine's deterministic questions |
 | 6 | `insights` | approved figures only | every number stated is one of the given figures | short insights | deterministic summary |
+| 7 | `identify_statement_schema` (Phase 1B.1) | the **uploaded file's own** sanitised header + ≤24 sample rows, sent with origin `approved_fixture`; the server verifies every row against the approved synthetic fixture allowlist | headers, indices and roles fit the sample; then `verifyProposal` checks the whole file in the browser | a schema proposal for the user to confirm, applied by the deterministic `applyMapping` | MoneyBhai's local column detection (no AI) |
 
 ## Gates the model cannot bypass
 

@@ -1,8 +1,54 @@
 # Project status
 
-_Last updated: 2026-11-30 · MoneyBhai 2.0 Phase 1A (verified runtime LLM connectivity) · branch `claude/tender-bell-skt25j`_
+_Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intelligence) in progress · branch `claude/phase-1b-statement-intelligence`_
 
-## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ live AI verified in the Claude cloud environment (owner review pending; production not yet configured)
+## Milestone: Phase 1A complete and approved — production live AI verified ✅
+
+| | |
+|---|---|
+| Merge | PR #8 → `main`, merge commit `0440081`; Vercel deployment Ready |
+| Production | https://money-bhai.vercel.app/ |
+| Model | `gemini-3.1-flash-lite` (existing Gemini API key reused) |
+| Production connection test | **Live AI verified**: 8/8 synthetic merchants correctly classified; 1,115 ms; 461 input / 325 output tokens; MoneyBhai's keyword rules recognised 0/8 |
+| Regression baseline at merge | 313 unit tests, 50 end-to-end tests, 5 financial acceptance tests — all passed |
+
+## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (final live evaluation passed; PR #9 awaiting owner approval)
+
+**Final live evaluation (2026-12-01, owner-authorised, cap USD 0.05):** revised prompt, schema, canonical verification and full redaction.
+- Raw model interpretation **7/8** (the Spanish date ambiguity was not flagged by the model; MoneyBhai asked).
+- Transaction level after legitimate confirmations **8/8**; aggregate **8/8**; privacy findings **0**.
+- 11 requests: 8 initial plus 3 single retries after Google 503/timeout. 16,659 input + 6,578 output tokens, ≈ USD 0.014.
+- The German value-date error is fixed at the model level.
+- Details: [STATEMENT_INTELLIGENCE.md §12](STATEMENT_INTELLIGENCE.md) and `docs/evidence/phase-1b1-final-live-eval-2026-12-01.json`.
+
+
+Branch `claude/phase-1b-statement-intelligence` (from `main@0440081`). See [STATEMENT_INTELLIGENCE.md](STATEMENT_INTELLIGENCE.md).
+
+- **Root issue fixed.** The tabular AI button no longer sends a server dataset id. It sends the **uploaded file's own** sanitised structure (`approved_fixture` origin), and the server verifies the file fingerprint and every row against a generated allowlist of approved synthetic fixtures before any model call. `runDemoOperation` refuses this operation.
+- **New AI operation `identify_statement_schema`.** It proposes column roles, amount/date/number/currency conventions, row types and open questions. The output is structured JSON, enforced natively and with zod.
+- **Deterministic verification of every proposal against the whole file.** Date formats, digit grouping, sign evidence, indicator values, currency and non-transaction rows are all checked. The file overrules the model. The user confirms what the file cannot prove; nothing is used before that.
+- **Application and reconciliation.** The existing `applyMapping` / `extractTabular` apply the confirmed mapping. A reconciliation accounts for every row and re-reads every amount from its source cell. The audit trail records that the mapping was AI-proposed and user-confirmed.
+- **UI (Upload step).** Clear labels for:
+  - live AI schema analysis, AI-proposed, user-confirmed and cached results;
+  - failed AI with nothing changed, and local deterministic analysis;
+  - unavailable for personal profiles or unapproved files.
+- **Boundary.** Synthetic demo profile only, and approved synthetic fixtures only (server-verified). Personal profiles and every other file stay local.
+- **Tests (mocked model; not evidence of live intelligence):** 62 unit tests in `tests/statement-schema.test.ts`, covering transaction-level checks, the replay of the recorded live replies and the adversarial boundary. The e2e tests are `e2e/ai-schema.spec.ts` and `e2e/ai-results.spec.ts`, on desktop and mobile. **Final regression (after the review corrections):** lint ✅ · typecheck ✅ · build ✅ · unit **375/375** · financial acceptance **5/5** · e2e **62/62** (desktop + mobile).
+- **Final review corrections:**
+  - complete redaction of identifiers;
+  - a server-side canonical rebuild with exact verification of every model-bound field;
+  - the browser refuses unapproved uploads itself, and results are bound to their file and account;
+  - a `value_date` role;
+  - hand-written transaction-level expectations;
+  - the text/PDF AI demo restricted to the built-in sample.
+  See [STATEMENT_INTELLIGENCE.md §10–11](STATEMENT_INTELLIGENCE.md).
+- **Live evaluation (owner-approved, 2026-12-01):** 8 real `gemini-3.1-flash-lite` requests on the synthetic fixtures.
+  - 7/8 fully correct on the strict per-field score; every fixture reconciled to its exact totals after confirmation.
+  - Miss: German value date taken as the transaction date. That is now always asked when the two dates differ.
+  - 16,262 input / 6,563 output tokens.
+  - Details: [STATEMENT_INTELLIGENCE.md §9](STATEMENT_INTELLIGENCE.md) and `docs/evidence/phase-1b1-live-eval-2026-12-01.json`.
+
+## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ (complete; record of the development work)
 
 - **Phase 0:** repository audit and plan, [V2_PHASE0_AUDIT.md](V2_PHASE0_AUDIT.md). The owner accepted it as the baseline. The 2.0 scope and owner decisions are in [RELEASE_SCOPE.md](RELEASE_SCOPE.md).
 - **Phase 1A:** [RUNTIME_AI.md](RUNTIME_AI.md) → "Gemini adapter" and "AI connection test".

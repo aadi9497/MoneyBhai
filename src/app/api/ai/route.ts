@@ -11,15 +11,16 @@
 import { z } from "zod";
 import { AI_OPERATIONS, APPROVED_DATASET_IDS, AiRuntime, DEMO_DATASETS, ManualProvider, aiConfigFromEnv, providerFromConfig, runDemoOperation } from "@/lib/ai";
 import { hasAccessCode, sameOrigin } from "@/lib/ai/server/access";
+import { verifyFixtureInput } from "@/lib/ai/server/fixture-verifier";
 
 export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 256 * 1024;
 const config = aiConfigFromEnv(process.env);
 const liveProvider = providerFromConfig(config);
-const ai = new AiRuntime({ config, provider: liveProvider, approvedDatasets: APPROVED_DATASET_IDS });
+const ai = new AiRuntime({ config, provider: liveProvider, approvedDatasets: APPROVED_DATASET_IDS, fixtureVerifier: verifyFixtureInput });
 /** Requests without the owner's access code get the labelled manual fallback — they can never spend the owner's quota. */
-const manual = new AiRuntime({ config, provider: new ManualProvider(), approvedDatasets: APPROVED_DATASET_IDS });
+const manual = new AiRuntime({ config, provider: new ManualProvider(), approvedDatasets: APPROVED_DATASET_IDS, fixtureVerifier: verifyFixtureInput });
 
 const authorised = (request: Request) => hasAccessCode(request, config.accessCode);
 const perIp = new Map<string, number[]>();
@@ -27,6 +28,8 @@ const perIp = new Map<string, number[]>();
 const body = z.union([
   z.object({ operation: z.enum(AI_OPERATIONS), datasetId: z.string().max(80), demoContext: z.unknown().optional() }).strict(),
   z.object({ operation: z.enum(AI_OPERATIONS), profileId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/), consent: z.boolean(), input: z.unknown() }).strict(),
+  // Phase 1B.1: the structural context of the actual uploaded file, which must be an approved synthetic fixture (verified row by row).
+  z.object({ operation: z.literal("identify_statement_schema"), fixture: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), profileId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/), input: z.unknown() }).strict(),
 ]);
 
 const json = (status: number, payload: unknown) => Response.json(payload, { status, headers: { "cache-control": "no-store" } });
@@ -74,7 +77,12 @@ export async function POST(request: Request) {
   try {
     const allowed = authorised(request);
     const rt = allowed ? ai : manual;
-    const outcome = "datasetId" in parsed ? await runDemoOperation(rt, parsed.datasetId, parsed.operation, parsed.demoContext) : await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
+    const outcome =
+      "datasetId" in parsed
+        ? await runDemoOperation(rt, parsed.datasetId, parsed.operation, parsed.demoContext)
+        : "fixture" in parsed
+          ? await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "approved_fixture", sha256: parsed.fixture.sha256 }, input: parsed.input })
+          : await rt.run({ operation: parsed.operation, profileId: parsed.profileId, origin: { kind: "user", consent: parsed.consent }, input: parsed.input });
     // A provider is configured but this request has no valid access code: say so, rather than "not configured".
     if (!allowed && liveProvider.live && outcome && "error" in outcome && typeof outcome.error === "object" && outcome.error?.code === "ai_disabled") {
       return json(200, { ...outcome, error: { code: "access_code_required", message: "Live AI needs the owner's access code. No model was called." } });

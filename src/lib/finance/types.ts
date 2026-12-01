@@ -93,6 +93,8 @@ export interface ColumnMapping {
   dateColumn: number | null;
   dateFormat: import("@/lib/dates").StatementDateFormat;
   postingDateColumn: number | null;
+  /** Value date (when funds are value-dated). Kept as evidence; never used as the transaction date. */
+  valueDateColumn?: number | null;
   /** Only posting dates exist and the user confirmed they may be used as transaction dates. */
   postingDateIsTransactionDate?: boolean;
   descriptionColumn: number | null;
@@ -106,6 +108,11 @@ export interface ColumnMapping {
   creditColumn: number | null;
   /** DEBIT/CREDIT (DR/CR…) indicator. Required for unsigned_direction; cross-checks signed amounts. */
   directionColumn?: number | null;
+  /**
+   * The statement's own indicator vocabulary, confirmed by the user (e.g. CARGO/ABONO, Sale/Return),
+   * matched case-insensitively against the whole cell. When absent, the built-in DR/CR tokens apply.
+   */
+  directionValues?: { out: string[]; in: string[] } | null;
   /** Bank-provided details, preserved for classification (never used as amounts or dates). */
   bankTypeColumn?: number | null;
   bankCategoryColumn?: number | null;
@@ -145,6 +152,8 @@ export interface SourceTransaction {
   rowRef: number | null;
   txnDate: IsoDate;
   postingDate: IsoDate | null;
+  /** The statement's value date, when it has one (evidence only; never the transaction date). */
+  valueDate?: IsoDate | null;
   /** True when only a posting date was available. */
   dateUncertain: boolean;
   description: string;

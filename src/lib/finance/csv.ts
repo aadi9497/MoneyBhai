@@ -181,6 +181,8 @@ export interface DraftRow {
   rowRef: number;
   txnDate: string;
   postingDate: string | null;
+  /** Value date, when the statement has one (evidence only; never the transaction date). */
+  valueDate?: string | null;
   dateUncertain: boolean;
   description: string;
   merchant: string;
@@ -234,6 +236,18 @@ export interface ApplyMappingResult {
   balanceMismatches: number[];
 }
 
+const indicatorKey = (v: string) => v.normalize("NFC").trim().toUpperCase();
+
+/** A direction cell read with the user-confirmed indicator vocabulary when there is one, else the built-in DR/CR tokens. */
+export function directionWith(mapping: Pick<ColumnMapping, "directionValues">, value: string): "out" | "in" | null {
+  const vocab = mapping.directionValues;
+  if (!vocab) return directionOf(value);
+  const key = indicatorKey(value);
+  if (vocab.out.some((v) => indicatorKey(v) === key)) return "out";
+  if (vocab.in.some((v) => indicatorKey(v) === key)) return "in";
+  return null;
+}
+
 /** Convert raw CSV rows to draft transactions using a confirmed mapping. */
 export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCurrency: string, options: ApplyMappingOptions = {}): ApplyMappingResult {
   const data = rows.slice(mapping.headerRow + 1);
@@ -275,6 +289,13 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
       if (!parsed.ok) return fail(`Date: ${parsed.error}`);
       txnDate = parsed.isoDate;
     }
+    let valueDate: string | null = null;
+    const rawValue = cell(mapping.valueDateColumn);
+    if (rawValue) {
+      const parsed = parseStatementDate(rawValue, mapping.dateFormat);
+      if (!parsed.ok) return fail(`Value date: ${parsed.error}`);
+      valueDate = parsed.isoDate;
+    }
     const dateSource: DraftRow["dateSource"] = txnDate ? "transaction" : "posting";
     // Posting date only: usable as the transaction date only when the user confirmed it for this statement.
     const dateUncertain = !txnDate && !!postingDate && !mapping.postingDateIsTransactionDate;
@@ -286,7 +307,7 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
       const parsed = parseDecimalAmount(clean, currency, amountOpts);
       return parsed.ok ? { ok: true as const, amountMinor: parsed.amountMinor, marker } : parsed;
     };
-    const direction = mapping.directionColumn != null ? directionOf(cell(mapping.directionColumn)) : null;
+    const direction = mapping.directionColumn != null ? directionWith(mapping, cell(mapping.directionColumn)) : null;
     if (mapping.directionColumn != null && cell(mapping.directionColumn) && !direction) return fail(`Direction "${cell(mapping.directionColumn)}" is not a recognised debit/credit value.`);
 
     let amountMinor: number;
@@ -330,6 +351,7 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping, accountCu
       rowRef,
       txnDate,
       postingDate,
+      ...(valueDate ? { valueDate } : {}),
       dateUncertain,
       dateSource,
       description,
