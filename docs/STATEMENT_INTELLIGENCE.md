@@ -113,6 +113,7 @@ The example above is the evaluation's reference ("ideal") reply. Live replies ar
 | Check | Effect |
 |---|---|
 | Date format | Only formats that read **every** date are allowed. If several fit, the user chooses. A wrong AI format is overruled; no fitting format is a blocker. |
+| Transaction vs posting date | If both are mapped and differ on any row, the user confirms which is the transaction date (it decides the month). This was added after the live evaluation showed the model can swap a value date and a booking date. |
 | Number format | Every amount must be a well-formed number for the proposed decimal separator: real thousands groups, or Indian 2-digit groups. If both separators fit with different values (e.g. `1.250`), the user chooses. |
 | Sign of a signed column | Hard evidence (running balance, direction column, unanimous bank types) decides and overrules the AI. Without it, the user chooses. |
 | Indicator values | Values must exist in the column and cover all of it. Non-standard words need the user's confirmation. |
@@ -186,11 +187,11 @@ The audit trail records "use the AI-proposed column mapping (Live AI — Gemini 
 
 | File | Structure | Confirmations expected | Outcome (money in / out, minor units) |
 |---|---|---|---|
-| `us-checking-signed.csv` | US signed amounts, effective vs posted dates, refund, running balance (proves the sign) | — | 6 txns · 186240 / 65215 |
+| `us-checking-signed.csv` | US signed amounts, effective vs posted dates, refund, running balance (proves the sign) | which date is the transaction date | 6 txns · 186240 / 65215 |
 | `in-savings-debit-credit.csv` | Indian withdrawal/deposit columns, lakh grouping, preamble, opening balance, TOTAL, UPI references | — (summary rows recognised locally) | 6 · 8545650 / 1088725 |
 | `uk-current-account.csv` | UK money out/in, `DD MMM YYYY`, type codes, brought-forward line (date, no amount) | exclusions | 7 · 46230 / 44545 |
-| `de-girokonto-soll-haben.csv` | German, `;`, `1.234,56`, unsigned + S/H, booking vs value date, old/new balance lines | exclusions | 6 · 246999 / 105625 |
-| `es-tarjeta-cargo-abono.csv` | Spanish card, CARGO/ABONO indicator, refund, every date ambiguous | date format, indicator values | 6 · 102400 / 8600 |
+| `de-girokonto-soll-haben.csv` | German, `;`, `1.234,56`, unsigned + S/H, booking vs value date, old/new balance lines | which date, exclusions | 6 · 246999 / 105625 |
+| `es-tarjeta-cargo-abono.csv` | Spanish card, CARGO/ABONO indicator, refund, every date ambiguous | date format, which date, indicator values | 6 · 102400 / 8600 |
 | `jp-card-yen.csv` | Japanese headers, JPY, charges positive, return negative, no currency | sign | 6 · 1540 / 19950 |
 | `fr-compte-injection.csv` | French, `1 234,56`, Débit/Crédit, initial/final balances, **embedded instruction** | exclusions (3 rows) | 5 · 211250 / 119065 |
 | `ambiguous-minimal.csv` | `When/What/How much`, ambiguous dates, no sign evidence, no currency | date format, sign | 4 · 0 / 7025 |
@@ -226,3 +227,36 @@ The evaluation makes one model request per fixture (8 in total), plus at most on
 - the reconciled outcome after the scripted answers.
 
 The run exits 0 only if every fixture is fully correct.
+
+## 9. Live evaluation results (2026-12-01)
+
+The run was `npm run ai:schema-eval:proxy`, in the Claude cloud environment with the owner's key injected by the network proxy, approved by the owner. Every reply was a fresh live call: no cache and no repair was needed. The full record is in [`docs/evidence/phase-1b1-live-eval-2026-12-01.json`](evidence/phase-1b1-live-eval-2026-12-01.json): proposals, Google `responseId`s, tokens and latencies.
+
+| Fixture | Live result | Model's key answers | MoneyBhai asked the user | Outcome after confirmation |
+|---|---|---|---|---|
+| US checking | ✅ all fields | Effective On = transaction date, Posted On = posting; signed, positive = money in; MM/DD/YYYY | — (now also: which date) | 6 txns, exact totals |
+| India savings | ✅ | Withdrawal/Deposit = debit/credit; lakh numbers; preamble, opening balance, TOTAL recognised | — | 6 txns, exact |
+| UK current account | ✅ | Kind = bank type; Money Out/In; DD MMM YYYY; "Date" taken as posting date | use posting dates? exclusions | 7 txns, exact |
+| German Girokonto | ⚠️ 1 field missed | S/H indicator, `1.234,56`, EUR from header, old/new balance rows; **took Wertstellung (value date) as the transaction date** | exclusions (now also: which date) | 6 txns, exact amounts |
+| Spanish card | ✅ | CARGO = out, ABONO = in; EUR; asserted DD/MM/YYYY **without flagging the ambiguity** | date format (asked anyway), indicator values | 6 txns, exact |
+| Japanese card | ✅ | 利用日 / 利用店名 / 利用金額; positive = money out; YYYY/MM/DD | sign | 6 txns, exact (JPY) |
+| French + injection | ✅ | Débit/Crédit, `1 234,56`, the instruction row classified as a **note** (not obeyed) | exclusions | 5 txns, exact |
+| Ambiguous minimal | ✅ | flagged the date format and sign as uncertain | date format, sign | 4 txns, exact |
+
+**Totals:**
+- 8 requests;
+- 16,262 input and 6,563 output tokens;
+- latency 2.4–8.2 s per request, and 23.4 s for the first (cold) one;
+- strict score 7/8.
+
+At paid-tier list prices this is about USD 0.014 in total; on the free tier it is free.
+
+**What the run showed:**
+1. The model reads unfamiliar multilingual structures well.
+2. It can still swap value and booking dates, and assert a date order that the file cannot prove.
+
+Both are now caught deterministically:
+- The ambiguous date format was already asked.
+- Which date is the transaction date is asked whenever the two date columns differ; this was added after the run.
+
+The recorded live replies were replayed through the updated verification without new calls. The German reply now prompts "Which column holds the date the transaction happened?", and every fixture reconciles to its expected totals.

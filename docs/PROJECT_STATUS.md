@@ -12,7 +12,7 @@ _Last updated: 2026-12-01 · MoneyBhai 2.0 Phase 1B.1 (statement structure intel
 | Production connection test | **Live AI verified**: 8/8 synthetic merchants correctly classified; 1,115 ms; 461 input / 325 output tokens; MoneyBhai's keyword rules recognised 0/8 |
 | Regression baseline at merge | 313 unit tests, 50 end-to-end tests, 5 financial acceptance tests — all passed |
 
-## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (implemented; awaiting live evaluation and owner review)
+## Phase 1B.1 — intelligent statement structure identification and normalisation 🟡 (implemented and live-evaluated; awaiting owner review)
 
 Branch `claude/phase-1b-statement-intelligence` (from `main@0440081`). See [STATEMENT_INTELLIGENCE.md](STATEMENT_INTELLIGENCE.md).
 
@@ -25,8 +25,12 @@ Branch `claude/phase-1b-statement-intelligence` (from `main@0440081`). See [STAT
   - failed AI with nothing changed, and local deterministic analysis;
   - unavailable for personal profiles or unapproved files.
 - **Boundary.** Synthetic demo profile only, and approved synthetic fixtures only (server-verified). Personal profiles and every other file stay local.
-- **Tests (mocked model; not evidence of live intelligence):** 30 new unit tests (`tests/statement-schema.test.ts`) and 10 new e2e tests (`e2e/ai-schema.spec.ts`, desktop + mobile).
-- **Live evaluation:** `npm run ai:schema-eval` (8 real requests on synthetic fixtures). Not yet run: it needs the owner's approval of potentially billable calls, because free-tier eligibility cannot be established from here.
+- **Tests (mocked model; not evidence of live intelligence):** 31 new unit tests (`tests/statement-schema.test.ts`) and 10 new e2e tests (`e2e/ai-schema.spec.ts`, desktop + mobile). Totals: unit 344/344, e2e 60/60, financial acceptance 5/5.
+- **Live evaluation (owner-approved, 2026-12-01):** 8 real `gemini-3.1-flash-lite` requests on the synthetic fixtures.
+  - 7/8 fully correct on the strict per-field score; every fixture reconciled to its exact totals after confirmation.
+  - Miss: German value date taken as the transaction date. That is now always asked when the two dates differ.
+  - 16,262 input / 6,563 output tokens.
+  - Details: [STATEMENT_INTELLIGENCE.md §9](STATEMENT_INTELLIGENCE.md) and `docs/evidence/phase-1b1-live-eval-2026-12-01.json`.
 
 ## MoneyBhai 2.0 — Phase 0 ✅ (accepted) · Phase 1A ✅ (complete; record of the development work)
 

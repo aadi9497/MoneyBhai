@@ -154,7 +154,7 @@ export function statementContext(
 // 2. Verification against the whole file
 // ---------------------------------------------------------------------------
 
-export type ConfirmationTopic = "date_format" | "sign" | "posting_date" | "indicator_values" | "exclusions" | "row_type" | "currency" | "number_format" | "ai_question";
+export type ConfirmationTopic = "date_format" | "date_role" | "sign" | "posting_date" | "indicator_values" | "exclusions" | "row_type" | "currency" | "number_format" | "ai_question";
 
 export interface RequiredConfirmation {
   id: string;
@@ -348,6 +348,21 @@ export function verifyProposal(
         options: dateFormatCandidates.map((f) => ({ value: f, label: f })), proposed: dateFormatCandidates.includes(proposed as StatementDateFormat) ? proposed : null,
       });
     }
+    // Two different dates per row: which one is the transaction date decides the month — never on the model's word alone.
+    if (has("transaction_date") && has("posting_date")) {
+      const txn = used.find((c) => c.role === "transaction_date")!;
+      const post = used.find((c) => c.role === "posting_date")!;
+      const differ = dataIdx.filter((i) => at(i, "transaction_date") && at(i, "posting_date") && at(i, "transaction_date") !== at(i, "posting_date"));
+      if (differ.length) {
+        const e = differ[0];
+        confirmations.push({
+          id: "date_role", topic: "date_role", question: "Which column holds the date the transaction happened?",
+          why: `“${txn.header}” and “${post.header}” differ on ${differ.length} row(s) (e.g. row ${e + 1}: ${at(e, "transaction_date")} vs ${at(e, "posting_date")}). The transaction date decides which month a transaction belongs to.`,
+          options: [{ value: "as_proposed", label: `“${txn.header}” (the other is the posting/value date)` }, { value: "swapped", label: `“${post.header}” (the other is the posting/value date)` }],
+          proposed: "as_proposed",
+        });
+      }
+    }
     if (has("posting_date") && !has("transaction_date")) {
       confirmations.push({ id: "posting_date", topic: "posting_date", question: "This file has only posting dates. Use them as the transaction dates?", why: "A posting date can differ from the day you paid; each row stays marked as posting-date based.", options: [{ value: "yes", label: "Yes — use the posting dates" }], proposed: null });
     }
@@ -473,6 +488,7 @@ export function finaliseMapping(v: ProposalVerification, answers: Readonly<Recor
   if (answers.sign) mapping.positiveMeans = answers.sign as "money_in" | "money_out";
   if (answers.number_format) mapping.decimalSeparator = answers.number_format as "." | ",";
   if (answers.posting_date === "yes") mapping.postingDateIsTransactionDate = true;
+  if (answers.date_role === "swapped") [mapping.dateColumn, mapping.postingDateColumn] = [mapping.postingDateColumn, mapping.dateColumn];
   const excluded = [
     ...(answers.exclusions === "yes" ? v.exclusions.map((e) => e.rowIndex) : []),
     ...v.confirmations.filter((c) => c.topic === "row_type" && answers[c.id] === "exclude").map((c) => Number(c.id.slice(4))),

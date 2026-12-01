@@ -271,6 +271,17 @@ describe("hallucinated or invalid model mappings are rejected or overruled by th
     expect(verifyProposal(rows, p, { accountCurrency: "KWD" }).confirmations.map((c) => c.topic)).toContain("number_format"); // 1.250 = 1.25 or 1250: the user decides
   });
 
+  it("when two date columns differ, the user confirms which is the transaction date (it decides the month)", () => {
+    const f = fx("de-girokonto-soll-haben.csv");
+    // The live model's actual German answer: value date (Wertstellung) as the transaction date.
+    const swapped = verify(f.file, (r) => ({ ...r, columns: r.columns.map((c) => (c.index === 0 ? { ...c, role: "posting_date" } : c.index === 1 ? { ...c, role: "transaction_date" } : c)) }));
+    const q = swapped.confirmations.find((c) => c.id === "date_role")!;
+    expect(q.why).toMatch(/differ on 1 row\(s\) \(e\.g\. row 8: 15\.11\.2026 vs 14\.11\.2026\)/);
+    const fixed = finaliseMapping(swapped, { exclusions: "yes", date_role: "swapped" });
+    expect(fixed.ok && [fixed.value.mapping.dateColumn, fixed.value.mapping.postingDateColumn]).toEqual([0, 1]);
+    expect(verify("in-savings-debit-credit.csv", (r) => r).confirmations.map((c) => c.id)).not.toContain("date_role"); // identical dates: nothing to ask
+  });
+
   it("a wrong date format or sign is overruled by what the whole file proves", () => {
     const d = verify("fr-compte-injection.csv", (r) => ({ ...r, dateConvention: { format: "MM/DD/YYYY", evidence: "" } }));
     expect(d.rejectedClaims.join()).toMatch(/MM\/DD\/YYYY, which does not read every date/);
@@ -285,7 +296,7 @@ describe("hallucinated or invalid model mappings are rejected or overruled by th
     const c = v.confirmations.find((x) => x.id === "row_2")!;
     expect(c.topic).toBe("row_type");
     expect(finaliseMapping(v, {}).ok).toBe(false);
-    const kept = finaliseMapping(v, { row_2: "keep" });
+    const kept = finaliseMapping(v, { row_2: "keep", date_role: "as_proposed" });
     expect(kept.ok && kept.value.excludedRowIndices).toEqual([]);
   });
 

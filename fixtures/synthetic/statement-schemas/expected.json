@@ -113,13 +113,17 @@
     "ambiguities": [],
     "confidence": "high"
    },
-   "answers": {},
+   "answers": {
+    "date_role": "as_proposed"
+   },
    "expect": {
     "amountMode": "signed",
     "dateFormat": "MM/DD/YYYY",
     "decimalSeparator": ".",
     "positiveMeans": "money_in",
-    "confirmations": [],
+    "confirmations": [
+     "date_role"
+    ],
     "excludedRows": [],
     "transactions": 6,
     "moneyInMinor": 186240,
@@ -536,7 +540,8 @@
     "confidence": "high"
    },
    "answers": {
-    "exclusions": "yes"
+    "exclusions": "yes",
+    "date_role": "as_proposed"
    },
    "expect": {
     "amountMode": "unsigned_direction",
@@ -544,6 +549,7 @@
     "decimalSeparator": ",",
     "positiveMeans": null,
     "confirmations": [
+     "date_role",
      "exclusions"
     ],
     "excludedRows": [
@@ -665,7 +671,8 @@
    },
    "answers": {
     "date_format": "DD/MM/YYYY",
-    "indicator_values": "yes"
+    "indicator_values": "yes",
+    "date_role": "as_proposed"
    },
    "expect": {
     "amountMode": "unsigned_direction",
@@ -674,6 +681,7 @@
     "positiveMeans": null,
     "confirmations": [
      "date_format",
+     "date_role",
      "indicator_values"
     ],
     "excludedRows": [],

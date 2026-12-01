@@ -88,6 +88,8 @@ test("an approved synthetic upload: live AI proposal → verified → confirmed 
   await proposal.getByTestId("confirm-date_format").getByLabel("DD/MM/YYYY").check();
   await expect(use).toBeDisabled();
   await proposal.getByTestId("confirm-indicator_values").getByLabel("Yes — that is what they mean").check();
+  await expect(use).toBeDisabled();
+  await proposal.getByTestId("confirm-date_role").getByLabel("“Fecha operación” (the other is the posting/value date)").check();
   await use.click();
 
   await expect(card.getByTestId("schema-applied")).toContainText("User-confirmed mapping");
