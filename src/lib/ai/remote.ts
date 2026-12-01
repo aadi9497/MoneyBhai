@@ -5,6 +5,7 @@
  * by id only.
  */
 import type { AiRunner, RunRequest } from "./runtime";
+import type { ConnectionTestResult } from "./diagnostics";
 import type { AiOutcome } from "./types";
 
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number; json(): Promise<unknown> }>;
@@ -26,5 +27,22 @@ export class RemoteAiRunner implements AiRunner {
     } catch {
       return { operation: request.operation, status: request.fallback ? "fallback" : "error", liveAi: false, provider: "remote", model: null, data: null, fallback: request.fallback ?? null, provisional: true, error: { code: "api_error", message: "Could not reach the MoneyBhai AI service. Continue manually." }, notes: [] };
     }
+  }
+}
+
+/**
+ * Browser side of "Test AI connection": asks the server to run its fixed
+ * synthetic connection test. Sends no data at all (empty body) — only the
+ * owner's access code header. Returns the server's result or its refusal.
+ */
+export async function requestConnectionTest(options: { accessCode: string; endpoint?: string; fetch?: FetchLike }): Promise<{ result: ConnectionTestResult } | { error: { code: string; message: string } }> {
+  const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
+  try {
+    const res = await doFetch(options.endpoint ?? "/api/ai/diagnostics", { method: "POST", headers: { "content-type": "application/json", "x-moneybhai-ai-code": options.accessCode }, body: "{}" });
+    const payload = (await res.json()) as { result?: ConnectionTestResult; error?: { code: string; message: string } };
+    if (payload.result && typeof payload.result.kind === "string") return { result: payload.result };
+    return { error: payload.error ?? { code: "api_error", message: `The server answered ${res.status}.` } };
+  } catch {
+    return { error: { code: "api_error", message: "The MoneyBhai AI service could not be reached." } };
   }
 }

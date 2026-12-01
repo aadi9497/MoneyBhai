@@ -1,6 +1,6 @@
 # Deployment
 
-**Not deployed yet.** Deploying and merging into `main` both need the owner's approval.
+Production deploys from `main` (Vercel Git integration). Deploying and merging into `main` both need the owner's approval.
 
 ## Verification before any deployment
 
@@ -31,8 +31,17 @@ Set these in **Project → Settings → Environment Variables**. They are server
 | `MONEYBHAI_AI_PROVIDER` | `gemini` |
 | `GEMINI_API_KEY` | a Google AI Studio key (free tier) |
 | `MONEYBHAI_AI_ACCESS_CODE` | a long random string. Without it, **no request can use the key**. Visitors who don't have it get local mode. |
-| `GEMINI_MODEL` | optional (default `gemini-2.5-flash-lite`) |
+| `GEMINI_MODEL` | optional (default `gemini-3.1-flash-lite`) |
 | `MONEYBHAI_AI_TIMEOUT_MS`, `MONEYBHAI_AI_REQUESTS_PER_MINUTE` | optional limits |
+
+Redeploy after adding or changing variables: they apply only to new deployments.
+Then open Settings → AI assistance, enter the access code and press **Test AI
+connection**. It shows "Live AI verified" only after a real model reply passes
+the checks.
+
+**Preview deployments:**
+- Leave the AI variables unset for Preview, so preview URLs run in local mode and cannot spend quota.
+- If you want previews to use AI, give them a separate key and access code.
 
 Leave `MONEYBHAI_AI_MODE` empty (it defaults to `demo`) and leave
 `MONEYBHAI_AI_PRIVATE_DATA_ALLOWED` unset. The app sends only the approved

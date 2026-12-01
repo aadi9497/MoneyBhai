@@ -11,12 +11,17 @@ export type AiOperation = (typeof AI_OPERATIONS)[number];
 export type AiErrorCode =
   | "ai_disabled" // no provider configured (manual mode)
   | "access_code_required" // a provider is configured, but this request lacks the owner's access code
-  | "missing_credentials"
-  | "auth_error"
-  | "quota_exhausted"
+  | "missing_credentials" // no API key configured on the server
+  | "invalid_credentials" // the provider says the key is not valid (Gemini: 400 API_KEY_INVALID, or 401)
+  | "permission_denied" // valid key, but not allowed (403: restricted/leaked key, API not enabled, project not eligible)
+  | "model_unavailable" // the configured model does not exist or is not available to this key (404 NOT_FOUND)
+  | "billing_required" // a prerequisite such as billing/region is not met (400 FAILED_PRECONDITION, 402)
+  | "quota_exhausted" // provider rate limit or quota (429 RESOURCE_EXHAUSTED)
   | "rate_limited" // our own server-side limit
   | "timeout"
-  | "api_error"
+  | "network_error" // the provider could not be reached (DNS, TLS, connection refused/reset)
+  | "provider_error" // the provider answered with a server error (5xx)
+  | "api_error" // MoneyBhai's own AI service failed or could not be reached
   | "blocked" // provider safety block
   | "invalid_response" // not valid JSON or failed schema / engine validation
   | "policy_denied" // privacy policy refused the request
@@ -33,12 +38,31 @@ export interface LlmRequest {
   /** JSON Schema of the expected reply (also enforced afterwards with zod). */
   jsonSchema: unknown;
   maxOutputTokens: number;
-  temperature: number;
+  /** Ignored for model families whose provider guidance is to keep the default (e.g. Gemini 3). */
+  temperature?: number;
+  /** Ask the provider to enforce `jsonSchema` natively (structured output), not only through the prompt. */
+  enforceSchema?: boolean;
+}
+
+export interface LlmUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** Reasoning ("thinking") tokens, billed as output by some providers; null when not reported. */
+  thinkingTokens?: number | null;
 }
 
 export type LlmResult =
-  | { ok: true; json: unknown; model: string; usage: { inputTokens: number | null; outputTokens: number | null } }
-  | { ok: false; code: AiErrorCode; message: string; retryable: boolean };
+  | {
+      ok: true;
+      json: unknown;
+      model: string;
+      usage: LlmUsage;
+      /** Evidence of a real provider reply: the provider's own model version and response id, when supplied. */
+      servedModel?: string | null;
+      responseId?: string | null;
+      latencyMs?: number | null;
+    }
+  | { ok: false; code: AiErrorCode; message: string; retryable: boolean; httpStatus?: number | null; latencyMs?: number | null };
 
 export interface LlmProvider {
   /** "gemini", "manual", or a test double's name. */

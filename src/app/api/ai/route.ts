@@ -8,9 +8,9 @@
  * * GET /api/ai — configuration status (never secrets).
  *  - live AI needs the owner's access code (MONEYBHAI_AI_ACCESS_CODE); other requests get the manual fallback.
  */
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { AI_OPERATIONS, APPROVED_DATASET_IDS, AiRuntime, DEMO_DATASETS, ManualProvider, aiConfigFromEnv, providerFromConfig, runDemoOperation } from "@/lib/ai";
+import { hasAccessCode, sameOrigin } from "@/lib/ai/server/access";
 
 export const maxDuration = 60;
 
@@ -21,12 +21,7 @@ const ai = new AiRuntime({ config, provider: liveProvider, approvedDatasets: APP
 /** Requests without the owner's access code get the labelled manual fallback — they can never spend the owner's quota. */
 const manual = new AiRuntime({ config, provider: new ManualProvider(), approvedDatasets: APPROVED_DATASET_IDS });
 
-function authorised(request: Request): boolean {
-  if (!config.accessCode) return false;
-  const given = Buffer.from(request.headers.get("x-moneybhai-ai-code") ?? "");
-  const expected = Buffer.from(config.accessCode);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
+const authorised = (request: Request) => hasAccessCode(request, config.accessCode);
 const perIp = new Map<string, number[]>();
 
 const body = z.union([
@@ -35,16 +30,6 @@ const body = z.union([
 ]);
 
 const json = (status: number, payload: unknown) => Response.json(payload, { status, headers: { "cache-control": "no-store" } });
-
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true; // non-browser clients (scripts) — still limited and policy-checked
-  try {
-    return new URL(origin).host === new URL(request.url).host;
-  } catch {
-    return false;
-  }
-}
 
 function ipAllowed(request: Request): boolean {
   const ip = (request.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
@@ -60,8 +45,12 @@ export async function GET() {
     provider: config.provider,
     model: config.provider === "gemini" ? config.geminiModel : null,
     configured: config.provider === "gemini" && Boolean(config.geminiApiKey),
+    // Safe flags only: whether a key exists, never any part of it.
+    credentialsConfigured: Boolean(config.geminiApiKey),
     accessCodeRequired: true,
     accessCodeConfigured: Boolean(config.accessCode),
+    // The protected connection test (POST /api/ai/diagnostics) needs a provider and the owner's access code.
+    diagnosticsAvailable: config.provider === "gemini" && Boolean(config.accessCode),
     mode: config.mode,
     privateDataAllowed: config.mode === "private" && config.privateDataAllowed,
     demoDatasets: DEMO_DATASETS.map((d) => ({ id: d.id, label: d.label })),

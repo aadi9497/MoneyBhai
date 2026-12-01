@@ -2,6 +2,15 @@
 
 Phase 1 record. Current scope: RELEASE_SCOPE.md. Status: ✅ done · 🟡 partial · ⬜ not started.
 
+## MoneyBhai 2.0 milestones (mirrored in `src/lib/build-plan.ts`)
+
+| Milestone | Status |
+|---|---|
+| 0 — Repository audit and plan | ✅ accepted |
+| 1A — Verified runtime LLM connectivity | 🟡 implemented; live verification awaits the owner's key; owner review pending |
+| 1B — Genuine AI processing of uploaded synthetic transactions | ⬜ |
+| 1C — Secure personal-profile intelligence (auth, privacy, consent, durable budget) | ⬜ |
+
 ## Phase 1 — Web application and financial reconciliation ✅ (this PR)
 
 | Item | Status | Notes |
