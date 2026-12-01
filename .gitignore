@@ -186,3 +186,6 @@ moneybhai-workspace/
 moneybhai-workspaces/
 # Put documents for a live session here (or anywhere outside the repository) — never commit them
 moneybhai-documents/
+
+# Background agent worktrees (never committed)
+.claude/worktrees/

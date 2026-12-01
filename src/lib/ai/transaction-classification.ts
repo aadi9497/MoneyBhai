@@ -62,6 +62,18 @@ export const classifyTransactionsInput = z
   .strict();
 export type ClassifyTransactionsInput = z.infer<typeof classifyTransactionsInput>;
 
+/** Sentinels for personal requests (no synthetic fixture or synthetic context): the prompt builder ignores both. */
+export const PRIVATE_FIXTURE_SENTINEL = "0".repeat(64);
+export const PRIVATE_CONTEXT_SENTINEL = "private-profile";
+/**
+ * Package B: a personal classification request, already sanitised in the browser (people → [person-n],
+ * identifiers → typed placeholders) and re-checked by the private gateway. Same limits as the synthetic one.
+ */
+export const privateClassifyTransactionsInput = classifyTransactionsInput
+  .omit({ fixtureSha256: true, profileContextId: true })
+  .strict()
+  .transform((x): ClassifyTransactionsInput => ({ fixtureSha256: PRIVATE_FIXTURE_SENTINEL, profileContextId: PRIVATE_CONTEXT_SENTINEL, ...x }));
+
 const text = (max: number) => z.string().max(max);
 export const MERCHANT_SCOPES = ["single_purpose", "multi_purpose", "unidentified"] as const;
 export const PURPOSE_EVIDENCE = ["merchant_type", "description_text", "profile_rule", "history", "none"] as const;

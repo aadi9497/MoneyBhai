@@ -12,7 +12,15 @@ export type DataOrigin =
   | { kind: "approved_synthetic"; datasetId: string }
   /** The actual uploaded file, which must be an approved synthetic fixture: verified on the server row by row. */
   | { kind: "approved_fixture"; sha256: string }
-  | { kind: "user"; consent: boolean };
+  /**
+   * Personal data. Only the server's private gateway can create the grant (an in-process capability checked by
+   * `grantVerifier`), after eligibility, sign-in, membership, consent, the residual privacy scan and the budget
+   * reservation. A browser can never construct one: there is no client-side consent flag.
+   */
+  | { kind: "private"; grant: unknown };
+
+/** Server only: true only for a grant the private gateway issued for this operation and profile. */
+export type GrantVerifier = (grant: unknown, operation: string, profileId: string) => boolean;
 
 /** Server-side check that an input really is (part of) an approved synthetic fixture. Browsers never supply one. */
 export type FixtureVerifier = (sha256: string, operation: string, input: unknown) => PolicyDecision;
@@ -28,7 +36,7 @@ export function checkDataPolicy(
   config: AiConfig,
   origin: DataOrigin,
   approvedDatasets: ReadonlySet<string>,
-  fixture?: { verifier?: FixtureVerifier; operation: string; input: unknown },
+  fixture?: { verifier?: FixtureVerifier; operation: string; input: unknown; grantVerifier?: GrantVerifier; profileId?: string },
 ): PolicyDecision {
   if (origin.kind === "approved_synthetic") {
     return approvedDatasets.has(origin.datasetId) ? { allowed: true, reason: "Approved synthetic dataset." } : { allowed: false, reason: `“${origin.datasetId}” is not an approved synthetic dataset.` };
@@ -40,8 +48,8 @@ export function checkDataPolicy(
   }
   if (config.mode !== "private") return { allowed: false, reason: "Demo mode: only approved synthetic datasets may be sent to the AI provider." };
   if (!config.privateDataAllowed) return { allowed: false, reason: "Private financial data is not enabled for AI (MONEYBHAI_AI_PRIVATE_DATA_ALLOWED is not true): the provider's data-handling terms must be verified first." };
-  if (!origin.consent) return { allowed: false, reason: "The user has not consented to sending these details to the AI provider." };
-  return { allowed: true, reason: "Private mode with the owner's opt-in and the user's consent." };
+  if (!fixture?.grantVerifier || !fixture.grantVerifier(origin.grant, fixture.operation, fixture.profileId ?? "")) return { allowed: false, reason: "Personal data reaches AI only through MoneyBhai's private gateway (sign-in, membership, consent, privacy scan and budget)." };
+  return { allowed: true, reason: "Private gateway: eligible provider, signed-in member, current consent, sanitised payload, budget reserved." };
 }
 
 /**

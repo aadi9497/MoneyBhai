@@ -14,6 +14,7 @@ monthly approval → ledger and reports.
 6. `docs/RUNTIME_AI.md` — runtime AI (`src/lib/ai/`): provider interface, Gemini adapter, privacy modes, endpoints, connection test.
 7. `docs/STATEMENT_INTELLIGENCE.md` — Phase 1B.1: AI statement-structure proposals, whole-file verification, approved-synthetic-fixture boundary.
 8. `docs/TRANSACTION_INTELLIGENCE.md` — Phase 1B.2: AI transaction understanding and classification (approved synthetic transactions and synthetic profile contexts only), clarification workflow, evaluation harness.
+9. `docs/PACKAGE_B_PLAN.md` and `docs/PRIVACY_SANITISATION.md` — Package B (Phase 1C): secure personal intelligence plan, privacy layer, Supabase foundation, encryption and sync; owner setup checklist.
 
 Work one phase at a time (0, 1A, 1B, 1C, …) and stop when the phase is done: each phase needs the owner's review and approval before the next starts.
 

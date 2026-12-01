@@ -22,8 +22,8 @@ export const V2_MILESTONES: readonly { id: "0" | "1A" | "1B.1" | "1B.2" | "1C"; 
   { id: "0", name: "Repository audit and implementation plan", status: "done" },
   { id: "1A", name: "Verified runtime LLM connectivity (production verified: 8/8, merge 0440081)", status: "done" },
   { id: "1B.1", name: "Intelligent statement structure identification and normalisation (production verified, 1ca7ba3)", status: "done" },
-  { id: "1B.2", name: "Intelligent transaction classification and clarification", status: "in-progress" },
-  { id: "1C", name: "Secure personal-profile runtime intelligence", status: "planned" },
+  { id: "1B.2", name: "Intelligent transaction classification and clarification", status: "done" },
+  { id: "1C", name: "Secure personal-profile runtime intelligence", status: "in-progress" },
 ];
 
 export function milestone(phase: Phase): Milestone {

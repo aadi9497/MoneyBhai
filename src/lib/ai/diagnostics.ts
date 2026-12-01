@@ -70,6 +70,10 @@ export interface ConnectionTestResult {
 
 /** Fixed, safe, actionable text per failure: raw provider messages are never shown. */
 export const CONNECTION_FAILURES: Record<ConnectionFailureCode, { message: string; action: string }> = {
+  private_ai_disabled: { message: "Personal-data AI is not activated.", action: "Complete the Package B activation gates (PACKAGE_B_PLAN.md)." },
+  unauthenticated: { message: "Not signed in.", action: "Sign in again." },
+  consent_required: { message: "No consent for this AI request.", action: "Review and grant consent in Settings." },
+  budget_exhausted: { message: "The profile's AI budget for the year is used up.", action: "Wait for the next budget year." },
   ai_disabled: { message: "No AI provider is configured on the server.", action: "Set MONEYBHAI_AI_PROVIDER=gemini and GEMINI_API_KEY in the server environment, then redeploy." },
   not_live_provider: { message: "The configured provider is not a live external model, so it cannot verify connectivity.", action: "Configure Gemini (MONEYBHAI_AI_PROVIDER=gemini) on the server." },
   missing_credentials: { message: "The server has no API key for the AI provider.", action: "Add GEMINI_API_KEY to the server environment (never in the browser), then redeploy." },
